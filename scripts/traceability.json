@@ -7,7 +7,7 @@
       "text": "GET /api/catalog/countries возвращает список стран каталога без авторизации",
       "tzSection": "§4",
       "task": "03",
-      "e2eSpec": "catalog-countries.spec.ts",
+      "e2eSpec": "catalog.spec.ts",
       "c4": {
         "container": "Backend API",
         "component": "CatalogModule"
@@ -187,7 +187,7 @@
       "text": "Поиск/фильтры справочника: страна, период, тип, регион, редкость, форма — корректные результаты",
       "tzSection": "§4",
       "task": "03",
-      "e2eSpec": "catalog-filters.spec.ts",
+      "e2eSpec": "catalog.spec.ts",
       "c4": {
         "container": "Backend API",
         "component": "CatalogModule"
