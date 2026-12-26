@@ -95,7 +95,7 @@ C4Component
     Container_Boundary(api, "Nest.js API :3001") {
         Component(catalog, "CatalogModule", "Nest module — реализован (задача 03)", "Страны, периоды, типы, категории, группы стран, определения атрибутов, фото-эталон (referenceFileId); catalog.service (публичное чтение + витрина без N+1), catalog-admin.service/controller (CRUD под AdminGuard, audit_log), type-filters, slug.util")
         Component(import, "ImportModule", "Nest module — реализован (задача 04)", "Источники: admin-CRUD (import-admin.controller, audit_log) + SSRF-whitelist хостов включённых (import-source.service). Джобы: POST → 202, claim условным UPDATE, heartbeat 10с, осиротевшие running→queued при старте слота (heartbeat < 90с) (import-job.service + import-runner.service, поллинг 2с). safe-fetch: whitelist/DNS/IP-запрет (все адреса all:true + пин проверенных IP через undici Agent connect.lookup), redirect manual с перепроверкой hop'ов, 15с, 4/10 МБ, ≥1.5с на хост. Парсеры: wlp-parser (worldlicenseplates полный) + stub-адаптеры avtonomer/francoplaque + fixture (локальный HTML, AC-11). apply: upsert страна slug / период (countryId,from,to) / тип sourceRef; edited_fields не перетираются (updatePlateType дописывает реально изменённые managed-поля в editedFields); rarity=NULL; фото dedup sha256")
-        Component(collections, "CollectionsModule", "Nest module", "Экземпляры: номер, фото 1-2, статусы; уникальность 'в коллекции'")
+        Component(collections, "CollectionsModule", "Nest module — реализован (задача 05)", "Экземпляры: номер (непустой ≤32), фото 1-2 без дубликатов (валидация до save — 400 без побочных эффектов), статусы; уникальность 'в коллекции' (409 + partial index); owner-only 403; публичные агрегаты GET /api/collections?userId= (без N+1); два контроллера: instances (JWT-мутации) + collections (@Public GET)")
         Component(listings, "ListingsModule", "Nest module", "Объявления 'продам': цена RUB; эффективный курс = (курс админа | курс ЦБ) × (1 + %), % дефолт 10; настройки в app_settings")
         Component(rarity, "RarityModule", "Nest service", "Автопересчёт 0-10 по владельцам; override админа; ночной recount")
         Component(messages, "MessagesModule", "Nest module", "Внутренние сообщения, контекст типа/экземпляра")
@@ -110,7 +110,7 @@ C4Component
     Container(front, "Frontend (Nuxt)", "")
 
     Rel(front, catalog, "/api/catalog/*", "public-чтение; admin CRUD через AdminGuard")
-    Rel(front, collections, "/api/collections/*", "user")
+    Rel(front, collections, "/api/collections/*", "instances: user (JWT, чужое → 403); агрегаты: публично")
     Rel(catalog, db, "TypeORM")
     Rel(collections, db, "TypeORM")
     Rel(collections, s3, "фото экземпляров")

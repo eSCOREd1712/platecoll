@@ -160,8 +160,8 @@ erDiagram
 - Авто-перевод: фоновая задача после импорта/правки админом; провайдер — **открытое решение** (LibreTranslate self-host / API-провайдер); кэш результата, ручная правка админом не перетирается.
 
 ### 5.5 Коллекции (задача 05)
-- Права: мутации (POST/PATCH/DELETE) под JwtAuthGuard — чужой экземпляр → **403** (не 404); GET-агрегаты публичные (`@Public`).
-- Фото: `photoFileIds` — 1–2 существующих `file.id` (DTO `ArrayMinSize(1)/ArrayMaxSize(2)` + сервисная проверка `inStorage=true` и MIME jpg/png/webp, `'image/jpg'` — алиас jpeg), иначе 400; PATCH без поля фото оставляет существующие.
+- Права: два контроллера — `CollectionsInstancesController` (мутации POST/PATCH/DELETE `/api/collections/instances[/:id]`, JwtAuthGuard — чужой экземпляр → **403**, не 404) и `CollectionsController` (публичный GET `/api/collections?userId=`, `@Public`).
+- Фото: `photoFileIds` — 1–2 существующих `file.id` без дубликатов (DTO `ArrayMinSize(1)/ArrayMaxSize(2)` + `@IsNotEmpty` на `number`; сервисная проверка `inStorage=true` и MIME jpg/png/webp, `'image/jpg'` — алиас jpeg), иначе 400; в `update()` фото валидируются **до** любых мутаций — 400 без побочных эффектов; PATCH без поля фото оставляет существующие.
 - Уникальность «(plateTypeId, number) среди in_collection»: проверка до записи → 409; частичный unique-индекс — backstop гонки (ошибка 23505 → 409).
 - Цена: `price_rub` только у for_sale (иначе 400), у for_sale обязательна и > 0 (зеркалит CHECK в БД); уход со статуса for_sale обнуляет цену (null).
 - Все мутации пишутся в `audit_log` через AuditService (create/update/delete).
