@@ -447,8 +447,10 @@ function renderTzProgress(m) {
     return { ...r, tp, pct, cls, st };
   });
   const overallPct = rows.length ? Math.round(rows.reduce((s, r) => s + r.pct, 0) / rows.length) : 0;
-
-  // Общий прогресс ПРОЕКТА: средний чекбокс-прогресс по ВСЕМ задачам (включая подготовительные)
+  const allProg = Object.values(m.taskProgress).filter((v) => v && v.total > 0);
+  const projectPct = allProg.length
+    ? Math.round(allProg.reduce((s, v) => s + Math.round((v.done / v.total) * 100), 0) / allProg.length)
+    : 0;
 
   // Подготовительные задачи (не привязанные к AC §4)
   const prepTasks = m.tasks.filter(
@@ -531,17 +533,17 @@ function renderTzProgress(m) {
   <h1>platecoll — пункты ТЗ и реальный % выполнения</h1>
   <div class="sub">Источник: acceptance criteria задач ([x]/[ ]) → каждый пункт ТЗ §4 · обновление: meta refresh 30с · генерация: ${esc(m.generatedAt.toISOString())}</div>
 
-  <h2>Прогресс ТЗ (главный показатель)</h2>
+  <h2>Общий прогресс проекта (главный показатель)</h2>
   <div class="card">
-    <div class="big"><b>${overallPct}%</b><small>выполнение пунктов ТЗ §4 (${rows.length} AC) — единственный прогресс продукта</small></div>
-    <div class="bars" style="margin-top:12px">${sectionBars}</div>
-    <p style="margin-top:10px"><small><b>Подготовка (не прогресс ТЗ, а готовность площадки):</b> ${prepDoneLabel(m)} — каркас ✅, БД ✅, гейты качества ✅, дашборд 🔨. Без неё реализация задач 03+ невозможна; в % продукта она не засчитывается.</small></p>
+    <div class="big"><b>${projectPct}%</b><small>по чекбоксам всех ${allProg.length} задач — включая подготовительные</small></div>
+    <div class="bars" style="margin-top:12px">
+      <div class="bar-row"><span class="bar-label">Весь проект (18 задач)</span><div class="bar"><div class="bar-fill ${projectPct === 100 ? 'full' : projectPct > 0 ? 'part' : ''}" style="width:${projectPct}%"></div></div><b>${projectPct}%</b></div>
+      <div class="bar-row"><span class="bar-label">Из них пункты ТЗ §4 (${rows.length} AC)</span><div class="bar"><div class="bar-fill ${overallPct === 100 ? 'full' : overallPct > 0 ? 'part' : ''}" style="width:${overallPct}%"></div></div><b>${overallPct}%</b></div>
+    </div>
+    <p style="margin-top:10px"><small><b>Почему ТЗ-строка 0%:</b> фичевые задачи 03–14 ещё в очереди. Подготовка учтена в общем %: ${prepDoneLabel(m)} — каркас, БД, гейты качества, дашборд.</small></p>
+    <div class="bars" style="margin-top:8px">${sectionBars}</div>
   </div>
 
-  <h2>Сводка по разделам ТЗ</h2>
-  <div class="card"><div class="bars">${sectionBars}</div></div>
-
-  <p><small><b>Почему 0%:</b> пункты ТЗ §4 закрываются фичевыми задачами 03–14 (ещё в очереди). Готовые подготовительные этапы (01 каркас, 02 БД, 17 гейты, 18 дашборд) в AC §4 не входят — их прогресс см. на дашборде статуса: 3/18 задач.</small></p>
   <h2>Пункты ТЗ → задачи → C4 → процент</h2>
   <table>
     <tr><th>Пункт</th><th>Требование</th><th>Задача</th><th>C4</th><th>Чек-боксы</th><th>Прогресс</th></tr>
