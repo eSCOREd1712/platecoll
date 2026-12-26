@@ -44,7 +44,7 @@
 |---|---|---|
 | `catalog` | Справочник: страны, периоды, типы, категории типов, группы стран, определения атрибутов, фото-эталон. **Реализован (задача 03)** | `entities/`, `catalog.service.ts` (публичное чтение, витрина без N+1), `catalog.controller.ts`, `catalog-admin.controller.ts` + `catalog-admin.service.ts` (admin CRUD под JwtAuthGuard+AdminGuard, мутации в audit_log), `type-filters.ts` (сборка фильтров списка типов), `slug.util.ts` (транслит-slug) |
 | `import` | Парсер-импорт worldlicenseplates (полный) + avtonomer/francoplaque (заготовки) | **Реализован (задача 04)**: `import-admin.controller.ts` (CRUD источников + запуск/статусы джоб, JwtAuthGuard+AdminGuard, audit_log), `import-source.service.ts` (источники + SSRF-whitelist хостов), `import-job.service.ts` (claim/heartbeat/восстановление), `import-runner.service.ts` (единственный воркер слота), `import-apply.service.ts` (upsert в каталог), `safe-fetch.ts` (SSRF-guard), `wlp-parser.ts` + `adapters/*`; «проверить ресурс» = dry-run, без авто-отслеживания |
-| `collections` | Экземпляры пользователей, фото (1–2), статусы, уникальность | `collection-instance.entity.ts`, `collections.service.ts` |
+| `collections` | Личные коллекции: CRUD экземпляров (owner-only), публичные агрегаты, фото 1–2, аудит. **Реализован (задача 05)** | `collections.controller.ts` (JwtAuthGuard, `@Public` только на GET), `collections.service.ts`, `dto/instance.dto.ts`, `entities/collection-instance.entity.ts`, `entities/instance-photo.entity.ts` |
 | `listings` | Отображение/конверсия объявлений «продам» (сущности listing НЕТ: статус + `priceRub` на CollectionInstance) | `cbr.service.ts` (курс ЦБ + кэш), `settings.service.ts` (ручной курс и % админа) |
 | `messages` | Внутренние сообщения пользователь↔пользователь | `message.entity.ts`, WebSocket не требуется (polling/refresh) |
 | `feedback` | Форма обратной связи (авторизованные) | сохранение в БД + письмо админу |
@@ -82,8 +82,8 @@ erDiagram
 - **TypeCategory** — `id, slug*, name_ru, name_en, is_system` (системные: гражданский/дипломатический/военный/полиция; админ добавляет свои).
 - **PlateType** — `id, period_id*, type_category_id*, form (rect|square|other, nullable), region (nullable string → в v2 словарь), rarity (0–10, при импорте NULL — решение 2026-12-26), rarity_manual (bool), attrs_jsonb (расширяемые атрибуты по аналитике), reference_file_id (фото-эталон — FK на `file`, в коде `referenceFileId`), slug*, source_ref (источник+страница+якорь, для upsert), imported_at, edited_fields (список полей, правленных вручную)`. Страна наследуется от периода (`country_id` дублированием не хранится — см. architecture-review п.4); фильтрация по стране — через join с Period. Поля «название» у PlateType НЕТ намеренно (решение пользователя: названия типов не переводятся; переводы описаний — задача 10).
 - **PlateTypeAttributeDef** — реестр определений расширяемых атрибутов (таблица, решение пользователя 2026-12-26): ключ, название ru/en, тип значения, обязательность по группе стран (`country_group_id`), порядок отображения; админ расширяет через UI.
-- **CollectionInstance** — `id, user_id*, plate_type_id*, number (varchar 32), status (in_collection|want|for_exchange|for_sale)*, price_rub (nullable; CHECK: не-NULL и >0 только при for_sale), comment, created_at, updated_at`. Частичный unique-индекс: `(plate_type_id, number)` где `status='in_collection'`; в PG numeric→string конвертится трансформером entity.
-- **InstancePhoto** — `id, instance_id*, file_id*, sort` (валидация 1–2 на сервисном уровне).
+- **CollectionInstance** — `id, user_id*, plate_type_id*, number (varchar 32), status (in_collection|want|for_exchange|for_sale)*, price_rub (nullable), comment, created_at, updated_at`. CHECK в миграции: `CK_ci_status` (статус из набора), `CK_ci_price_only_for_sale` (цена ≠ NULL только при for_sale), `CK_ci_price_positive` (> 0). Частичный unique-индекс `UQ_collection_instance_in_collection_number` `(plate_type_id, number)` где `status='in_collection'` — backstop гонки после сервисной проверки (23505→409); битый FK (23503) → 400. В PG numeric→string конвертится трансформером entity.
+- **InstancePhoto** — `id, instance_id*, file_id*, sort` (валидация 1–2 на сервисном уровне). Фото — привязка существующих `file.id` (загруженных в хранилище, `inStorage=true`); FK `file_id` без cascade — при удалении экземпляра сервис сначала удаляет его фото.
 - **Message** — `id, from_user_id* (всегда из JWT, клиентом не передаётся), to_user_id*, body, plate_type_id (nullable, контекст), instance_id (nullable), read_at, created_at`. Чтение/создание — только участники переписки (см. architecture-review п.9). Nullable-контекст — БЕЗ FK (софт-ссылки: контекст-объект может быть удалён; решение дуальной проверки 2026-12-26).
 - **FeedbackMessage** — `id, user_id*, body, status (new|done), emailed_at, created_at`.
 - **EmailActivation** — `id, user_id*, token*, expires_at, used_at`.
@@ -109,14 +109,16 @@ erDiagram
 | GET/POST/PATCH/DELETE | `/api/import/sources[/:id]` | admin (JwtAuthGuard+AdminGuard) | CRUD источников: добавить/правка/вкл-выкл референса (валидация URL: http(s), не IP-литерал); мутации → audit_log |
 | POST | `/api/import/jobs` | admin | запуск импорта (source_id, scope, mode=dry_run\|apply) → **202** (выполнение асинхронное воркером слота) |
 | GET | `/api/import/jobs[/:id]` | admin | статус/статистика джобы (список с limit≤200) |
-| POST | `/api/collections/instances` | user | создать экземпляр (валидация: фото 1–2, статус из набора, дубликат → 409) |
-| PATCH/DELETE | `/api/collections/instances/:id` | owner | правка/удаление |
-| GET | `/api/collections/instances?userId=` | публично | коллекция публичного профиля |
+| POST | `/api/collections/instances` | user (JwtAuthGuard) | создать экземпляр (фото 1–2, статус из набора, правила цены, дубликат → 409) |
+| PATCH/DELETE | `/api/collections/instances/:id` | owner (JwtAuthGuard, чужое → 403) | правка/удаление; мутации → audit_log |
+| GET | `/api/collections?userId=` | публично (@Public) | агрегаты по 4 статусам + total + список с photoFileIds |
 | GET | `/api/users/:id` | публично | профиль: ник, аватар, about, счётчики |
 | GET/POST | `/api/messages` | user | входящие/исходящие/отправка |
 | POST | `/api/feedback` | user | обратная связь (БД + email админу) |
 | GET | `/api/admin/feedback` | admin | список фидбеков |
 | GET | `/api/rates/current` | публично | текущий курс ЦБ (кэш) |
+
+Витрина по типу (`CatalogService.getType`) НЕ дублируется в модуле collections. Публичные агрегаты пользователя (`GET /api/collections?userId=`) собираются за два запроса (instances + photos одним `IN`), без N+1.
 
 Витрина (`/api/catalog/types/:slug`) отдаёт агрегаты одним запросом: `{type, category, period, country, referenceFile, showcase: {ownersCount, owners[], want[], sale[]}}` — без N+1. Статусы экземпляров в витрине маппятся из единого набора `in_collection/want/for_exchange/for_sale`: `in_collection` → owners (дедуп по пользователю), `want` → want, `for_sale` → sale.
 
@@ -157,7 +159,14 @@ erDiagram
 - Контент (страны, типы): поля `*_ru` в основных таблицах, переводы в `translations` (en). На страницах SSR подставляется язык запроса; отсутствие перевода → русский.
 - Авто-перевод: фоновая задача после импорта/правки админом; провайдер — **открытое решение** (LibreTranslate self-host / API-провайдер); кэш результата, ручная правка админом не перетирается.
 
-### 5.5 Безопасность (обязательный раздел, уровень — современный)
+### 5.5 Коллекции (задача 05)
+- Права: мутации (POST/PATCH/DELETE) под JwtAuthGuard — чужой экземпляр → **403** (не 404); GET-агрегаты публичные (`@Public`).
+- Фото: `photoFileIds` — 1–2 существующих `file.id` (DTO `ArrayMinSize(1)/ArrayMaxSize(2)` + сервисная проверка `inStorage=true` и MIME jpg/png/webp, `'image/jpg'` — алиас jpeg), иначе 400; PATCH без поля фото оставляет существующие.
+- Уникальность «(plateTypeId, number) среди in_collection»: проверка до записи → 409; частичный unique-индекс — backstop гонки (ошибка 23505 → 409).
+- Цена: `price_rub` только у for_sale (иначе 400), у for_sale обязательна и > 0 (зеркалит CHECK в БД); уход со статуса for_sale обнуляет цену (null).
+- Все мутации пишутся в `audit_log` через AuditService (create/update/delete).
+
+### 5.6 Безопасность (обязательный раздел, уровень — современный)
 
 Реализация по чек-листу OWASP-ориентированного уровня:
 - **Аутентификация/сессии:** JWT httpOnly cookie (`Secure` в проде, `SameSite=Lax`), 24h TTL, сложность пароля, защита от брутфорса (throttler на auth: 5/мин/IP + временный блок).
@@ -174,7 +183,7 @@ erDiagram
 - **Данные/приватность:** email не публикуется, переписка только участникам, право на удаление экземпляров у владельца; бэкапы шифруются (age) перед off-host выгрузкой.
 - **Rate limiting:** throttler на auth/feedback/messages (без ограничения чтения каталога).
 
-Автомодерация контента: уникальность «в коллекции», проверки форматов — см. §5.1–5.3. Публичные данные профиля: ник/аватар/about/коллекции/объявления; email не публикуется.
+Автомодерация контента: уникальность и правила фото/цены коллекций — см. §5.5; проверки форматов загрузок — выше в разделе. Публичные данные профиля: ник/аватар/about/коллекции/объявления; email не публикуется.
 
 ## 6. Frontend (Nuxt 3 SSR, порт 3000)
 
