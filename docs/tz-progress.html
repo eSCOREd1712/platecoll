@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="refresh" content="30">
+<title>platecoll — пункты ТЗ и % выполнения</title>
+<style>
+  :root{--bg:#f4f6fa;--card:#fff;--ink:#1a2332;--muted:#64748b;--accent:#2563eb;--green:#059669;--green-soft:#d1fae5;--orange:#d97706;--border:#e2e8f0;--radius:14px}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--ink);padding:32px 16px;line-height:1.45}
+  .wrap{max-width:1150px;margin:0 auto}
+  h1{font-size:25px;margin-bottom:4px}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:24px}
+  h2{font-size:17px;margin:30px 0 12px;border-left:4px solid var(--accent);padding-left:10px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px;box-shadow:0 1px 3px rgba(16,24,40,.06)}
+  .big{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+  .big b{font-size:42px;color:var(--accent)}
+  .big small{color:var(--muted)}
+  .bars{display:flex;flex-direction:column;gap:9px}
+  .bar-row{display:flex;align-items:center;gap:10px;font-size:13.5px}
+  .bar-label{min-width:200px;color:var(--muted)}
+  .bar{flex:1;height:14px;background:#eef2f7;border-radius:8px;overflow:hidden}
+  .bar-fill{height:100%;border-radius:8px;background:linear-gradient(90deg,var(--accent),var(--green))}
+  .bar-fill.full{background:linear-gradient(90deg,#059669,#10b981)}
+  .bar-fill.part{background:linear-gradient(90deg,#d97706,#f59e0b)}
+  table{width:100%;border-collapse:collapse;background:var(--card);border-radius:var(--radius);overflow:hidden;box-shadow:0 1px 3px rgba(16,24,40,.06);font-size:13.5px}
+  th{background:#f1f5f9;text-align:left;padding:9px 12px;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+  td{padding:9px 12px;border-top:1px solid var(--border);vertical-align:top}
+  td code{font-family:'SF Mono',Menlo,monospace;font-size:12px;background:#f1f5f9;padding:1px 5px;border-radius:4px}
+  footer{margin-top:36px;color:var(--muted);font-size:12px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>platecoll — пункты ТЗ и реальный % выполнения</h1>
+  <div class="sub">Источник: acceptance criteria задач ([x]/[ ]) → каждый пункт ТЗ §4 · обновление: meta refresh 30с · генерация: 2026-12-26T20:56:02.375Z</div>
+
+  <h2>Общий прогресс проекта (главный показатель)</h2>
+  <div class="card">
+    <div class="big"><b>17%</b><small>по чекбоксам всех 18 задач — включая подготовительные</small></div>
+    <div class="bars" style="margin-top:12px">
+      <div class="bar-row"><span class="bar-label">Весь проект (18 задач)</span><div class="bar"><div class="bar-fill part" style="width:17%"></div></div><b>17%</b></div>
+      <div class="bar-row"><span class="bar-label">Из них пункты ТЗ §4 (17 AC)</span><div class="bar"><div class="bar-fill " style="width:0%"></div></div><b>0%</b></div>
+    </div>
+    <p style="margin-top:10px"><small><b>Почему ТЗ-строка 0%:</b> фичевые задачи 03–14 ещё в очереди. Подготовка учтена в общем %: 3/4 завершено — каркас, БД, гейты качества, дашборд.</small></p>
+    <div class="bars" style="margin-top:8px"><div class="bar-row"><span class="bar-label">ТЗ §4 (AC: 17)</span><div class="bar"><div class="bar-fill " style="width:0%"></div></div><b>0%</b></div></div>
+  </div>
+
+  <h2>Пункты ТЗ → задачи → C4 → процент</h2>
+  <table>
+    <tr><th>Пункт</th><th>Требование</th><th>Задача</th><th>C4</th><th>Чек-боксы</th><th>Прогресс</th></tr>
+    <tr>
+      <td><code>AC-01</code></td>
+      <td>Гость видит каталог стран без входа на сайт<br><small>GET /api/catalog/countries возвращает список стран каталога без авторизации</small></td>
+      <td><a href="tasks/03.md">03</a> <small>⬜ в очереди</small></td>
+      <td><span class="tag">Backend API</span><br><small>CatalogModule</small></td>
+      <td><small>0/5</small> <b>0%</b></td>
+      <td><div class="bar"><div class="bar-fill none" style="width:0%"></div></div></td>
+    </tr>
+<tr>
+      <td><code>AC-02</code></td>
+      <td>Страница типа открыта без входа: фото-эталон, атрибуты, витрина<br><small>Страница типа /plates/:id без входа: атрибуты, фото-эталон и витрина (счётчики/списки)</small></td>
+      <td><a href="tasks/11.md">11</a> <small>⬜ в очереди</small></td>
+      <td><span class="tag">Frontend</span><br><small>Страницы (публичные): /plates/:slug</small></td>
+      <td><small>0/3</small> <b>0%</b></td>
+      <td><div class="bar"><div class="bar-fill none" style="width:0%"></div></div></td>
+    </tr>
+<tr>
+      <td><code>AC-03</code></td>
+      <td>Регистрация с подтверждением email; без активации вход запрещён<br><small>Регистрация: аккаунт неактивен + письмо; переход по ссылке активирует; вход неактивного → 403</small></td>
+      <td><a href="tasks/07.md">07</a> <small>⬜ в очереди</small></td>
+      <td><span class="tag">Backend API</span><br><small>AuthModule + MailerModule</small></td>
+      <td><small>0/5</small> <b>0%</b></td>
+      <td><div class="bar"><div class="bar-fill none" style="width:0%"></div></div></td>
+    </tr>
+<tr>
+      <td><code>AC-04</code></td>
+      <td>Коллекционер добавляет экземпляр: номер, фото, статус<br><small>POST /api/collections/instances {plateTypeId,number,photos[1..2],status} → 201; статус вне набора → 400</small></td>
+      <td><a href="tasks/05.md">05</a> <small>⬜ в очереди</small></td>
+      <td><span class="tag">Backend API</span><br><small>CollectionsModule</small></td>
+      <td><small>0/5</small> <b>0%</b></td>
+      <td><div class="bar"><div class="bar-fill none" style="width:0%"></div></div></td>
+    </tr>
+<tr>
+      <td><code>AC-05</code></td>
+      <td>Экземпляр требует 1–2 фото; без фото или 3+ — не принимается<br><small>Экземпляр без фото → 400; с 3+ фото → 400</small></td>
+      <td><a href="tasks/05.md">05</a> <small>⬜ в очереди</small></td>
+      <td><span class="tag">Backend API</span><br><small>CollectionsModule</small></td>
+      <td><small>0/5</small> <b>0%</b></td>
+      <td><div class="bar"><div class="bar-fill none" style="width:0%"></div></div></td>
+    </tr>
+<tr>
+      <td><code>AC-06</code></td>
+      <td>На странице типа видно: у кого есть, кто хочет купить, кто продаёт<br><small>Витрина на странице типа: разделы «в коллекциях», «хочу купить», «продают» с корректными данными из БД</small></td>
+      <td><a href="tasks/06.md">06</a> <small>⬜ в очереди</small></td>
+      <td><span class="tag">Backend API</span><br><small>CatalogModule (витрина: owners/want/sale)</small></td>
+      <td><small>0/4</small> <b>0%</b></td>
+      <td><div class="bar"><div class="bar-fill none" style="width:0%"></div></div></td>
+    </tr>
+<tr>
+      <td><code>AC-07</code></td>
+      <td>Цена продажи в рублях и автоматически в USD/EUR (курс ЦБ +10%)<br><small>Объявление «продам»: цена RUB отображается в USD/EUR по курсу (курс админа | курс ЦБ) × (1 + %), % дефолт 10</small></td>
+      <td><a href="tasks/06.md">06</a> <small>⬜ в очереди</small></td>
+      <td><span class="tag">Backend API</span><br><small>ListingsModule + API ЦБ РФ</small></td>
+      <td><small>0/4</small> <b>0%</b></td>
+      <td><div class="bar"><div class="bar-fill none" style="width:0%"></div></div></td>
+    </tr>
+<tr>
+      <td><code>AC-08</code></td>
+      <td>Коллекционеры переписываются внутри портала<br><small>Внутренние сообщения: отправка → получение в ЛК получателя; непрочитанные подсвечиваются</small></td>
+      <td><a href="tasks/08.md">08</a> <small>⬜ в очереди</small></td>
+      <td><span class="tag">Backend API</span><br><small>MessagesModule</small></td>
+      <td><small>0/4</small> <b>0%</b></td>
+      <td><div class="bar"><div class="bar-fill none" style="width:0%"></div></div></td>
+    </tr>
+<tr>
+      <td><code>AC-09</code></td>
+      <td>Обратная связь админу — только зарегистрированным; в админку и на почту<br><small>Форма обратной связи только авторизованным (иначе 401/редирект); сообщение в админке + дубль на email админа</small></td>
+      <td><a href="tasks/08.md">08</a> <small>⬜ в очереди</small></td>
+      <td><span class="tag">Backend API</span><br><small>FeedbackModule + MailerModule</small></td>
+      <td><small>0/4</small> <b>0%</b></td>
+      <td><div class="bar"><div class="bar-fill none" style="width:0%"></div></div></td>
+    </tr>
+<tr>
+      <td><code>AC-10</code></td>
+      <td>Редкость считается автоматически (0 = у всех, 10 = редчайший); админ может задать вручную<br><small>Редкость: 0 владельцев = 10; при появлении владельцев снижается по шкале 0–10; ручной override админа не перетирается</small></td>
+      <td><a href="tasks/09.md">09</a> <small>⬜ в очереди</small></td>
+      <td><span class="tag">Backend API</span><br><small>RarityModule</small></td>
+      <td><small>0/3</small> <b>0%</b></td>
+      <td><div class="bar"><div class="bar-fill none" style="width:0%"></div></div></td>
+    </tr>
+<tr>
+      <td><code>AC-11</code></td>
+      <td>Справочник наполняется с сайтов-источников с фото-эталонами; без дублей<br><small>Импорт-парсер создаёт записи справочника (страна-период-тип) с фото-эталоном; повторный запуск без дубликатов (idempotent)</small></td>
+      <td><a href="tasks/04.md">04</a> <small>⬜ в очереди</small></td>
+      <td><span class="tag">Backend API</span><br><small>ImportModule</small></td>
+      <td><small>0/5</small> <b>0%</b></td>
+      <td><div class="bar"><div class="bar-fill none" style="width:0%"></div></div></td>
+    </tr>
+<tr>
+      <td><code>AC-12</code></td>
+      <td>Админ управляет списком сайтов-источников; отключённый не работает<br><small>Админ добавляет источник-референс и отключает существующий; запуск импорта по отключённому источнику → 400</small></td>
+      <td><a href="tasks/04.md">04</a> <small>⬜ в очереди</small></td>
+      <td><span class="tag">Backend API</span><br><small>ImportModule</small></td>
+      <td><small>0/5</small> <b>0%</b></td>
+      <td><div class="bar"><div class="bar-fill none" style="width:0%"></div></div></td>
+    </tr>
+<tr>
+      <td><code>AC-13</code></td>
+      <td>«Проверить ресурс» — отчёт без изменений данных<br><small>«Проверить ресурс»: отчёт (доступность, страницы, новые/изменённые записи, ошибки) БЕЗ изменения данных (dry-run)</small></td>
+      <td><a href="tasks/04.md">04</a> <small>⬜ в очереди</small></td>
+      <td><span class="tag">Backend API</span><br><small>ImportModule</small></td>
+      <td><small>0/5</small> <b>0%</b></td>
+      <td><div class="bar"><div class="bar-fill none" style="width:0%"></div></div></td>
+    </tr>
+<tr>
+      <td><code>AC-14</code></td>
+      <td>Автообновления источников нет — только первичное наполнение и запуск админом<br><small>Автосинхронизаций источников по расписанию нет — импорт только первично и по ручному запросу админа</small></td>
+      <td><a href="tasks/04.md">04</a> <small>⬜ в очереди</small></td>
+      <td><span class="tag">Backend API</span><br><small>ImportModule</small></td>
+      <td><small>0/5</small> <b>0%</b></td>
+      <td><div class="bar"><div class="bar-fill none" style="width:0%"></div></div></td>
+    </tr>
+<tr>
+      <td><code>AC-15</code></td>
+      <td>Сайт на русском, переключение на английский; контент переводится автоматически<br><small>Интерфейс RU по умолчанию; переключение EN переводит интерфейс; контент справочника на EN через автоматический перевод</small></td>
+      <td><a href="tasks/10.md">10</a> <small>⬜ в очереди</small></td>
+      <td><span class="tag">Backend API</span><br><small>I18nContentModule</small></td>
+      <td><small>0/3</small> <b>0%</b></td>
+      <td><div class="bar"><div class="bar-fill none" style="width:0%"></div></div></td>
+    </tr>
+<tr>
+      <td><code>AC-16</code></td>
+      <td>Поиск и фильтры: страна, период, тип, регион, редкость, форма<br><small>Поиск/фильтры справочника: страна, период, тип, регион, редкость, форма — корректные результаты</small></td>
+      <td><a href="tasks/03.md">03</a> <small>⬜ в очереди</small></td>
+      <td><span class="tag">Backend API</span><br><small>CatalogModule</small></td>
+      <td><small>0/5</small> <b>0%</b></td>
+      <td><div class="bar"><div class="bar-fill none" style="width:0%"></div></div></td>
+    </tr>
+<tr>
+      <td><code>AC-17</code></td>
+      <td>Сайт публично по https://platecoll.ru; код на GitHub<br><small>Деплой: https://platecoll.ru отвечает 200 по HTTPS, /api/health = OK; код опубликован в GitHub eSCOREd1712/platecoll</small></td>
+      <td><a href="tasks/14.md">14</a> <small>⬜ в очереди</small></td>
+      <td><span class="tag">edge-nginx</span><br><small>Деплой: HTTPS + /api/health</small></td>
+      <td><small>0/4</small> <b>0%</b></td>
+      <td><div class="bar"><div class="bar-fill none" style="width:0%"></div></div></td>
+    </tr>
+  </table>
+  <p><small>% пункта = доля отмеченных [x] чек-боксов Acceptance criteria его задачи. Задача закрыта → 100%; в работе → доля проверенных AC; в очереди → 0%. Зелёный бар = 100%, оранжевый = частично.</small></p>
+
+  <h2>Подготовительные этапы (вне AC §4)</h2>
+  <table>
+    <tr><th>Задача</th><th>Этап</th><th>Чек-боксы</th><th>%</th><th>Прогресс</th></tr>
+    <tr><td>01</td><td>Инициализация проекта из каркаса <small>✅ закрыта</small></td><td><small>4/4</small> <b>100%</b></td><td><div class="bar"><div class="bar-fill full" style="width:100%"></div></div></td></tr>
+<tr><td>02</td><td>Модель данных: 17 таблиц + миграции <small>✅ закрыта</small></td><td><small>4/4</small> <b>100%</b></td><td><div class="bar"><div class="bar-fill full" style="width:100%"></div></div></td></tr>
+<tr><td>12</td><td>ЛК + админка (новые разделы) <small>⬜ в очереди</small></td><td><small>0/4</small> <b>0%</b></td><td><div class="bar"><div class="bar-fill none" style="width:0%"></div></div></td></tr>
+<tr><td>13</td><td>E2E-покрытие сквозных сценариев <small>⬜ в очереди</small></td><td><small>0/2</small> <b>0%</b></td><td><div class="bar"><div class="bar-fill none" style="width:0%"></div></div></td></tr>
+<tr><td>15</td><td>Visual polish (перед стартом — выбор визуала у пользователя!) <small>⬜ в очереди</small></td><td><small>0/1</small> <b>0%</b></td><td><div class="bar"><div class="bar-fill none" style="width:0%"></div></div></td></tr>
+<tr><td>16</td><td>Мониторинг сервера (стек из big-vibe 08) <small>⬜ в очереди</small></td><td><small>0/4</small> <b>0%</b></td><td><div class="bar"><div class="bar-fill none" style="width:0%"></div></div></td></tr>
+<tr><td>17</td><td>Инфраструктура качества: ESLint, Vitest, gitleaks, lefthook <small>✅ закрыта</small></td><td><small>5/5</small> <b>100%</b></td><td><div class="bar"><div class="bar-fill full" style="width:100%"></div></div></td></tr>
+<tr><td>18</td><td>Трассировка и дашборд прогресса: npm run status → TRACER.md + status.html <small>⬜ в очереди</small></td><td><small>0/7</small> <b>0%</b></td><td><div class="bar"><div class="bar-fill none" style="width:0%"></div></div></td></tr>
+  </table>
+
+  <footer>platecoll · tz-progress v1 · генератор scripts/status.mjs · не редактировать вручную</footer>
+</div>
+</body>
+</html>

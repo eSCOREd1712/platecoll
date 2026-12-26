@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="refresh" content="30">
+<title>platecoll — статус проекта</title>
+<style>
+  :root{
+    --bg:#f4f6fa; --card:#ffffff; --ink:#1a2332; --muted:#64748b;
+    --accent:#2563eb; --accent-soft:#dbeafe; --green:#059669; --green-soft:#d1fae5;
+    --orange:#d97706; --orange-soft:#fef3c7; --purple:#7c3aed; --purple-soft:#ede9fe;
+    --red:#dc2626; --red-soft:#fee2e2; --border:#e2e8f0; --radius:14px;
+    --upd-round:#0891b2; /* цвет текущего раунда цветового кодирования (AGENTS.md) */
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--ink);padding:32px 16px;line-height:1.45}
+  .wrap{max-width:1200px;margin:0 auto}
+  h1{font-size:26px;margin-bottom:4px}
+  .sub{color:var(--muted);font-size:14px;margin-bottom:28px}
+  h2{font-size:18px;margin:36px 0 14px;display:flex;align-items:center;gap:8px}
+  h2::before{content:'';width:4px;height:18px;background:var(--accent);border-radius:2px}
+  .node,.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;box-shadow:0 1px 3px rgba(16,24,40,.06)}
+  table{width:100%;border-collapse:collapse;background:var(--card);border-radius:var(--radius);overflow:hidden;box-shadow:0 1px 3px rgba(16,24,40,.06);font-size:13px}
+  th{background:#f1f5f9;text-align:left;padding:9px 12px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+  td{padding:9px 12px;border-top:1px solid var(--border);vertical-align:top}
+  td code{font-family:'SF Mono',Menlo,monospace;font-size:12px;background:#f1f5f9;padding:1px 5px;border-radius:4px}
+  a{color:var(--accent)}
+  small{color:var(--muted)}
+  .pill{display:inline-block;font-size:10.5px;padding:2px 9px;border-radius:20px;font-weight:600;white-space:nowrap}
+  .pub{background:var(--green-soft);color:#065f46}
+  .fail{background:var(--red-soft);color:#991b1b}
+  .wait{background:#f1f5f9;color:#475569}
+  .tag{display:inline-block;font-size:10.5px;padding:2px 8px;border-radius:20px;background:var(--accent-soft);color:#1e40af;white-space:nowrap}
+  .bars{display:flex;flex-direction:column;gap:10px}
+  .bar-row{display:flex;align-items:center;gap:10px;font-size:14px}
+  .bar-label{min-width:170px;color:var(--muted);font-size:13px}
+  .bar{flex:1;height:12px;background:#eef2f7;border-radius:8px;overflow:hidden}
+  .bar-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--green));border-radius:8px}
+  .now-card{display:flex;align-items:center;gap:16px;padding:18px 20px}
+  .now-card b{font-size:18px}
+  .now-emoji{font-size:34px}
+  .now-card.idle{background:#f8fafc}
+  .gates{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+  .gate{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px 14px;border-left:4px solid #94a3b8}
+  .gate b{display:block;font-size:14px;text-transform:uppercase}
+  .gate.g{border-left-color:var(--green)} .gate.o{border-left-color:var(--orange)} .gate.n{border-left-color:#94a3b8}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+  .c4grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+  .c4blk{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px 14px}
+  .c4blk b{display:block;font-size:13px;margin-bottom:6px}
+  .c4blk.done{border-left:4px solid var(--green);background:#f0fdf4}
+  .c4blk.cur{border-left:4px solid var(--orange)}
+  .c4blk.partial{border-left:4px solid var(--accent)}
+  .c4blk.todo{border-left:4px solid #cbd5e1;opacity:.75}
+  .c4comps{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin-top:10px}
+  .c4comp{display:flex;justify-content:space-between;gap:8px;align-items:center;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:7px 10px;font-size:12.5px}
+  .c4comp.done{border-color:var(--green);background:#f0fdf4}
+  .c4comp.cur{border-color:var(--orange);background:#fffbeb}
+  .c4comp.todo{opacity:.8}
+  .mod{background:var(--card);border:1px solid var(--border);border-left:4px solid var(--accent);border-radius:10px;padding:10px 14px}
+  .mod b{font-size:13px}
+  .q{background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:10px 14px;font-size:13.5px}
+  .q ol{margin:6px 0 0 20px} .q li{margin:4px 0}
+  footer{margin-top:40px;color:var(--muted);font-size:12px;text-align:center}
+
+  /* — Правило цветового кодирования обновлений (AGENTS.md): бейдж UPD + рамка цвета раунда — */
+  .upd{position:relative;border:2px solid var(--upd-round) !important;border-radius:12px}
+  .upd-badge{position:absolute;top:-9px;right:-6px;font-size:9px;font-weight:800;letter-spacing:.06em;color:#fff;background:var(--upd-round);border-radius:8px;padding:1px 7px;z-index:3;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+  .legend-upd{margin-top:8px;font-size:11.5px;color:#475569;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:8px 12px;display:inline-block}
+  .legend-upd b{color:#15803d}
+  .round-swatch{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--upd-round);vertical-align:middle}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>platecoll — статус проекта и трассировка ТЗ</h1>
+  <div class="sub">Генерируется <code>scripts/status.mjs</code> из фактов репозитория · генерация: 2026-12-26T20:56:02.375Z · AC: <code>tz/01-portal-mvp.md</code> §4 · C4: <code>docs/architecture-c4.md</code></div>
+
+  <h2>Прогресс</h2>
+  <div class="card upd"><span class="upd-badge">UPD</span>
+    <div class="bars">
+      <div class="bar-row"><span class="bar-label">Задачи (done/всего)</span><div class="bar"><div class="bar-fill" style="width:17%"></div></div><b>3/18</b> <small>(17%)</small></div>
+      <div class="bar-row"><span class="bar-label">Acceptance criteria (ТЗ §4)</span><div class="bar"><div class="bar-fill" style="width:0%"></div></div><b>0/17</b> <small>(0%)</small></div>
+      <div class="bar-row"><span class="bar-label">E2E (passed/спланировано)</span><div class="bar"><div class="bar-fill" style="width:0%"></div></div><b>0/16</b> <small>(0%)</small></div>
+    </div>
+  </div>
+
+  <h2>Выполнение проекта: длительность и %</h2>
+  <div class="card upd"><span class="upd-badge">UPD</span>
+    <div class="bars">
+      <div class="bar-row"><span class="bar-label">Задачи (done/всего)</span><div class="bar"><div class="bar-fill" style="width:17%"></div></div><b>3/18</b> <small>(17%)</small></div>
+      <div class="bar-row"><span class="bar-label">Acceptance criteria (ТЗ §4)</span><div class="bar"><div class="bar-fill" style="width:0%"></div></div><b>0/17</b> <small>(0%)</small></div>
+      <div class="bar-row"><span class="bar-label">E2E (passed/спланировано)</span><div class="bar"><div class="bar-fill" style="width:0%"></div></div><b>0/16</b> <small>(0%)</small></div>
+      <div class="bar-row"><span class="bar-label">Время (старт 2026-12-26 · прошло 3.5ч из ~14ч)</span><div class="bar"><div class="bar-fill" style="width:25%"></div></div><b>25/100</b> <small>(25%)</small></div>
+    </div>
+    <p><small>Оценка полного объёма — <code>estimatedTotalHours</code> в <code>scripts/status-state.json</code>; % времени = прошло/оценка. Остальные % — по фактам (done-файлы, e2e-отчёт).</small></p>
+  </div>
+
+  <h2>C4: прогресс реализации (блоки заполняются по мере задач)</h2>
+  <div class="c4grid upd"><span class="upd-badge">UPD</span><div class="c4blk done"><b>edge-nginx (LB)</b><small>каркас ✅</small></div>
+<div class="c4blk todo"><b>Frontend (Nuxt SSR)</b><div class="bar"><div class="bar-fill" style="width:0%"></div></div><small>0/4</small></div>
+<div class="c4blk partial"><b>Backend API (Nest)</b><div class="bar"><div class="bar-fill" style="width:13%"></div></div><small>1/8</small></div>
+<div class="c4blk done"><b>PostgreSQL 16</b><div class="bar"><div class="bar-fill" style="width:100%"></div></div><small>1/1</small></div>
+<div class="c4blk todo"><b>MinIO (S3)</b><div class="bar"><div class="bar-fill" style="width:0%"></div></div><small>0/1</small></div>
+<div class="c4blk todo"><b>SMTP / ЦБ / перевод</b><div class="bar"><div class="bar-fill" style="width:0%"></div></div><small>0/1</small></div></div>
+  <div class="c4comps upd"><span class="upd-badge">UPD</span><div class="c4comp todo"><span>CatalogModule</span><small>⬜ 03</small></div>
+<div class="c4comp todo"><span>ImportModule</span><small>⬜ 04</small></div>
+<div class="c4comp todo"><span>CollectionsModule</span><small>⬜ 05</small></div>
+<div class="c4comp todo"><span>ListingsModule + Cbr</span><small>⬜ 06</small></div>
+<div class="c4comp todo"><span>Auth + Mailer</span><small>⬜ 07</small></div>
+<div class="c4comp todo"><span>Messages + Feedback</span><small>⬜ 08</small></div>
+<div class="c4comp todo"><span>RarityModule</span><small>⬜ 09</small></div>
+<div class="c4comp todo"><span>I18nContentModule</span><small>⬜ 10</small></div>
+<div class="c4comp todo"><span>Frontend: публичные</span><small>⬜ 11</small></div>
+<div class="c4comp todo"><span>ЛК + админка</span><small>⬜ 12</small></div>
+<div class="c4comp todo"><span>Visual polish</span><small>⬜ 15</small></div>
+<div class="c4comp todo"><span>E2E suite</span><small>⬜ 13</small></div>
+<div class="c4comp todo"><span>Deploy инфра</span><small>⬜ 14</small></div>
+<div class="c4comp todo"><span>Мониторинг</span><small>⬜ 16</small></div>
+<div class="c4comp done"><span>Quality gates</span><small>✅ 17</small></div>
+<div class="c4comp todo"><span>Трассировка/дашборд</span><small>⬜ 18</small></div></div>
+  <p><small>Зелёный = компонент/контейнер реализован (задачи done) · оранжевый = задача в работе · серый = в очереди. Привязка задачи↔компонент: <code>scripts/traceability.json</code> (C4) и <code>docs/architecture-c4.md</code>.</small></p>
+
+  <h2>Сейчас в работе</h2>
+  <div class="now-card idle upd"><span class="upd-badge">UPD</span><div class="now-emoji">⏸</div><div><b>Простой — ждёт команды</b><small>файл tasks/.current не задан; оркестратор ставит его перед стартом задачи</small></div></div>
+
+  <h2>Гейты качества</h2>
+  <div class="gates upd"><span class="upd-badge">UPD</span><div class="gate o"><b>lint</b><small>ok (2026-12-26)</small></div><div class="gate o"><b>unit</b><small>ok (2026-12-26)</small></div><div class="gate o"><b>audit</b><small>warn (2026-12-26)</small></div></div>
+  <p><small>Источники: <code>scripts/status-state.json</code> (гейты), <code>e2e-results.json</code> (e2e). Нет записи — «не прогонялись». Автообновление страницы: meta refresh 30 с.</small></p>
+
+  <h2>Матрица трассировки: AC → задача → C4 → e2e → статус</h2>
+  <div class="card upd"><span class="upd-badge">UPD</span>
+    <table>
+      <tr><th>AC</th><th>Требование (ТЗ §4)</th><th>Задача</th><th>C4</th><th>E2E</th><th>Статус</th></tr>
+      <tr>
+      <td><code>AC-01</code></td>
+      <td>GET /api/catalog/countries возвращает список стран каталога без авторизации</td>
+      <td><a href="../tasks/03.md">03.md</a> ⬜</td>
+      <td><span class="tag">Backend API</span><br><small>CatalogModule</small></td>
+      <td>⬜ catalog-countries.spec.ts (файла нет)</td>
+      <td><span class="pill wait">⬜ ожидает</span></td>
+    </tr>
+<tr>
+      <td><code>AC-02</code></td>
+      <td>Страница типа /plates/:id без входа: атрибуты, фото-эталон и витрина (счётчики/списки)</td>
+      <td><a href="../tasks/11.md">11.md</a> ⬜</td>
+      <td><span class="tag">Frontend</span><br><small>Страницы (публичные): /plates/:slug</small></td>
+      <td>⬜ plate-page-public.spec.ts (файла нет)</td>
+      <td><span class="pill wait">⬜ ожидает</span></td>
+    </tr>
+<tr>
+      <td><code>AC-03</code></td>
+      <td>Регистрация: аккаунт неактивен + письмо; переход по ссылке активирует; вход неактивного → 403</td>
+      <td><a href="../tasks/07.md">07.md</a> ⬜</td>
+      <td><span class="tag">Backend API</span><br><small>AuthModule + MailerModule</small></td>
+      <td>⬜ auth-register.spec.ts (файла нет)</td>
+      <td><span class="pill wait">⬜ ожидает</span></td>
+    </tr>
+<tr>
+      <td><code>AC-04</code></td>
+      <td>POST /api/collections/instances {plateTypeId,number,photos[1..2],status} → 201; статус вне набора → 400</td>
+      <td><a href="../tasks/05.md">05.md</a> ⬜</td>
+      <td><span class="tag">Backend API</span><br><small>CollectionsModule</small></td>
+      <td>⬜ collections-instance.spec.ts (файла нет)</td>
+      <td><span class="pill wait">⬜ ожидает</span></td>
+    </tr>
+<tr>
+      <td><code>AC-05</code></td>
+      <td>Экземпляр без фото → 400; с 3+ фото → 400</td>
+      <td><a href="../tasks/05.md">05.md</a> ⬜</td>
+      <td><span class="tag">Backend API</span><br><small>CollectionsModule</small></td>
+      <td>⬜ collections-photos.spec.ts (файла нет)</td>
+      <td><span class="pill wait">⬜ ожидает</span></td>
+    </tr>
+<tr>
+      <td><code>AC-06</code></td>
+      <td>Витрина на странице типа: разделы «в коллекциях», «хочу купить», «продают» с корректными данными из БД</td>
+      <td><a href="../tasks/06.md">06.md</a> ⬜</td>
+      <td><span class="tag">Backend API</span><br><small>CatalogModule (витрина: owners/want/sale)</small></td>
+      <td>⬜ showcase-sections.spec.ts (файла нет)</td>
+      <td><span class="pill wait">⬜ ожидает</span></td>
+    </tr>
+<tr>
+      <td><code>AC-07</code></td>
+      <td>Объявление «продам»: цена RUB отображается в USD/EUR по курсу (курс админа | курс ЦБ) × (1 + %), % дефолт 10</td>
+      <td><a href="../tasks/06.md">06.md</a> ⬜</td>
+      <td><span class="tag">Backend API</span><br><small>ListingsModule + API ЦБ РФ</small></td>
+      <td>⬜ sale-price-conversion.spec.ts (файла нет)</td>
+      <td><span class="pill wait">⬜ ожидает</span></td>
+    </tr>
+<tr>
+      <td><code>AC-08</code></td>
+      <td>Внутренние сообщения: отправка → получение в ЛК получателя; непрочитанные подсвечиваются</td>
+      <td><a href="../tasks/08.md">08.md</a> ⬜</td>
+      <td><span class="tag">Backend API</span><br><small>MessagesModule</small></td>
+      <td>⬜ messages.spec.ts (файла нет)</td>
+      <td><span class="pill wait">⬜ ожидает</span></td>
+    </tr>
+<tr>
+      <td><code>AC-09</code></td>
+      <td>Форма обратной связи только авторизованным (иначе 401/редирект); сообщение в админке + дубль на email админа</td>
+      <td><a href="../tasks/08.md">08.md</a> ⬜</td>
+      <td><span class="tag">Backend API</span><br><small>FeedbackModule + MailerModule</small></td>
+      <td>⬜ feedback.spec.ts (файла нет)</td>
+      <td><span class="pill wait">⬜ ожидает</span></td>
+    </tr>
+<tr>
+      <td><code>AC-10</code></td>
+      <td>Редкость: 0 владельцев = 10; при появлении владельцев снижается по шкале 0–10; ручной override админа не перетирается</td>
+      <td><a href="../tasks/09.md">09.md</a> ⬜</td>
+      <td><span class="tag">Backend API</span><br><small>RarityModule</small></td>
+      <td>⬜ rarity.spec.ts (файла нет)</td>
+      <td><span class="pill wait">⬜ ожидает</span></td>
+    </tr>
+<tr>
+      <td><code>AC-11</code></td>
+      <td>Импорт-парсер создаёт записи справочника (страна-период-тип) с фото-эталоном; повторный запуск без дубликатов (idempotent)</td>
+      <td><a href="../tasks/04.md">04.md</a> ⬜</td>
+      <td><span class="tag">Backend API</span><br><small>ImportModule</small></td>
+      <td>⬜ import-idempotent.spec.ts (файла нет)</td>
+      <td><span class="pill wait">⬜ ожидает</span></td>
+    </tr>
+<tr>
+      <td><code>AC-12</code></td>
+      <td>Админ добавляет источник-референс и отключает существующий; запуск импорта по отключённому источнику → 400</td>
+      <td><a href="../tasks/04.md">04.md</a> ⬜</td>
+      <td><span class="tag">Backend API</span><br><small>ImportModule</small></td>
+      <td>⬜ import-sources.spec.ts (файла нет)</td>
+      <td><span class="pill wait">⬜ ожидает</span></td>
+    </tr>
+<tr>
+      <td><code>AC-13</code></td>
+      <td>«Проверить ресурс»: отчёт (доступность, страницы, новые/изменённые записи, ошибки) БЕЗ изменения данных (dry-run)</td>
+      <td><a href="../tasks/04.md">04.md</a> ⬜</td>
+      <td><span class="tag">Backend API</span><br><small>ImportModule</small></td>
+      <td>⬜ import-dryrun.spec.ts (файла нет)</td>
+      <td><span class="pill wait">⬜ ожидает</span></td>
+    </tr>
+<tr>
+      <td><code>AC-14</code></td>
+      <td>Автосинхронизаций источников по расписанию нет — импорт только первично и по ручному запросу админа</td>
+      <td><a href="../tasks/04.md">04.md</a> ⬜</td>
+      <td><span class="tag">Backend API</span><br><small>ImportModule</small></td>
+      <td>—</td>
+      <td><span class="pill wait">⬜ ожидает</span></td>
+    </tr>
+<tr>
+      <td><code>AC-15</code></td>
+      <td>Интерфейс RU по умолчанию; переключение EN переводит интерфейс; контент справочника на EN через автоматический перевод</td>
+      <td><a href="../tasks/10.md">10.md</a> ⬜</td>
+      <td><span class="tag">Backend API</span><br><small>I18nContentModule</small></td>
+      <td>⬜ i18n-locale.spec.ts (файла нет)</td>
+      <td><span class="pill wait">⬜ ожидает</span></td>
+    </tr>
+<tr>
+      <td><code>AC-16</code></td>
+      <td>Поиск/фильтры справочника: страна, период, тип, регион, редкость, форма — корректные результаты</td>
+      <td><a href="../tasks/03.md">03.md</a> ⬜</td>
+      <td><span class="tag">Backend API</span><br><small>CatalogModule</small></td>
+      <td>⬜ catalog-filters.spec.ts (файла нет)</td>
+      <td><span class="pill wait">⬜ ожидает</span></td>
+    </tr>
+<tr>
+      <td><code>AC-17</code></td>
+      <td>Деплой: https://platecoll.ru отвечает 200 по HTTPS, /api/health = OK; код опубликован в GitHub eSCOREd1712/platecoll</td>
+      <td><a href="../tasks/14.md">14.md</a> ⬜</td>
+      <td><span class="tag">edge-nginx</span><br><small>Деплой: HTTPS + /api/health</small></td>
+      <td>⬜ deploy-health.spec.ts (файла нет)</td>
+      <td><span class="pill wait">⬜ ожидает</span></td>
+    </tr>
+    </table>
+  </div>
+  <p><small>Покрытие AC: <b>0/17</b> (0%). ✅ = задача done и (e2e не предусмотрен или passed); 🔴 = e2e failed; ⬜ = ожидает.</small></p>
+
+  <h2>AC по модулям C4</h2>
+  <div class="grid upd"><span class="upd-badge">UPD</span>
+    <div class="mod"><b>Backend API / CatalogModule</b><small>AC: 2 · покрыто: 0</small></div>
+<div class="mod"><b>Frontend / Страницы (публичные): /plates/:slug</b><small>AC: 1 · покрыто: 0</small></div>
+<div class="mod"><b>Backend API / AuthModule + MailerModule</b><small>AC: 1 · покрыто: 0</small></div>
+<div class="mod"><b>Backend API / CollectionsModule</b><small>AC: 2 · покрыто: 0</small></div>
+<div class="mod"><b>Backend API / CatalogModule (витрина: owners/want/sale)</b><small>AC: 1 · покрыто: 0</small></div>
+<div class="mod"><b>Backend API / ListingsModule + API ЦБ РФ</b><small>AC: 1 · покрыто: 0</small></div>
+<div class="mod"><b>Backend API / MessagesModule</b><small>AC: 1 · покрыто: 0</small></div>
+<div class="mod"><b>Backend API / FeedbackModule + MailerModule</b><small>AC: 1 · покрыто: 0</small></div>
+<div class="mod"><b>Backend API / RarityModule</b><small>AC: 1 · покрыто: 0</small></div>
+<div class="mod"><b>Backend API / ImportModule</b><small>AC: 4 · покрыто: 0</small></div>
+<div class="mod"><b>Backend API / I18nContentModule</b><small>AC: 1 · покрыто: 0</small></div>
+<div class="mod"><b>edge-nginx / Деплой: HTTPS + /api/health</b><small>AC: 1 · покрыто: 0</small></div>
+  </div>
+
+  <h2>Задачи</h2>
+  <table>
+    <tr><th>#</th><th>Задача</th><th>Статус</th></tr>
+    <tr><td>01</td><td>Инициализация проекта из каркаса</td><td>✅ 2026-12-26</td></tr>
+<tr><td>02</td><td>Модель данных: 17 таблиц + миграции</td><td>✅ 2026-12-26</td></tr>
+<tr><td>03</td><td>Модуль catalog: публичное чтение + admin CRUD</td><td>⬜</td></tr>
+<tr><td>04</td><td>Модуль import: источники, dry-run/apply, парсер WLP</td><td>⬜</td></tr>
+<tr><td>05</td><td>Модуль collections: экземпляры, фото, статусы</td><td>⬜</td></tr>
+<tr><td>06</td><td>Витрина и объявления «продам» + курсы</td><td>⬜</td></tr>
+<tr><td>07</td><td>Регистрация с подтверждением email + SMTP</td><td>⬜</td></tr>
+<tr><td>08</td><td>Внутренние сообщения + обратная связь</td><td>⬜</td></tr>
+<tr><td>09</td><td>Редкость: автопересчёт + override админа</td><td>⬜</td></tr>
+<tr><td>10</td><td>Локализация RU/EN + авто-перевод контента</td><td>⬜</td></tr>
+<tr><td>11</td><td>Frontend: публичные страницы</td><td>⬜</td></tr>
+<tr><td>12</td><td>ЛК + админка (новые разделы)</td><td>⬜</td></tr>
+<tr><td>13</td><td>E2E-покрытие сквозных сценариев</td><td>⬜</td></tr>
+<tr><td>14</td><td>Инфраструктура и первый деплой</td><td>⬜</td></tr>
+<tr><td>15</td><td>Visual polish (перед стартом — выбор визуала у пользователя!)</td><td>⬜</td></tr>
+<tr><td>16</td><td>Мониторинг сервера (стек из big-vibe 08)</td><td>⬜</td></tr>
+<tr><td>17</td><td>Инфраструктура качества: ESLint, Vitest, gitleaks, lefthook</td><td>✅ 2026-12-26</td></tr>
+<tr><td>18</td><td>Трассировка и дашборд прогресса: npm run status → TRACER.md + status.html</td><td>⬜</td></tr>
+  </table>
+
+  <h2>Последние коммиты</h2>
+  <table>
+    <tr><th>Хеш</th><th>Дата</th><th>Сообщение</th></tr>
+    <tr><td><code>3a96f10</code></td><td>2026-12-26</td><td>fix(dashboard): главный показатель = общий % (17% по всем задачам); ТЗ §4 — второй строкой с пояснением</td></tr>
+<tr><td><code>a5178df</code></td><td>2026-12-26</td><td>fix(matrix): подготовка — текстовой строкой без бара/дублей; bars принимает массив пар; мусорные переменные удалены</td></tr>
+<tr><td><code>57ec82e</code></td><td>2026-12-26</td><td>fix(metric): главный показатель = % ТЗ §4; подготовка — списком готовности без % (урок: 17%/0% вводил в заблуждение)</td></tr>
+<tr><td><code>0324617</code></td><td>2026-12-26</td><td>feat(matrix): блок общего прогресса (проект 17% / ТЗ 0%) сверху страницы C4↔ТЗ</td></tr>
+<tr><td><code>a5e6c66</code></td><td>2026-12-26</td><td>feat(matrix): полная матрица C4↔ТЗ (docs/c4-matrix.html) — контейнеры/компоненты ↔ задачи ↔ AC с процентами</td></tr>
+<tr><td><code>dd02755</code></td><td>2026-12-26</td><td>feat(dashboard): tz-progress — бизнес-тексты ТЗ, связка с C4, два честных % (проект 17% / ТЗ 0%), секция подготовительных этапов; правило чекбоксов при закрытии задач</td></tr>
+<tr><td><code>9c2888e</code></td><td>2026-12-26</td><td>feat(c4): бары прогресса на нижнем ряду L3 (PG/MinIO/SMTP/ЦБ/перевод/Источники) — все блоки диаграммы теперь отражают статус</td></tr>
+<tr><td><code>6348b13</code></td><td>2026-12-26</td><td>feat(c4): толстые бары прогресса на всех блоках (референс пользователя), пульс оранжевым для текущей задачи, Mailer → Auth + Mailer</td></tr>
+<tr><td><code>1f3e58d</code></td><td>2026-12-26</td><td>feat(c4): live-статусы на блоках C4 — чипы статуса/бары из c4-status.js (watch 20с), сводка % сверху; унификация деплой-формулировок</td></tr>
+<tr><td><code>e81ac7f</code></td><td>2026-12-26</td><td>feat(dashboard): % выполнения (задачи/AC/время от оценки 14ч), C4-блоки с заполнением по задачам; правило перезапуска watch</td></tr>
+  </table>
+
+  <h2>Открытые вопросы (ТЗ §15)</h2>
+  <div class="q"><b>Требуют решения:</b>
+    <ol>
+      <li>SMTP-сервер известен: `sm48.hosting.reg.ru` (`31.31.197.140`, хостинг reg.ru). Осталось уточнить при настройке: порт/шифрование (25/465/587), логин/пароль, имя отправителя (From), ограничение на объём писем; PTR/SPF/DKIM для домена `platecoll.ru`, чтобы письма не попадали в спам.</li>
+<li>РЕШЕНО (2026-12-26): аналитика проведена (docs/catalog-analytics.md), схема утверждена пользователем — attrs_jsonb + реестр определений (таблица), группы стран M:N, continent/status — колонками, редкость при импорте NULL.</li>
+<li>Домен `platecoll.ru`: кто и когда настраивает DNS (A-запись на 157.228.170.91) — уточнить у пользователя; доступ к DNS-панели.</li>
+<li>Права на контент worldlicenseplates.com (фото/тексты) при автоматическом импорте — уточнить допустимость; fallback — ручное наполнение.</li>
+<li>Источник машинного перевода (для EN-контента) — выбрать при реализации (внешний API vs самоходный) с учётом лимитов.</li>
+    </ol>
+  </div>
+
+  <div class="legend-upd"><b>Легенда обновлений:</b>
+    <span class="round-swatch"></span> 2026-12-26 — задача 18: создан дашборд статуса и TRACER (<code>docs/status.html</code>, <code>docs/status/TRACER.md</code>); все блоки отмечены бейджем UPD цветом этого раунда. Прошлый раунд (architecture.html/c4.html) — зелёный <code>#16a34a</code>.
+  </div>
+
+  <footer>platecoll · статус v1 · автообновление каждые 30 с (meta refresh) · перегенерация: npm run status / status:watch</footer>
+</div>
+</body>
+</html>
