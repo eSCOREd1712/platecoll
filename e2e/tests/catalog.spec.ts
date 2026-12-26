@@ -1,0 +1,371 @@
+import { test, expect } from '@playwright/test';
+import axios from 'axios';
+import path from 'path';
+import { createRequire } from 'module';
+
+// API-стиль: чистый бизнес-каталог, браузер не нужен (работает и при E2E_USE_BROWSER=false).
+// Backend API (см. basic.spec.ts): E2E_API_URL || http://localhost:3001/api.
+const API_URL = process.env.E2E_API_URL || 'http://localhost:3001/api';
+
+// Dev-БД (SQLite) — нужна только для витрина-агрегата: API создания экземпляров
+// (collections) ещё нет (задача 06), а витрина считается по collection_instance.
+const require = createRequire(import.meta.url);
+const sqlite3 = require('sqlite3') as typeof import('sqlite3');
+const DB_PATH = process.env.DB_SQLITE_PATH
+  ? path.resolve(process.cwd(), process.env.DB_SQLITE_PATH)
+  : path.resolve(process.cwd(), 'apps/backend/data/database.sqlite');
+
+const uniq = `e2e${Date.now()}`;
+
+// ──Helpers ─────────────────────────────────────────────────────────
+
+function dbRun(sql: string, params: unknown[] = []): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const db = new sqlite3.Database(DB_PATH);
+    db.run(sql, params, (err) => {
+      db.close();
+      err ? reject(err) : resolve();
+    });
+  });
+}
+
+function dbAll<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
+  return new Promise((resolve, reject) => {
+    const db = new sqlite3.Database(DB_PATH);
+    db.all(sql, params, (err, rows) => {
+      db.close();
+      err ? reject(err) : resolve(rows as T[]);
+    });
+  });
+}
+
+/** HTTP-статус ответа (или -1, если запрос не долетел). */
+async function statusOf(promise: Promise<unknown>): Promise<number> {
+  try {
+    const res = (await promise) as { status?: number };
+    return res?.status ?? 200;
+  } catch (e: unknown) {
+    const err = e as { response?: { status?: number } };
+    return err?.response?.status ?? -1;
+  }
+}
+
+let adminTokenCache: string | null = null;
+async function adminToken(): Promise<string> {
+  if (!adminTokenCache) {
+    const res = await axios.post(`${API_URL}/auth/login`, {
+      login: 'admin',
+      password: 'admin123',
+    });
+    adminTokenCache = res.data.access_token;
+  }
+  return adminTokenCache!;
+}
+
+const adminHeaders = async () => ({
+  headers: { Authorization: `Bearer ${await adminToken()}` },
+});
+
+/** Создать обычного пользователя (role='user') и вернуть {token, id}. */
+async function createUser(suffix: string): Promise<{ token: string; id: number }> {
+  const login = `e2e-cat-user-${suffix}-${uniq}`;
+  const token = await adminToken();
+  await axios.post(
+    `${API_URL}/users`,
+    { login, password: 'test1234', role: 'user' },
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  const rows = await dbAll<{ id: number }>('SELECT id FROM "user" WHERE login = ?', [login]);
+  const userId = rows[0]?.id;
+  if (!userId) throw new Error(`User ${login} not found in DB`);
+  const loginRes = await axios.post(`${API_URL}/auth/login`, { login, password: 'test1234' });
+  return { token: loginRes.data.access_token, id: userId };
+}
+
+interface CatalogIds {
+  categoryId?: number;
+  countryId?: number;
+  periodId?: number;
+  typeId?: number;
+}
+
+/** Удалить созданные сущности (в обратном порядке FK), игнорируя ошибки. */
+async function cleanupCatalog(ids?: CatalogIds) {
+  if (!ids) return; // beforeAll упал —.chain не создан, чистить нечего.
+  const token = await adminToken();
+  const h = { headers: { Authorization: `Bearer ${token}` } };
+  if (ids.typeId) await axios.delete(`${API_URL}/catalog/types/${ids.typeId}`, h).catch(() => {});
+  if (ids.periodId) await axios.delete(`${API_URL}/catalog/periods/${ids.periodId}`, h).catch(() => {});
+  if (ids.countryId) await axios.delete(`${API_URL}/catalog/countries/${ids.countryId}`, h).catch(() => {});
+  if (ids.categoryId) await axios.delete(`${API_URL}/catalog/categories/${ids.categoryId}`, h).catch(() => {});
+}
+
+/** Создать связку категория+страна+период+тип с уникальными slug; вернуть id и slug. */
+async function createCatalogChain(tag: string) {
+  const token = await adminToken();
+  const h = { headers: { Authorization: `Bearer ${token}` } };
+
+  const catRes = await axios.post(
+    `${API_URL}/catalog/categories`,
+    { nameRu: `Категория ${tag}`, slug: `e2e-cat-${tag}-${uniq}` },
+    h,
+  );
+  const countryRes = await axios.post(
+    `${API_URL}/catalog/countries`,
+    { nameRu: `Страна ${tag}`, slug: `e2e-country-${tag}-${uniq}`, continent: 'eu', status: 'current' },
+    h,
+  );
+  const periodRes = await axios.post(
+    `${API_URL}/catalog/periods`,
+    { countryId: countryRes.data.id, fromYear: 1900, toYear: 1950, titleRu: `Период ${tag}` },
+    h,
+  );
+  const typeRes = await axios.post(
+    `${API_URL}/catalog/types`,
+    {
+      periodId: periodRes.data.id,
+      typeCategoryId: catRes.data.id,
+      form: 'rect',
+      region: `Region-${tag}`,
+      slug: `e2e-type-${tag}-${uniq}`,
+    },
+    h,
+  );
+
+  return {
+    ids: {
+      categoryId: catRes.data.id,
+      countryId: countryRes.data.id,
+      periodId: periodRes.data.id,
+      typeId: typeRes.data.id,
+    } as CatalogIds,
+    categorySlug: catRes.data.slug,
+    countrySlug: countryRes.data.slug,
+    typeSlug: typeRes.data.slug,
+  };
+}
+
+// ──1. Публичное чтение (без авторизации) ───────────────────────────
+
+test.describe('catalog: публичное чтение', () => {
+  let chain: Awaited<ReturnType<typeof createCatalogChain>>;
+
+  test.beforeAll(async () => {
+    chain = await createCatalogChain('read');
+  });
+
+  test.afterAll(async () => {
+    await cleanupCatalog(chain?.ids);
+  });
+
+  test('GET /countries — список стран (aggregate, счётчик типов)', async () => {
+    const res = await axios.get(`${API_URL}/catalog/countries`);
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.data)).toBe(true);
+    const country = res.data.find((c: { slug: string }) => c.slug === chain.countrySlug);
+    expect(country).toBeDefined();
+    expect(country.typesCount).toBe(1);
+  });
+
+  test('GET /countries/:slug — страна + её периоды', async () => {
+    const res = await axios.get(`${API_URL}/catalog/countries/${chain.countrySlug}`);
+    expect(res.status).toBe(200);
+    expect(res.data.country.slug).toBe(chain.countrySlug);
+    expect(res.data.periods.some((p: { id: number }) => p.id === chain.ids.periodId)).toBe(true);
+  });
+
+  test('GET /periods/:id — период + его типы', async () => {
+    const res = await axios.get(`${API_URL}/catalog/periods/${chain.ids.periodId}`);
+    expect(res.status).toBe(200);
+    expect(res.data.period.id).toBe(chain.ids.periodId);
+    expect(res.data.types.some((t: { slug: string }) => t.slug === chain.typeSlug)).toBe(true);
+  });
+
+  test('GET /types — фильтры country/category/q', async () => {
+    const byCountry = await axios.get(`${API_URL}/catalog/types`, { params: { country: chain.countrySlug } });
+    expect(byCountry.status).toBe(200);
+    expect(byCountry.data.items.some((t: { slug: string }) => t.slug === chain.typeSlug)).toBe(true);
+
+    const byCategory = await axios.get(`${API_URL}/catalog/types`, { params: { category: chain.categorySlug } });
+    expect(byCategory.data.items.some((t: { slug: string }) => t.slug === chain.typeSlug)).toBe(true);
+
+    const byQ = await axios.get(`${API_URL}/catalog/types`, { params: { q: uniq } });
+    expect(byQ.data.items.some((t: { slug: string }) => t.slug === chain.typeSlug)).toBe(true);
+
+    // Фильтр «чужая» страна → пусто (наш тип не попал).
+    const other = await axios.get(`${API_URL}/catalog/types`, { params: { country: `no-such-country-${uniq}` } });
+    expect(other.data.items).toHaveLength(0);
+  });
+
+  test('GET /types/:slug — детальная страница типа (404 на несуществующий)', async () => {
+    const res = await axios.get(`${API_URL}/catalog/types/${chain.typeSlug}`);
+    expect(res.status).toBe(200);
+    expect(res.data.type.slug).toBe(chain.typeSlug);
+    expect(res.data.country.slug).toBe(chain.countrySlug);
+    expect(res.data.category.slug).toBe(chain.categorySlug);
+    expect(res.data.showcase).toBeDefined();
+
+    const notFound = await statusOf(axios.get(`${API_URL}/catalog/types/e2e-no-such-type-${uniq}`));
+    expect(notFound).toBe(404);
+    const countryNotFound = await statusOf(axios.get(`${API_URL}/catalog/countries/e2e-no-such-country-${uniq}`));
+    expect(countryNotFound).toBe(404);
+  });
+});
+
+// ──2. Права доступа (RolesGuard) ───────────────────────────────────
+
+test.describe('catalog: права admin CRUD', () => {
+  test('без токена → 401', async () => {
+    const status = await statusOf(
+      axios.post(`${API_URL}/catalog/countries`, { nameRu: 'Без токена', slug: `e2e-noauth-${uniq}` }),
+    );
+    expect(status).toBe(401);
+  });
+
+  test('обычный пользователь → 403', async () => {
+    const user = await createUser('forbidden');
+    const status = await statusOf(
+      axios.post(
+        `${API_URL}/catalog/countries`,
+        { nameRu: 'Не админ', slug: `e2e-forbidden-${uniq}` },
+        { headers: { Authorization: `Bearer ${user.token}` } },
+      ),
+    );
+    expect(status).toBe(403);
+  });
+
+  test('админ → 201 (create) и cleanup', async () => {
+    const h = await adminHeaders();
+    const res = await axios.post(
+      `${API_URL}/catalog/countries`,
+      { nameRu: 'Админ страна', slug: `e2e-admin-ok-${uniq}`, continent: 'eu' },
+      h,
+    );
+    expect(res.status).toBe(201);
+    await axios.delete(`${API_URL}/catalog/countries/${res.data.id}`, h);
+  });
+});
+
+// ──3. Витрина-агрегат (типы статусов in_collection|want|for_sale) ──
+
+test.describe('catalog: витрина-агрегат', () => {
+  let chain: Awaited<ReturnType<typeof createCatalogChain>>;
+  let ownerUserId: number;
+  let wantUserId: number;
+  let saleUserId: number;
+  let exchangeUserId: number;
+  let forSaleInstanceId: number;
+
+  test.beforeAll(async () => {
+    chain = await createCatalogChain('showcase');
+    const typeId = chain.ids.typeId!;
+
+    const owner = await createUser('owner');
+    const wantU = await createUser('want');
+    const saleU = await createUser('sale');
+    const exchangeU = await createUser('exchange');
+    ownerUserId = owner.id;
+    wantUserId = wantU.id;
+    saleUserId = saleU.id;
+    exchangeUserId = exchangeU.id;
+
+    // Экземпляры создаём напрямую в dev-БД: collections API появится в задаче 06.
+    // Частичный unique (plateTypeId, number) WHERE in_collection → разные номера.
+    const insert = async (userId: number, number: string, status: string, priceRub: number | null) => {
+      await dbRun(
+        'INSERT INTO collection_instance (userId, plateTypeId, number, status, priceRub) VALUES (?, ?, ?, ?, ?)',
+        [userId, typeId, number, status, priceRub],
+      );
+    };
+    await insert(ownerUserId, `A-${uniq}`, 'in_collection', null);
+    await insert(ownerUserId, `B-${uniq}`, 'in_collection', null); // второй экземпляр того же владельца
+    await insert(wantUserId, `C-${uniq}`, 'want', null);
+    await insert(exchangeUserId, `D-${uniq}`, 'for_exchange', null); // не должен попасть в разделы
+    const saleRes = await dbAll<{ id: number }>(
+      'INSERT INTO collection_instance (userId, plateTypeId, number, status, priceRub) VALUES (?, ?, ?, ?, ?) RETURNING id',
+      [saleUserId, typeId, `E-${uniq}`, 'for_sale', 500],
+    ).catch(async () => {
+      // SQLite без RETURNING (старые версии) — вставим и найдём по номеру.
+      await insert(saleUserId, `E-${uniq}`, 'for_sale', 500);
+      return dbAll<{ id: number }>(
+        'SELECT id FROM collection_instance WHERE plateTypeId = ? AND number = ?',
+        [typeId, `E-${uniq}`],
+      );
+    });
+    forSaleInstanceId = saleRes[0].id;
+  });
+
+  test.afterAll(async () => {
+    await dbRun('DELETE FROM collection_instance WHERE plateTypeId = ?', [chain?.ids.typeId]).catch(() => {});
+    await cleanupCatalog(chain?.ids);
+  });
+
+  test('тип с экземплярами отдаёт три раздела одним ответом; for_exchange не попадает', async () => {
+    const res = await axios.get(`${API_URL}/catalog/types/${chain.typeSlug}`);
+    expect(res.status).toBe(200);
+
+    const { showcase } = res.data;
+    expect(showcase).toBeDefined();
+
+    // in_collection: два экземпляра одного владельца → ownersCount=1, owners=[owner].
+    expect(showcase.ownersCount).toBe(1);
+    expect(showcase.owners).toHaveLength(1);
+    expect(showcase.owners[0].userId).toBe(ownerUserId);
+
+    // want: ровно один, наш пользователь.
+    expect(showcase.want).toHaveLength(1);
+    expect(showcase.want[0].userId).toBe(wantUserId);
+
+    // for_sale: ровно один, с ценой и instanceId.
+    expect(showcase.sale).toHaveLength(1);
+    expect(showcase.sale[0].instanceId).toBe(forSaleInstanceId);
+    expect(showcase.sale[0].userId).toBe(saleUserId);
+    expect(Number(showcase.sale[0].priceRub)).toBe(500);
+
+    // for_exchange не попадает ни в один раздел.
+    const allUserIds = [
+      ...showcase.owners.map((o: { userId: number }) => o.userId),
+      ...showcase.want.map((w: { userId: number }) => w.userId),
+      ...showcase.sale.map((s: { userId: number }) => s.userId),
+    ];
+    expect(allUserIds).not.toContain(exchangeUserId);
+  });
+});
+
+// ──4. Admin CRUD страны: создание → публичный список; slug-конфликт → 409 ──
+
+test.describe('catalog: admin CRUD страны', () => {
+  test('созданная страна появляется в публичном списке; дубль slug → 409; delete → исчезает', async () => {
+    const h = await adminHeaders();
+    const slug = `e2e-crud-${uniq}`;
+
+    const created = await axios.post(
+      `${API_URL}/catalog/countries`,
+      { nameRu: 'CRUD страна', slug, continent: 'as', status: 'current' },
+      h,
+    );
+    expect(created.status).toBe(201);
+
+    // Публичный список (без токена) содержит новую страну.
+    const list = await axios.get(`${API_URL}/catalog/countries`);
+    expect(list.data.some((c: { slug: string }) => c.slug === slug)).toBe(true);
+    const detail = await axios.get(`${API_URL}/catalog/countries/${slug}`);
+    expect(detail.status).toBe(200);
+
+    try {
+      // Повторный create с тем же slug → 409.
+      const conflict = await statusOf(
+        axios.post(`${API_URL}/catalog/countries`, { nameRu: 'Дубль', slug }, h),
+      );
+      expect(conflict).toBe(409);
+    } finally {
+      await axios.delete(`${API_URL}/catalog/countries/${created.data.id}`, h);
+    }
+
+    // После удаления страны нет ни в списке, ни в detalе.
+    const listAfter = await axios.get(`${API_URL}/catalog/countries`);
+    expect(listAfter.data.some((c: { slug: string }) => c.slug === slug)).toBe(false);
+    const gone = await statusOf(axios.get(`${API_URL}/catalog/countries/${slug}`));
+    expect(gone).toBe(404);
+  });
+});

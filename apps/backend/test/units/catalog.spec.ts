@@ -260,6 +260,17 @@ describe('CatalogAdminService (mock-репозитории, мутации + а�
     expect(audit.log).not.toHaveBeenCalled();
   });
 
+  it('createCategory: nameEn опущен → дефолт от nameRu (колонка NOT NULL, иначе 500)', async () => {
+    const categories = mockRepo({
+      findOne: vi.fn(async () => null),
+      create: vi.fn((x: unknown) => x),
+      save: vi.fn(async (x: object) => ({ id: 9, ...x })),
+    });
+    const { svc } = makeAdmin({ categories });
+    const saved = await svc.createCategory({ nameRu: 'Гражданские', slug: 'civil' }, 7);
+    expect((saved as { nameEn: string }).nameEn).toBe('Гражданские');
+  });
+
   it('setRarity: rarityManual=true + audit.log(set_rarity)', async () => {
     const type = { id: 5, slug: 't-1', rarity: 1, rarityManual: false };
     const plateTypes = mockRepo({ findOne: vi.fn(async () => type), save: vi.fn(async (x: unknown) => x) });

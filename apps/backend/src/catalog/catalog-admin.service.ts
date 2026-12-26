@@ -139,7 +139,10 @@ export class CatalogAdminService {
   async createCategory(dto: CreateTypeCategoryDto, actorId: number): Promise<TypeCategoryEntity> {
     const slug = await this.resolveSlug(this.categories, dto.slug, dto.nameRu || dto.nameEn || '');
     try {
-      const saved = await this.categories.save(this.categories.create({ ...dto, slug }));
+      // nameEn в DTO опущен, но колонка NOT NULL — дефолт от nameRu (seed всегда даёт оба).
+      const saved = await this.categories.save(
+        this.categories.create({ ...dto, slug, nameEn: dto.nameEn ?? dto.nameRu }),
+      );
       await this.audit.log(actorId, 'create', 'type_category', saved.id, { slug });
       return saved;
     } catch (e) {
@@ -319,7 +322,10 @@ export class CatalogAdminService {
       await this.mustFind(this.groups, dto.countryGroupId, 'Группа');
     }
     try {
-      const saved = await this.attributeDefs.save(this.attributeDefs.create({ ...dto }));
+      // Аналогично createCategory: nameEn опущен → дефолт от nameRu (колонка NOT NULL).
+      const saved = await this.attributeDefs.save(
+        this.attributeDefs.create({ ...dto, nameEn: dto.nameEn ?? dto.nameRu }),
+      );
       await this.audit.log(actorId, 'create', 'plate_type_attribute_def', saved.id, { key: dto.key });
       return saved;
     } catch (e) {
