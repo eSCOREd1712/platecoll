@@ -25,7 +25,7 @@
 ## Дашборд статуса и watch (эксплуатация)
 - `npm run status` — разовая генерация; `npm run status:watch` — перегенерация каждые 20с (PID в logs/status-watch.pid).
 - **Правка scripts/status.mjs требует перезапуска watch** (kill $(cat logs/status-watch.pid) → старт заново) — процесс держит старый код в памяти и перетирает генераты старым шаблоном.
-- Дашборд: docs/status.html (meta refresh 30с), матрица: docs/status/TRACER.md; оба генерируются — не редактировать вручную.
+- Дашборд: docs/status.html (meta refresh 30с), матрица: docs/status/TRACER.md; общий: docs/dashboard.html (c4-matrix + tz-progress одной страницей). Все генерируются — не редактировать вручную.
 - Сгенераты в .gitignore; факты: tasks/done/*, tasks/.current (🔨 ставит оркестратор), scripts/status-state.json (гейты + estimatedTotalHours), e2e-results.json.
 
 ## Конвенции UI-приёмки (из практики big-vibe-video)
