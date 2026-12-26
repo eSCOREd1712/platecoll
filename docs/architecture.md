@@ -90,7 +90,7 @@ erDiagram
 - **Translation** — `id, entity (country|plate_type|...), entity_id, field, lang (en), value, source (auto|manual)` — заполняется авто-переводом, админ может править (source=manual).
 - **AppSettings** — `key (pk), value, updated_by, updated_at` — настройки валюты: `rate_usd_manual`, `rate_eur_manual` (override автокурса), `rate_margin_percent` (дефолт 10). Ручной курс приоритетнее ЦБ; % применяется всегда; меняется в админке без перезапуска.
 - **ImportJob** — `id, source_id*, params_jsonb, mode (dry_run|apply), status (queued|running|done|failed), stats_jsonb, created_by, created_at, finished_at, heartbeat_at (последний heartbeat воркера; для детекта зависших running-джоб)`.
-- **ImportSource** — `id, name, url, adapter (worldlicenseplates|francoplaque|avtonomer|custom), enabled, last_check_at, last_import_at, notes` — управляемый админом список референсов (добавить/отключить); авто-отслеживание изменений источников не ведётся.
+- **ImportSource** — `id, name, url, adapter (worldlicenseplates|francoplaque|avtonomer|fixture), enabled, last_check_at, last_import_at, notes` — управляемый админом список референсов (добавить/отключить); авто-отслеживание изменений источников не ведётся. `fixture` — локальный HTML без HTTP (детерминированная проверка AC-11).
 
 Наследуется из каркаса: `User` (+ поля `email_verified`, `avatar_file_id`, `about`), `File`.
 

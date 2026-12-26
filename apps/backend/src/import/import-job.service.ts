@@ -5,15 +5,20 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { LessThan, Repository } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { ImportJobEntity } from './entities/import-job.entity';
 import { ImportSourceEntity } from './entities/import-source.entity';
 import { CreateImportJobDto } from './dto/import-job.dto';
 
+/** Порог «осиротевшести» running-джобы: heartbeat пишется каждые 10с (runner),
+ * 90с — запас на несколько пропущенных пульсов. Живой воркер другого слота
+ * (blue-green) со свежим heartbeat НЕ должен попадать под реочередуцию. */
+const ORPHAN_AFTER_MS = 90_000;
+
 /**
  * Джобы импорта (задача 04 п.2): создание (202), атомарный claim через БД,
- * heartbeat, восстановление queued/running при старте слота, статусы.
+ * heartbeat, восстановление осиротевших running при старте слота, статусы.
  *
  * Claim-протокол: SELECT кандидата (queued, oldest) → условный
  * `UPDATE ... WHERE id=:id AND status='queued'` → affected=1 означает,
@@ -109,12 +114,19 @@ export class ImportJobService {
   }
 
   /**
-   * Восстановление при старте слота (задача 04 п.2): все running-джобы
-   * (осиротели после рестарта) → queued; queued-джобы подхватит poller.
-   * Возвращает число восстановленных.
+   * Восстановление при старте слота (задача 04 п.2): в queued возвращаются
+   * только ОСИРОТЕВШие running-джобы — с протухшим heartbeat (старше 90с).
+   * Running-джоба со свежим heartbeat принадлежит живому воркеру другого
+   * слота (blue-green) и НЕ трогается — иначе двойное выполнение. claimNext
+   * всегда ставит heartbeatAt, так что «вечных» running без heartbeat не
+   * остаётся. queued-джобы подхватит poller. Возвращает число восстановленных.
    */
   async recoverOnStartup(): Promise<number> {
-    const res = await this.jobs.update({ status: 'running' }, { status: 'queued' });
+    const cutoff = new Date(Date.now() - ORPHAN_AFTER_MS);
+    const res = await this.jobs.update(
+      { status: 'running', heartbeatAt: LessThan(cutoff) },
+      { status: 'queued' },
+    );
     const count = res.affected ?? 0;
     if (count > 0) {
       this.logger.log(`Восстановлено ${count} джоб(ы) после рестарта слота`);

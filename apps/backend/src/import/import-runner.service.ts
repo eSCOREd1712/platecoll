@@ -14,6 +14,7 @@ import { ImportSourceService } from './import-source.service';
 import { ImportApplyService } from './import-apply.service';
 import { safeFetch } from './safe-fetch';
 import { WorldLicensePlatesAdapter } from './adapters/worldlicenseplates.adapter';
+import { FixtureAdapter } from './adapters/fixture.adapter';
 import { makeAvtonomerAdapter, makeFrancoplaqueAdapter } from './adapters/stub.adapter';
 import type { AdapterFetchContext, ImportAdapter } from './adapters/adapter.interface';
 
@@ -54,6 +55,8 @@ export class ImportRunnerService implements OnApplicationBootstrap, OnModuleDest
       ['worldlicenseplates', new WorldLicensePlatesAdapter()],
       ['avtonomer', makeAvtonomerAdapter()],
       ['francoplaque', makeFrancoplaqueAdapter()],
+      // Fixture — локальный HTML без HTTP: детерминированная проверка AC-11 (идемпотентность).
+      ['fixture', new FixtureAdapter()],
     ]);
   }
 

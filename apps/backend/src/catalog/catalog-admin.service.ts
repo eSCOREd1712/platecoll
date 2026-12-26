@@ -21,6 +21,7 @@ import { CreatePlateTypeDto, UpdatePlateTypeDto } from './dto/plate-type.dto';
 import { CreateTypeCategoryDto, UpdateTypeCategoryDto } from './dto/type-category.dto';
 import { CreateCountryGroupDto, UpdateCountryGroupDto } from './dto/country-group.dto';
 import { CreateAttributeDefDto, UpdateAttributeDefDto } from './dto/attribute-def.dto';
+import { IMPORT_MANAGED_FIELDS } from '../import/import-apply.service';
 
 /**
  * Admin-CRUD справочника (задача 03 п.2): страны/периоды/типы/категории/группы/defs
@@ -205,7 +206,13 @@ export class CatalogAdminService {
 
   async updatePlateType(id: number, dto: UpdatePlateTypeDto, actorId: number): Promise<PlateTypeEntity> {
     const type = await this.mustFind(this.plateTypes, id, 'Тип');
+    // Ручные правки managed-полей помечаем в editedFields (merge, не замена):
+    // повторный импорт не перетрёт их (applyImportUpdate пропускает такие поля).
+    const edited = this.changedManagedFields(type, dto);
     Object.assign(type, dto);
+    if (edited.length > 0) {
+      type.editedFields = [...new Set([...(type.editedFields ?? []), ...edited])];
+    }
     try {
       const saved = await this.plateTypes.save(type);
       await this.audit.log(actorId, 'update', 'plate_type', id, { fields: Object.keys(dto) });
@@ -213,6 +220,24 @@ export class CatalogAdminService {
     } catch (e) {
       this.rethrowDbError(e);
     }
+  }
+
+  /**
+   * Имена managed-полей (IMPORT_MANAGED_FIELDS), в которых dto РЕАЛЬНО меняет
+   * значение существующей записи. Поля вне managed-списка (form/rarity/slug)
+   * импорт и так не трогает — в editedFields не пишем.
+   */
+  private changedManagedFields(existing: PlateTypeEntity, dto: UpdatePlateTypeDto): string[] {
+    const changed: string[] = [];
+    for (const field of IMPORT_MANAGED_FIELDS) {
+      const next = (dto as Record<string, unknown>)[field];
+      if (next === undefined) continue;
+      // SAFETY: field ограничен IMPORT_MANAGED_FIELDS — подмножеством полей
+      // PlateTypeEntity; чтение через Record<string, unknown> безопасно.
+      const prev = (existing as unknown as Record<string, unknown>)[field];
+      if (JSON.stringify(next) !== JSON.stringify(prev)) changed.push(field);
+    }
+    return changed;
   }
 
   async deletePlateType(id: number, actorId: number): Promise<{ deleted: true }> {

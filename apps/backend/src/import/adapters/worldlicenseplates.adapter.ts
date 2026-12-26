@@ -14,6 +14,7 @@ import {
   parseIndexLinks,
   selectTypeSections,
 } from '../wlp-parser';
+import type { IndexLink, ParsedCountryPage } from '../wlp-parser';
 import type {
   AdapterFetchContext,
   AdapterRunResult,
@@ -25,7 +26,7 @@ import type {
 const CONTINENT_SCOPES = new Set(['af', 'am', 'as', 'eu', 'oc', 'general', 'usa']);
 
 /** Соотнести ссылку указателя со scope запуска. */
-function matchScope(page: string, scope: string | null): boolean {
+export function matchScope(page: string, scope: string | null): boolean {
   if (!scope || scope === 'all') return true;
   const s = scope.toLowerCase();
   if (CONTINENT_SCOPES.has(s)) return continentFromPagePath(page) === s;
@@ -36,6 +37,42 @@ function matchScope(page: string, scope: string | null): boolean {
 
 function errMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
+}
+
+/**
+ * Распарсенная страница страны → ParsedCountryRecord (общий билдер для
+ * WLP- и fixture-адаптеров: одна и та же семантика anchor/годы/фото/sourceRef).
+ */
+export function buildCountryRecord(
+  parsed: ParsedCountryPage,
+  link: IndexLink,
+  pageUrl: string,
+  resolve: (base: string, href: string) => string,
+): ParsedCountryRecord {
+  const types: ParsedTypeRecord[] = selectTypeSections(parsed.sections).map((s) => ({
+    anchor: s.anchor,
+    title: s.title,
+    categorySlug: mapSectionToCategory(s.title),
+    fromYear: s.fromYear,
+    toYear: s.toYear,
+    description: s.text || null,
+    photoUrl: s.photos[0] ? resolve(pageUrl, s.photos[0]) : null,
+    sourceRef: `${pageUrl}${s.anchor ? `#${s.anchor}` : ''}`,
+  }));
+  return {
+    nameEn: parsed.name || link.name,
+    continent: continentFromPagePath(link.page) ?? parsed.continent,
+    // Курсив в указателе — признак former/непризнанной сущности (§1.1).
+    status: link.former ? 'former' : 'current',
+    pageUrl,
+    types,
+    info: {
+      ...(parsed.info.iso ? { iso: parsed.info.iso } : {}),
+      ...(parsed.info.oval ? { oval: parsed.info.oval } : {}),
+      ...(parsed.info.capital ? { capital: parsed.info.capital } : {}),
+      ...(parsed.info.location ? { location: parsed.info.location } : {}),
+    },
+  };
 }
 
 export class WorldLicensePlatesAdapter implements ImportAdapter {
@@ -66,31 +103,7 @@ export class WorldLicensePlatesAdapter implements ImportAdapter {
       try {
         const html = await ctx.fetchPage(pageUrl);
         pagesFetched++;
-        const parsed = parseCountryPage(html);
-        const types: ParsedTypeRecord[] = selectTypeSections(parsed.sections).map((s) => ({
-          anchor: s.anchor,
-          title: s.title,
-          categorySlug: mapSectionToCategory(s.title),
-          fromYear: s.fromYear,
-          toYear: s.toYear,
-          description: s.text || null,
-          photoUrl: s.photos[0] ? ctx.resolve(pageUrl, s.photos[0]) : null,
-          sourceRef: `${pageUrl}${s.anchor ? `#${s.anchor}` : ''}`,
-        }));
-        countries.push({
-          nameEn: parsed.name || link.name,
-          continent: continentFromPagePath(link.page) ?? parsed.continent,
-          // Курсив в указателе — признак former/непризнанной сущности (§1.1).
-          status: link.former ? 'former' : 'current',
-          pageUrl,
-          types,
-          info: {
-            ...(parsed.info.iso ? { iso: parsed.info.iso } : {}),
-            ...(parsed.info.oval ? { oval: parsed.info.oval } : {}),
-            ...(parsed.info.capital ? { capital: parsed.info.capital } : {}),
-            ...(parsed.info.location ? { location: parsed.info.location } : {}),
-          },
-        });
+        countries.push(buildCountryRecord(parseCountryPage(html), link, pageUrl, ctx.resolve));
       } catch (e) {
         errors.push(`${link.page}: ${errMessage(e)}`);
       }

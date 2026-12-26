@@ -4,6 +4,7 @@ import { slugify } from '../../src/catalog/slug.util';
 import { buildTypeFilters, TypeListFilters } from '../../src/catalog/type-filters';
 import { CatalogService } from '../../src/catalog/catalog.service';
 import { CatalogAdminService } from '../../src/catalog/catalog-admin.service';
+import { applyImportUpdate } from '../../src/import/import-apply.service';
 import { AdminGuard } from '../../src/auth/admin.guard';
 import { CountryGroupMemberEntity } from '../../src/catalog/entities/country-group-member.entity';
 import type { AuditService } from '../../src/audit/audit.service';
@@ -279,6 +280,39 @@ describe('CatalogAdminService (mock-репозитории, мутации + а�
     expect(saved.rarityManual).toBe(true);
     expect(saved.rarity).toBe(9);
     expect(audit.log).toHaveBeenCalledWith(7, 'set_rarity', 'plate_type', 5, { rarity: 9 });
+  });
+
+  it('updatePlateType: реально изменённое managed-поле → merge в editedFields', async () => {
+    const type = {
+      id: 5,
+      slug: 't-1',
+      region: 'Москва',
+      attrsJsonb: { description: 'старое описание' },
+      sourceRef: 'https://wlp/x#GI',
+      editedFields: ['sourceRef'], // прежняя отметка сохраняется (merge, не замена)
+    };
+    const plateTypes = mockRepo({ findOne: vi.fn(async () => type), save: vi.fn(async (x: unknown) => x) });
+    const { svc } = makeAdmin({ plateTypes });
+    const saved = await svc.updatePlateType(
+      5,
+      { region: 'Питер', attrsJsonb: { description: 'новое описание' }, sourceRef: 'https://wlp/x#GI' },
+      7,
+    );
+    const edited = saved.editedFields ?? [];
+    // region и attrsJsonb реально изменились → в editedFields; sourceRef не менялся
+    // (в dto то же значение) → остался только как прежняя отметка; дублей нет.
+    expect(edited).toEqual(expect.arrayContaining(['region', 'attrsJsonb', 'sourceRef']));
+    expect(new Set(edited).size).toBe(edited.length);
+    // Механизм защиты: повторный импорт не перетирает editedFields-поля.
+    expect(applyImportUpdate(saved as never, { region: 'импорт', attrsJsonb: { description: 'импорт' } })).toEqual({});
+  });
+
+  it('updatePlateType: значение не изменилось / поле вне managed-списка → editedFields не растёт', async () => {
+    const type = { id: 5, slug: 't-1', region: 'Москва', form: 'rect', editedFields: null };
+    const plateTypes = mockRepo({ findOne: vi.fn(async () => type), save: vi.fn(async (x: unknown) => x) });
+    const { svc } = makeAdmin({ plateTypes });
+    const saved = await svc.updatePlateType(5, { region: 'Москва', form: 'square' }, 7);
+    expect(saved.editedFields).toBeNull();
   });
 
   it('deleteCategory: системная категория → 400, аудит не пишется', async () => {

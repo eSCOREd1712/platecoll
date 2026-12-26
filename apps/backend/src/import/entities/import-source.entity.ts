@@ -15,7 +15,7 @@ export class ImportSourceEntity {
   @Column({ type: 'varchar', length: 512 })
   url: string;
 
-  /** Имя адаптера парсинга (worldlicenseplates|francoplaque|avtonomer|custom). */
+  /** Имя адаптера парсинга (worldlicenseplates|francoplaque|avtonomer|fixture). */
   @Column({ type: 'varchar', length: 64 })
   adapter: string;
 

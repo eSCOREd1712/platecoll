@@ -15,6 +15,7 @@ import {
   extractHost,
   isIpLiteral,
   isPrivateIp,
+  pinnedLookup,
   ssrfRejection,
 } from '../../src/import/safe-fetch';
 import {
@@ -25,6 +26,7 @@ import {
 import { ImportJobService } from '../../src/import/import-job.service';
 import { ImportSourceService } from '../../src/import/import-source.service';
 import { WorldLicensePlatesAdapter } from '../../src/import/adapters/worldlicenseplates.adapter';
+import { FixtureAdapter } from '../../src/import/adapters/fixture.adapter';
 import type { AdapterFetchContext } from '../../src/import/adapters/adapter.interface';
 import type { ImportSourceEntity } from '../../src/import/entities/import-source.entity';
 import type { ImportJobEntity } from '../../src/import/entities/import-job.entity';
@@ -221,6 +223,61 @@ describe('WorldLicensePlatesAdapter (на фикстурах, без сети)',
   });
 });
 
+// ─────────────────────────── Fixture-адаптер (AC-11) ───────────────────────────
+
+describe('FixtureAdapter (локальные фикстуры test/fixtures, без HTTP)', () => {
+  const FIXTURES = path.resolve(__dirname, '../fixtures');
+  const idxUrl = `file://${path.join(FIXTURES, 'wlp-sample.html')}`;
+  const makeCtx = (sourceUrl: string): AdapterFetchContext => ({
+    sourceUrl,
+    scope: null,
+    // HTTP не должен вызываться вовсе — адаптер читает диск.
+    fetchPage: async () => {
+      throw new Error('fetchPage не должен вызываться fixture-адаптером');
+    },
+    fetchImage: async () => null,
+    resolve: (base, href) => new URL(href, base).toString(),
+  });
+
+  it('читает фикстуру с диска: страна, типы, годы, sourceRef/photoUrl с file:// URL', async () => {
+    const result = await new FixtureAdapter().run(makeCtx(idxUrl));
+    expect(result.errors).toEqual([]);
+    expect(result.countries).toHaveLength(1);
+    const russia = result.countries[0];
+    expect(russia.nameEn).toBe('RUSSIA');
+    expect(russia.continent).toBe('eu'); // из пути страницы (world/EU_RUSS.html)
+    expect(russia.status).toBe('current');
+
+    const gi = russia.types.find((t) => t.title === 'Private and Commercial');
+    expect(gi).toBeDefined();
+    expect(gi!.categorySlug).toBe('civil');
+    expect(gi!.fromYear).toBe(1993);
+    expect(gi!.toYear).toBeNull();
+    expect(gi!.sourceRef).toBe(`file://${path.join(FIXTURES, 'world', 'EU_RUSS.html')}#GI`);
+    expect(gi!.photoUrl).toBe(`file://${path.join(FIXTURES, 'jpglps', 'EU_RUSS_GI.jpg')}`);
+
+    const cd = russia.types.find((t) => t.title === 'Diplomatic Corps');
+    expect(cd!.categorySlug).toBe('diplomatic');
+    expect(cd!.fromYear).toBe(1992);
+    expect(cd!.toYear).toBe(1996); // «until 1996»
+  });
+
+  it('sourceRef детерминирован: два прогона дают одинаковые ключи (идемпотентность)', async () => {
+    const adapter = new FixtureAdapter();
+    const r1 = await adapter.run(makeCtx(idxUrl));
+    const r2 = await adapter.run(makeCtx(idxUrl));
+    expect(r1.countries[0].types.map((t) => t.sourceRef)).toEqual(
+      r2.countries[0].types.map((t) => t.sourceRef),
+    );
+  });
+
+  it('несуществующая фикстура → ошибка (джоба падает, как при недоступном индексе)', async () => {
+    await expect(new FixtureAdapter().run(makeCtx('file:///nonexistent/idx.html'))).rejects.toThrow(
+      /не читается/,
+    );
+  });
+});
+
 // ─────────────────────────── SSRF-валидаторы ───────────────────────────
 
 describe('SSRF-валидаторы (safe-fetch)', () => {
@@ -278,6 +335,34 @@ describe('SSRF-валидаторы (safe-fetch)', () => {
     expect(isIpLiteral('example.com')).toBe(false);
     expect(extractHost('https://Example.COM/path?q=1')).toBe('example.com');
     expect(extractHost('::::broken')).toBeNull();
+  });
+});
+
+// ─────────────────────────── пин DNS-адресов ───────────────────────────
+
+describe('pinnedLookup (TOCTOU-пин: только проверенные адреса)', () => {
+  const pinned = ['93.184.216.34'];
+
+  it('all:false → один проверенный адрес (string + family)', async () => {
+    const result = await new Promise<{ address?: string; family?: number }>((resolve) => {
+      pinnedLookup(pinned)('example.com', { all: false }, (_err, address, family) =>
+        resolve({ address: address as string, family }),
+      );
+    });
+    expect(result).toEqual({ address: '93.184.216.34', family: 4 });
+  });
+
+  it('all:true → все проверенные адреса; приватный в пине — не «оживает»', async () => {
+    const mixed = ['93.184.216.34', '2001:4860:4860::8888'];
+    const result = await new Promise<Array<{ address: string; family: number }>>((resolve) => {
+      pinnedLookup(mixed)('example.com', { all: true }, (_err, addresses) =>
+        resolve(addresses as Array<{ address: string; family: number }>),
+      );
+    });
+    expect(result).toEqual([
+      { address: '93.184.216.34', family: 4 },
+      { address: '2001:4860:4860::8888', family: 6 },
+    ]);
   });
 });
 
@@ -399,13 +484,45 @@ describe('ImportJobService.claimNext (атомарный claim через БД)'
 });
 
 describe('ImportJobService.recoverOnStartup / heartbeat / finish', () => {
-  it('restarter слота: running → queued', async () => {
-    const jobs = jobRepoMock({ update: vi.fn(async () => ({ affected: 2 })) });
+  /**
+   * Эмуляция SQL-условия recoverOnStartup: status='running' AND heartbeatAt < cutoff.
+   * Возвращает affected=1 только для осиротевшей джобы (протухший heartbeat).
+   */
+  function orphanRecoverMock(job: { status: string; heartbeatAt: Date | null }) {
+    return vi.fn(async (where: Record<string, unknown>) => {
+      const op = where.heartbeatAt as { type: string; value: Date };
+      const orphaned =
+        job.status === where.status &&
+        job.heartbeatAt !== null &&
+        op.type === 'lessThan' &&
+        job.heartbeatAt.getTime() < op.value.getTime();
+      return { affected: orphaned ? 1 : 0 };
+    });
+  }
+
+  it('осиротевшая джоба (heartbeat протух > 90с) → queued', async () => {
+    const stale = { status: 'running', heartbeatAt: new Date(Date.now() - 5 * 60_000) };
+    const jobs = jobRepoMock({ update: orphanRecoverMock(stale) });
     const svc = new ImportJobService(jobs as unknown as Repository<ImportJobEntity>, jobRepoMock() as never, {
       log: vi.fn(),
     } as never);
-    expect(await svc.recoverOnStartup()).toBe(2);
-    expect(jobs.update).toHaveBeenCalledWith({ status: 'running' }, { status: 'queued' });
+    expect(await svc.recoverOnStartup()).toBe(1);
+    // cutoff ≈ now - 90с (порог ORPHAN_AFTER_MS).
+    const calls = jobs.update.mock.calls as unknown as Array<[Record<string, unknown>]>;
+    const where = calls[0][0];
+    const op = where.heartbeatAt as { type: string; value: Date };
+    expect(where.status).toBe('running');
+    expect(op.type).toBe('lessThan');
+    expect(Math.abs(op.value.getTime() - (Date.now() - 90_000))).toBeLessThan(5_000);
+  });
+
+  it('живой воркер другого слота (свежий heartbeat) → НЕ реочередуется (blue-green)', async () => {
+    const fresh = { status: 'running', heartbeatAt: new Date() };
+    const jobs = jobRepoMock({ update: orphanRecoverMock(fresh) });
+    const svc = new ImportJobService(jobs as unknown as Repository<ImportJobEntity>, jobRepoMock() as never, {
+      log: vi.fn(),
+    } as never);
+    expect(await svc.recoverOnStartup()).toBe(0);
   });
 
   it('heartbeat обновляет heartbeatAt; finish пишет статус+stats+finishedAt', async () => {
@@ -470,7 +587,7 @@ describe('ImportSourceService (admin-CRUD источников)', () => {
   it('URL-IP-литерал при создании → 400', async () => {
     const svc = new ImportSourceService(jobRepoMock() as never, { log: vi.fn() } as never);
     await expect(
-      svc.create({ name: 'bad', url: 'http://127.0.0.1/', adapter: 'custom' }, 1),
+      svc.create({ name: 'bad', url: 'http://127.0.0.1/', adapter: 'worldlicenseplates' }, 1),
     ).rejects.toThrow(BadRequestException);
   });
 

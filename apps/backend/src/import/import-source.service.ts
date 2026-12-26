@@ -9,6 +9,7 @@ import { Repository } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { ImportSourceEntity } from './entities/import-source.entity';
 import { extractHost, isIpLiteral } from './safe-fetch';
+import { isAbsolute } from 'path';
 import { CreateImportSourceDto, UpdateImportSourceDto } from './dto/import-source.dto';
 
 /**
@@ -33,7 +34,7 @@ export class ImportSourceService {
   }
 
   async create(dto: CreateImportSourceDto, actorId: number): Promise<ImportSourceEntity> {
-    this.assertUsableUrl(dto.url);
+    this.assertUsableUrl(dto.url, dto.adapter);
     try {
       const saved = await this.sources.save(
         this.sources.create({ ...dto, enabled: dto.enabled ?? true }),
@@ -51,7 +52,7 @@ export class ImportSourceService {
 
   async update(id: number, dto: UpdateImportSourceDto, actorId: number): Promise<ImportSourceEntity> {
     const source = await this.mustFind(id);
-    if (dto.url !== undefined) this.assertUsableUrl(dto.url);
+    if (dto.url !== undefined) this.assertUsableUrl(dto.url, dto.adapter ?? source.adapter);
     Object.assign(source, dto);
     try {
       const saved = await this.sources.save(source);
@@ -85,8 +86,20 @@ export class ImportSourceService {
     return [...new Set(hosts)];
   }
 
-  /** URL источника: http(s), не IP-литерал, host извлекается. */
-  private assertUsableUrl(url: string): void {
+  /**
+   * URL источника: http(s), не IP-литерал, host извлекается.
+   * Fixture-адаптер читает фикстуру с диска (HTTP нет) — ему достаточно
+   * file:// URL или абсолютного пути.
+   */
+  private assertUsableUrl(url: string, adapter?: string): void {
+    if (adapter === 'fixture') {
+      if (!url.startsWith('file://') && !isAbsolute(url)) {
+        throw new BadRequestException(
+          'URL fixture-источника должен быть file:// URL или абсолютным путём',
+        );
+      }
+      return;
+    }
     const host = extractHost(url);
     if (!host) throw new BadRequestException('URL источника некорректен');
     if (isIpLiteral(host)) {

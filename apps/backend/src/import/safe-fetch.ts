@@ -5,7 +5,12 @@
  *   1. протокол только http(s);
  *   2. whitelist доменов из import_sources (enabled) — точное совпадение host;
  *   3. запрет IP-литералов и приватных/резервных сетей (включая DNS-резолв:
- *      имя, резолвящееся в приватный адрес, отклоняется);
+ *      имя, резолвящееся в приватный адрес, отклоняется); проверяются ВСЕ
+ *      адреса имени (dns.lookup all:true), а не первый;
+ *   3a. TOCTOU/DNS-rebinding: проверенные адреса закрепляются за соединением
+ *      через undici Agent с connect.lookup, который отдаёт только их — fetch
+ *      не может уйти на приватный IP, даже если DNS переключится между
+ *      проверкой и запросом;
  *   4. редиректы перепроверяются тем же набором правил (redirect: 'manual');
  *   5. таймаут на запрос, лимит размера тела, проверка content-type;
  *   6. пауза 1–2 с между запросами к одному хосту (rate limiter).
@@ -14,6 +19,9 @@
  * отдельно — тестируются без сети.
  */
 import { promises as dns } from 'dns';
+import type { LookupAddress, LookupOptions } from 'dns';
+import { Agent, fetch as undiciFetch } from 'undici';
+import type { Response as UndiciResponse } from 'undici';
 
 export interface SafeFetchOptions {
   /** Разрешённые host'ы (lowercase, точное совпадение) — из import_sources. */
@@ -133,7 +141,7 @@ export async function throttleHost(host: string): Promise<void> {
 
 // ─────────────────────────── safeFetch ───────────────────────────
 
-async function readCapped(response: Response, maxBytes: number): Promise<Buffer> {
+async function readCapped(response: UndiciResponse, maxBytes: number): Promise<Buffer> {
   if (!response.body) return Buffer.alloc(0);
   const reader = response.body.getReader();
   const chunks: Buffer[] = [];
@@ -152,6 +160,28 @@ async function readCapped(response: Response, maxBytes: number): Promise<Buffer>
 }
 
 /**
+ * undici connect.lookup: отдаёт ТОЛЬКО проверенные (публичные) адреса.
+ * Соединение привязано к ним на уровне сокета — даже если DNS переключится
+ * на приватный адрес между нашей проверкой и реальным connect (rebinding),
+ * fetch физически не сможет туда попасть.
+ */
+export function pinnedLookup(pinned: string[]) {
+  const toAddress = (address: string): LookupAddress => ({
+    address,
+    family: address.includes(':') ? 6 : 4,
+  });
+  return (
+    _hostname: string,
+    options: LookupOptions,
+    callback: (err: Error | null, address: string | LookupAddress[], family?: number) => void,
+  ) => {
+    if (options.all) return callback(null, pinned.map(toAddress));
+    const first = toAddress(pinned[0]);
+    return callback(null, first.address, first.family);
+  };
+}
+
+/**
  * GET с перепроверкой каждого редиректа, DNS-проверкой на приватные сети,
  * таймаутом, лимитом размера и проверкой content-type.
  */
@@ -164,19 +194,30 @@ export async function safeFetch(rawUrl: string, opts: SafeFetchOptions): Promise
     const checkUrl = new URL(current);
     const host = checkUrl.hostname.toLowerCase();
 
-    // DNS: имя не должно резолвиться в приватную/loopback-сеть.
+    // DNS: КАЖДЫЙ адрес имени должен быть публичным (иначе — приватный IP
+    // в ответе = попытка SSRF, в т.ч. multi-APIV с одним приватным).
+    let resolved: LookupAddress[];
     try {
-      const resolved = await dns.lookup(host, { verbatim: true });
-      if (isPrivateIp(resolved.address)) {
-        throw new Error(`SSRF guard: ${host} резолвится в приватный адрес ${resolved.address}`);
-      }
-    } catch (e) {
-      if (e instanceof Error && e.message.startsWith('SSRF guard')) throw e;
+      resolved = await dns.lookup(host, { all: true, verbatim: true });
+    } catch {
       throw new Error(`SSRF guard: не удалось разрешить ${host}`);
+    }
+    if (resolved.length === 0) {
+      throw new Error(`SSRF guard: ${host} не резолвится`);
+    }
+    for (const r of resolved) {
+      if (isPrivateIp(r.address)) {
+        throw new Error(`SSRF guard: ${host} резолвится в приватный адрес ${r.address}`);
+      }
     }
 
     await throttleHost(host);
-    const response = await fetch(checkUrl, {
+    // Пин проверенных адресов за соединением (см. pinnedLookup).
+    const dispatcher = new Agent({
+      connect: { lookup: pinnedLookup(resolved.map((r) => r.address)) },
+    });
+    const response = await undiciFetch(checkUrl, {
+      dispatcher,
       redirect: 'manual', // редиректы обрабатываем вручную — с перепроверкой
       signal: AbortSignal.timeout(opts.timeoutMs ?? 15000),
       headers: { 'user-agent': USER_AGENT },

@@ -2,36 +2,14 @@ import { test, expect } from '@playwright/test';
 import axios from 'axios';
 
 // API-стиль. Задача 04, AC-11: повторный запуск импорта не создаёт
-// дубликатов (идемпотентный upsert по (country, period, type_title) + sourceRef).
+// дубликатов (идемпотентный upsert по sourceRef).
 //
-// ПОЧЕМУ ПРОГОН ЗАСКАПНУТ (it.skip):
-// Идемпотентность проверяется только на реальных записях, которые создаёт
-// адаптер. В текущем коде (apps/backend/src/import/import-runner.service.ts):
-//   - worldlicenseplates — требует реального HTTP к внешнему сайту (запрещено
-//     для e2e: нет детерминированных фикстур, 외부 сеть недоступна/блокируема);
-//   - avtonomer / francoplaque — stub-адаптеры, возвращают пустой результат
-//     (0 стран, 0 типов) → apply→apply тривиально «идемпотентен», но ничего
-//     не проверяет;
-//   - adapter='custom' есть в DTO (IMPORT_ADAPTERS), но НЕ зарегистрирован в
-//     реестре рантайма → джоба падает с «адаптер не реализован».
-// Т.е. по API без внешней сети idempotency-прогон недостижим.
+// Источник — локальная HTML-фикстура (адаптер 'fixture': читает файл с
+// диска через wlp-parser, без HTTP): apps/backend/test/fixtures/wlp-sample.html
+// → world/EU_RUSS.html. Прогон детерминирован, внешняя сеть не нужна.
 //
-// TODO (минимальная правка, которую нужно сделать в ImportModule, чтобы
-// разблокировать этот тест — оценка ~30 строк):
-//   1. Добавить в apps/backend/src/import/adapters/ файл fixture.adapter.ts:
-//      адаптер с именем 'fixture', который читает локальный HTML-файл
-//      (путь из source.url вида file:///… или из params scope) и прогоняет
-//      его через тот же wlp-parser (parseIndexLinks/parseCountryPage),
-//      не делая никакого HTTP.
-//   2. Зарегистрировать его в ImportRunnerService.adapters:
-//      ['fixture', new FixtureAdapter()] (1 строка).
-//   3. В фикстурах e2e положить research-HTML (docs/research/) и создать
-//      источник с adapter='fixture', url=file://<путь к фикстуре>.
-//   4. Раскомментировать тест ниже: apply → apply → сравнить count типов
-//      по sourceRef (должен остаться 1 набор, updated вместо created).
-// После правки backend нужно перезапустить (npm run dev:backend:log) —
-// новый адаптер подхватится только при рестарте слота.
-const FIXTURE_ADAPTER_READY = false; // → true после реализации TODO выше
+// ВАЖНО: после правок backend нужен перезапуск слота (npm run dev:backend:log)
+// — новый адаптер подхватывается только при рестарте.
 
 // ──Helpers ─────────────────────────────────────────────────────────
 
@@ -67,15 +45,10 @@ async function waitJobFinished(jobId: number, timeoutMs = 30_000) {
 // ──AC-11: идемпотентность apply ────────────────────────────────────
 
 test.describe('import: идемпотентность apply (AC-11)', () => {
-  test.skip(
-    !FIXTURE_ADAPTER_READY,
-    'AC-11 требует фикстурного адаптера (fixture.adapter.ts в ImportModule): ' +
-      'без него apply-прогон либо трогает внешнюю сеть (worldlicenseplates), ' +
-      'либо пишет 0 записей (stub). См. TODO в шапке файла.',
-  );
   test('повторный apply того же источника не создаёт дубликатов', async () => {
     const h = { headers: { Authorization: `Bearer ${await adminToken()}` } };
     const uniq = `e2e-idem${Date.now()}`;
+    const fixtureUrl = `file://${process.cwd()}/apps/backend/test/fixtures/wlp-sample.html`;
     let sourceId: number | undefined;
     try {
       // Источник на локальной фикстуре (адаптер 'fixture' читает файл, без HTTP).
@@ -83,7 +56,7 @@ test.describe('import: идемпотентность apply (AC-11)', () => {
         `${API_URL}/import/sources`,
         {
           name: `E2E idempotent ${uniq}`,
-          url: `file://${process.cwd()}/docs/research/e2e-fixture-idx.html`,
+          url: fixtureUrl,
           adapter: 'fixture',
           enabled: true,
         },
@@ -116,11 +89,27 @@ test.describe('import: идемпотентность apply (AC-11)', () => {
         created1,
       );
 
-      // Публичный каталог: те же записи, без дублей (count по sourceRef-суффиксу).
-      const types = await axios.get(`${API_URL}/catalog/types`, { params: { q: uniq } });
+      // Дубликатов нет: типы страны russia — уникальные slug, количество
+      // совпадает с первым прогоном.
+      const types = await axios.get(`${API_URL}/catalog/types`, {
+        params: { country: 'russia' },
+      });
       const slugs = types.data.items.map((t: { slug: string }) => t.slug);
-      expect(new Set(slugs).size).toBe(slugs.length); // дубликатов slug нет
+      expect(new Set(slugs).size).toBe(slugs.length);
+      expect(slugs.length).toBe(created1);
     } finally {
+      // Очистка: созданные типы (иначе следующий прогон получит created=0)
+      // и источник (источник может не удалиться — на нём висят джобы, FK).
+      try {
+        const types = await axios.get(`${API_URL}/catalog/types`, {
+          params: { country: 'russia' },
+        });
+        for (const t of types.data.items as Array<{ id: number }>) {
+          await axios.delete(`${API_URL}/catalog/types/${t.id}`, h).catch(() => {});
+        }
+      } catch {
+        // каталог недоступен — очистка типов пропущена
+      }
       if (sourceId) await axios.delete(`${API_URL}/import/sources/${sourceId}`, h).catch(() => {});
     }
   });
