@@ -441,11 +441,13 @@ function renderC4Matrix(m) {
   <div class="card" style="padding:0;overflow:auto">
     <table style="width:100%;border-collapse:collapse;font-size:13px">
       <tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border)">
-        <th style="padding:8px 12px">Статус</th><th style="padding:8px 6px">№</th><th style="padding:8px 6px">Задача</th><th style="padding:8px 6px">Чек-боксы</th><th style="padding:8px 6px">AC ТЗ</th><th style="padding:8px 6px">E2E-спек</th>
+        <th style="padding:8px 12px">Статус</th><th style="padding:8px 6px">№</th><th style="padding:8px 6px">Задача</th><th style="padding:8px 6px">Чек-боксы</th><th style="padding:8px 6px">Прогресс</th><th style="padding:8px 6px">AC ТЗ</th><th style="padding:8px 6px">E2E-спек</th>
       </tr>
       <tr style="background:#f8fafc;font-weight:700;border-bottom:2px solid var(--border)">
         <td style="padding:7px 12px">Σ</td><td style="padding:7px 6px"></td><td style="padding:7px 6px">ИТОГО (готово ${m.doneCount} из ${m.totalCount})</td>
-        <td style="padding:7px 6px">${sumChk}</td><td style="padding:7px 6px">${m.acCovered}/${m.acTotal}</td><td style="padding:7px 6px">${m.e2ePassed}/${m.e2ePlanned}</td>
+        <td style="padding:7px 6px">${sumChk}</td>
+        <td style="padding:7px 6px"><div class="bar bar-mini"><div class="bar-fill ${overallPct === 100 ? 'full' : overallPct > 0 ? 'part' : ''}" style="width:${overallPct}%"></div></div></td>
+        <td style="padding:7px 6px">${m.acCovered}/${m.acTotal}</td><td style="padding:7px 6px">${m.e2ePassed}/${m.e2ePlanned}</td>
       </tr>
       ${m.tasks
         .map((t) => {
@@ -459,6 +461,7 @@ function renderC4Matrix(m) {
             <td style="padding:6px 6px"><code>${esc(t.num)}</code></td>
             <td style="padding:6px 6px">${esc(t.title)}${t.status === 'done' && t.date ? ` <small style="color:var(--muted)">· ${esc(t.date)}</small>` : ''}</td>
             <td style="padding:6px 6px">${tp.total ? `${tp.done}/${tp.total}` : '—'}</td>
+            <td style="padding:6px 6px">${tp.total ? `<div class="bar bar-mini"><div class="bar-fill ${tp.done === tp.total ? 'full' : tp.done > 0 ? 'part' : ''}" style="width:${Math.round((tp.done / tp.total) * 100)}%"></div></div>` : '—'}</td>
             <td style="padding:6px 6px">${ac.length ? `${acDone}/${ac.length}` : '—'}</td>
             <td style="padding:6px 6px">${e2eSpecs.length ? `${e2eOk}/${e2eSpecs.length}` : '—'}</td>
           </tr>`;
