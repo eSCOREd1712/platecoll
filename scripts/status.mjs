@@ -343,12 +343,11 @@ function buildC4Matrix(m) {
 }
 
 function renderC4Matrix(m) {
-  const allProg = Object.entries(m.taskProgress).filter(([, v]) => v && v.total > 0);
-  const projectPct = allProg.length ? Math.round(allProg.reduce((s, [, v]) => s + Math.round((v.done / v.total) * 100), 0) / allProg.length) : 0;
   const overallPct = m.acRows.length ? Math.round((m.acCovered / Math.max(m.acTotal, 1)) * 100) : 0;
-  const bars = (label1, v1, label2, v2) => `
-    <div class="bar-row"><span class="bar-label">${label1}</span><div class="bar"><div class="bar-fill ${v1 === 100 ? 'full' : v1 > 0 ? 'part' : ''}" style="width:${v1}%"></div></div><b>${v1}%</b></div>
-    <div class="bar-row"><span class="bar-label">${label2}</span><div class="bar"><div class="bar-fill ${v2 === 100 ? 'full' : v2 > 0 ? 'part' : ''}" style="width:${v2}%"></div></div><b>${v2}%</b></div>`;
+  const bars = (pairs) =>
+    pairs
+      .map(([label, v]) => `<div class="bar-row"><span class="bar-label">${label}</span><div class="bar"><div class="bar-fill ${v === 100 ? 'full' : v > 0 ? 'part' : ''}" style="width:${v}%"></div></div><b>${v}%</b></div>`)
+      .join('\n');
   const rowsHtml = (rows) =>
     rows
       .map((r) => {
@@ -413,8 +412,8 @@ function renderC4Matrix(m) {
   <div class="sub">Каждый элемент архитектуры ↔ его задачи ↔ пункты ТЗ §4 с процентом · обновление: meta refresh 30с · генерация: ${esc(m.generatedAt.toISOString())}</div>
 
   <div class="card" style="margin-bottom:18px">
-    <div class="bars">${bars('Прогресс ТЗ (§4, AC: ' + m.acTotal + ') — главный показатель', overallPct, 'Подготовительные этапы (не % продукта): завершено ' + prepDoneLabel(m), 0)}</div>
-    <p><small>Подготовка (каркас/БД/гейты/дашборд) не считается прогрессом продукта — только готовностью к задачам 03+.</small></p>
+    <div class="bars">${bars([['Прогресс ТЗ (§4, AC: ' + m.acTotal + ') — главный показатель', overallPct]])}</div>
+    <p style="margin-top:8px"><b>Подготовительные этапы (не % продукта):</b> ${esc(prepDoneLabel(m))} — каркас, БД, гейты качества, дашборд. Это готовность к задачам 03+, в прогресс ТЗ не засчитывается.</p>
   </div>
 
   <h2>Контейнеры (L2)</h2>
@@ -450,10 +449,6 @@ function renderTzProgress(m) {
   const overallPct = rows.length ? Math.round(rows.reduce((s, r) => s + r.pct, 0) / rows.length) : 0;
 
   // Общий прогресс ПРОЕКТА: средний чекбокс-прогресс по ВСЕМ задачам (включая подготовительные)
-  const allProg = Object.entries(m.taskProgress).filter(([, v]) => v && v.total > 0);
-  const projectPct = allProg.length
-    ? Math.round(allProg.reduce((s, [, v]) => s + Math.round((v.done / v.total) * 100), 0) / allProg.length)
-    : 0;
 
   // Подготовительные задачи (не привязанные к AC §4)
   const prepTasks = m.tasks.filter(
