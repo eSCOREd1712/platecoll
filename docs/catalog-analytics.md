@@ -120,7 +120,7 @@
 | ОАЭ | `emirate` (Dubai, Abu Dhabi, Ajman, Sharja…) | ссылки `AS_UAAD.html`, `AS_UAAJ.html` в idx.html |
 | Великобритания и зависимости | `crown_dependency` (Isle of Man, Channel Islands, Gibraltar) | секция OTHER TERRITORIES на EU.html |
 | Германия (историческая) | `occupation_zone` (Allied/Soviet Zones, East/West Germany, Saarland) | «American Zone in GERMANY», «Soviet Zone in GERMANY», SAAR в idx/EU.html |
-| Палау / Микронезия | `state_municipality` (Aimeliik, Airai…) | якоря в idx.html (`PA_PAL2.html#AB`) |
+| Палау / Микронезия | `state_municipality` (Aimeliik, Airai…) | якоря в idx.html (`PA_PAL2.html#AI`) |
 | Багамы и карибские состояния | `island_district` (Acklins, Andros…) | якоря `AT_BAH2.html#AC` |
 | Исторические/ непризнанные сущности (все группы) | `entity_status` (current/former/territory/unrecognized), `parent_country` | три блока regional-страницы; курсив в idx.html |
 | Коренные народы США | `tribe_nation` (Apache, Navajo…) | каталог `usa/AI_*.html` |
@@ -156,7 +156,7 @@
 
 ### 4.3 Определения атрибутов (attribute definitions)
 
-Чтобы attrs были управляемыми (админка, валидация, переводы подписей), нужен реестр определений. Предлагаю таблицу `plate_type_attribute_defs` (или seed-конфиг в MVP — выбрать при реализации):
+Чтобы attrs были управляемыми (админка, валидация, переводы подписей), нужен реестр определений. Предлагаю таблицу `plate_type_attribute_defs` — новая сущность, расширение модели architecture §3 (миграция); альтернатива — seed-конфиг в MVP (выбор в §7 п.7):
 
 | Поле определения | Пример |
 |---|---|
@@ -180,22 +180,22 @@
 | Где в HTML (research-файлы) | Что там | Куда пишем |
 |---|---|---|
 | `idx.html` — текст ссылки (`<A HREF="world/EU_RUSS.html" TARGET="rt">RUSSIA</A>`) | название страны EN, URL | `Country.name_en`, `ImportSource` обход |
-| `idx.html` — префикс пути (`world/`, `usa/`, `general/`) и региональный блок (`COUNTRIES`/`FORMER`/`OTHER`) | континент/категория сущности | `Country.continent` (derive) + `status` (current/former/territory) |
+| `idx.html` — префикс пути (`world/`, `usa/`, `general/`) и региональный блок (`COUNTRIES`/`FORMER`/`OTHER`) | континент/категория сущности | `Country.continent` (derive; поле — предложение к модели, см. §7 п.12) + `status` (current/former/territory; см. §7 п.6) |
 | `world_EU.html` — `<IMG SRC="../flags/EU_RUSS.gif">` | флаг страны | `Country.flag_file_id` (скачать + checksum) |
 | Country page — `<h1>RUSSIA</h1>` | каноническое имя | `Country.name_en` (сверка с idx) |
 | Country page — breadcrumb `Home > Europe > Russia` | иерархия | верификация continent-группы |
 | Country page — `<h2>`/`<h3>` секции (`Diplomatic Corps`, `Military`, …) + якоря | категория типа | `TypeCategory` (сопоставление с системными) |
 | Country page — `../jpglps/EU_RUSS_OT-CD.jpg` + alt | фото-эталон категории | `plate_type.эталон_file_id` (S3, дедуп sha256) |
 | Country page — blockquote-тексты («1993 series…», «(B) 2005: …codes expanded…») | годы, правила, коды | `Period.from_year/to_year` (эвристика) + соответствующие keys в `attrs_jsonb` |
-| Country page — Country Info table: `International Oval`=RUS, `ISO Code`=RU, `Location`, `Capital` | справочные поля страны | `Country.iso_code`, `attrs_jsonb.intl_oval/location/capital` (или колонки — см. §4.1 критерий: не фильтруются → jsonb; iso_code можно колонкой) |
-| Country page — дочерние записи с якорями (`#TA` Татарстан) | субъекты/территории | отдельный `Country` c `parent_country` в attrs_jsonb |
+| Country page — Country Info table: `International Oval`=RUS, `ISO Code`=RU, `Location`, `Capital` | справочные поля страны | `Country.code` (имя по architecture §3), `attrs_jsonb.intl_oval/location/capital` (не фильтруются → jsonb) |
+| Country page — дочерние записи с якорями (`#TA` Татарстан) | субъекты/территории | отдельный `Country` c `parent_country` в attrs_jsonb — предположительный вариант, решение в §7 п.5 |
 | Country page — Credits | авторы | `plate_type.attrs_jsonb.source_credits` (+ учёт прав на контент, TZ §15.4) |
 | `hp.html` — keywords-блок | полный список сущностей (для полноты обхода) | кросс-верификация списка стран |
 
 ## 6. Редкость: оценка из данных источника
 
 - Численных данных о редкости в research-снимках **нет**. Есть только словесные qualifiers в текстах («rarely seen on vehicles» — Татарстан). Их можно использовать как hint-эвристику (например «rare» → стартовая оценка 7–8), но это требует ручного подтверждения; точность низкая → в open questions.
-- Основной механизм редкости по ТЗ §5.4 / architecture §5.2 — **авто по владельцам**: формула `rarity = clamp(10 - floor(log2(owners+1)*2), 0, 10)`, 0 владельцев → 10; ручной override админа приоритетнее.
+- Основной механизм редкости по ТЗ §5.4 / architecture §5.2 — **авто по владельцам**: предварительная формула `rarity = clamp(10 - floor(log2(owners+1)*2), 0, 10)` (пороги не утверждены — architecture §10 п.2, возможна замена на таблицу порогов), 0 владельцев → 10; ручной override админа приоритетнее.
 - Предложение для импорта: при отсутствии owners-данных (первичное наполнение) `rarity` не ставить (NULL) либо ставить константу-дефолт из конфига (например 5); не выводить псевдослучайные значения из текста источника. Решение — за пользователем/админом, в open questions.
 - «Доступность в продаже/витрина» как сигнал редкости не доступна на этапе импорта (нет пользователей) — учитывать при первом расчёте.
 
@@ -212,6 +212,7 @@
 9. Правовой аспект копирования фото/текстов при импорте (TZ §15.4) — блокирует apply-режим; dry-run не блокируется.
 10. Dedup фото по checksum: хранить sha256 в File entity (у каркаса есть files/S3 — уточнить поле).
 11. Гранулярность ImportJob scope: «страна/всё» уже в architecture §5.1; нужна ли глубже (секция страны).
+12. Поле `Country.continent`: в mapping (§5) используется для иерархии «континент → страна», но в модели architecture §3 такого поля нет — добавить колонку (миграция; WLP даёт континент из региональной страницы) или выводить в attrs? Предложение: колонка `continent` (фильтруемая).
 
 ## 8. Ограничения и правила импорта (фиксированы ТЗ/архитектурой)
 
