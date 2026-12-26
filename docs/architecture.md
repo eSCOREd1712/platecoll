@@ -41,7 +41,7 @@
 | Модуль | Назначение | Ключевые компоненты |
 |---|---|---|
 | `catalog` | Справочник: страны, периоды, типы, категории типов, доп. атрибуты, фото-эталон | `entities/`, `catalog.service.ts`, `catalog.controller.ts` (публичное чтение), `catalog-admin.controller.ts` (admin) |
-| `import` | Парсер-импорт worldlicenseplates/francoplaque/avtonomer | `import.service.ts` (фоновая задача), `import-jobs` (состояние в БД), `sources/*.ts` (по источнику адаптер) |
+| `import` | Парсер-импорт worldlicenseplates/francoplaque/avtonomer | `import.service.ts` (фоновая задача), `import-jobs` (состояние в БД), `sources/*.ts` (по источнику адаптер); источники — управляемый админом список, первичное наполнение + ручные запуски, «проверить ресурс» = dry-run, без авто-отслеживания |
 | `collections` | Экземпляры пользователей, фото (1–2), статусы, уникальность | `collection-instance.entity.ts`, `collections.service.ts` |
 | `listings` | Объявления «продам» (цена RUB) + конверсия USD/EUR | `cbr.service.ts` (курс ЦБ + кэш), `settings.service.ts` (ручной курс и % админа) |
 | `messages` | Внутренние сообщения пользователь↔пользователь | `message.entity.ts`, WebSocket не требуется (polling/refresh) |
@@ -86,7 +86,8 @@ erDiagram
 - **EmailActivation** — `id, user_id*, token*, expires_at, used_at`.
 - **Translation** — `id, entity (country|plate_type|...), entity_id, field, lang (en), value, source (auto|manual)` — заполняется авто-переводом, админ может править (source=manual).
 - **AppSettings** — `key (pk), value, updated_by, updated_at` — настройки валюты: `rate_usd_manual`, `rate_eur_manual` (override автокурса), `rate_margin_percent` (дефолт 10). Ручной курс приоритетнее ЦБ; % применяется всегда; меняется в админке без перезапуска.
-- **ImportJob** — `id, source, params_jsonb, status (queued|running|done|failed), stats_jsonb, created_by, created_at, finished_at`.
+- **ImportJob** — `id, source_id*, params_jsonb, mode (dry_run|apply), status (queued|running|done|failed), stats_jsonb, created_by, created_at, finished_at`.
+- **ImportSource** — `id, name, url, adapter (worldlicenseplates|francoplaque|avtonomer|custom), enabled, last_check_at, last_import_at, notes` — управляемый админом список референсов (добавить/отключить); авто-отслеживание изменений источников не ведётся.
 
 Наследуется из каркаса: `User` (+ поля `email_verified`, `avatar_file_id`, `about`), `File`.
 
@@ -116,6 +117,9 @@ erDiagram
 ## 5. Ключевые механизмы
 
 ### 5.1 Импорт-парсер
+- Режимы: первичное наполнение (парсинг и копирование референсов на старте) + ручные запуски по запросу админа; авто-отслеживания изменений ресурсов-референсов нет.
+- Источники — управляемый админом список `import_sources` (добавить/отключить).
+- **«Проверить ресурс»** — dry-run: доступность + отчёт (страницы, новые/изменённые записи, ошибки) без записи в БД; применение — отдельный запуск с `mode=apply`.
 - Админ запускает джобу (source, scope: страна/всё) → `ImportJob(queued)` → фоновая обработка (в MVP — очередь в памяти процесса + `@nestjs/schedule`; BullMQ/Redis не нужен при такой частоте).
 - Адаптеры источников: `worldlicenseplates.ts` (обход страниц стран, извлечение периодов/типов/фото), `francoplaque.ts` (Европа), `avtonomer.ts` (советские, доп. поля).
 - Идемпотентность: upsert по натуральному ключу `(country, period, type_title)`; фото скачиваются в S3, дедуп по контрольной сумме; повторный запуск обновляет, не дублирует.
