@@ -430,6 +430,11 @@ function renderC4Matrix(m) {
   <h1>platecoll — полное соответствие C4 ↔ ТЗ</h1>
   <div class="sub">Каждый элемент архитектуры ↔ его задачи ↔ пункты ТЗ §4 с процентом · обновление: meta refresh 30с · генерация: ${esc(m.generatedAt.toISOString())}</div>
 
+  <div class="card" style="margin-bottom:18px">
+    <div class="bars">${bars([['ИТОГО ПО ПРОЕКТУ (ТЗ §4, AC: ' + m.acTotal + ') — главный показатель', overallPct]])}</div>
+    <p style="margin-top:8px"><b>Подготовительные этапы (не % продукта):</b> ${esc(prepDoneLabel(m))} — каркас, БД, гейты качества, дашборд. Это готовность к задачам 03+, в прогресс ТЗ не засчитывается.</p>
+  </div>
+
   ${m.current ? `<div class="card" style="margin-bottom:18px;border-left:5px solid var(--orange)"><b>🔨 В работе: задача ${esc(m.current.num)} — ${esc(m.current.title)}</b><br><small>Оркестратор работает над ней сейчас · детали: <code>tasks/${esc(m.current.num)}.md</code></small></div>` : '<div class="card" style="margin-bottom:18px"><small>🔇 Активной задачи нет (пауза / ожидание решения)</small></div>'}
 
   <h2>Доска задач (статус · объём · прогресс)</h2>
@@ -460,11 +465,6 @@ function renderC4Matrix(m) {
         })
         .join('\n')}
     </table>
-  </div>
-
-  <div class="card" style="margin-bottom:18px">
-    <div class="bars">${bars([['ИТОГО ПО ПРОЕКТУ (ТЗ §4, AC: ' + m.acTotal + ') — главный показатель', overallPct]])}</div>
-    <p style="margin-top:8px"><b>Подготовительные этапы (не % продукта):</b> ${esc(prepDoneLabel(m))} — каркас, БД, гейты качества, дашборд. Это готовность к задачам 03+, в прогресс ТЗ не засчитывается.</p>
   </div>
 
   <h2>Контейнеры (L2)</h2>
