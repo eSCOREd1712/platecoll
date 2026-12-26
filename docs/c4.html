@@ -32,6 +32,13 @@
   .legend{margin-top:10px;font-size:12px;color:var(--muted)}
   .legend span{display:inline-block;margin-right:18px}
   .chip{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:5px;border:1px solid var(--gray-b)}
+
+  /* — Правило цветового кодирования обновлений (см. AGENTS.md) — */
+  .upd-badge{position:absolute;top:-9px;right:-6px;font-size:9px;font-weight:800;letter-spacing:.06em;color:#fff;background:#16a34a;border-radius:8px;padding:1px 7px;z-index:3;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+  .upd-2026-12-26{border:2px solid #16a34a !important;border-radius:12px}
+  .legend-upd{margin-top:8px;font-size:11.5px;color:#475569;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:8px 12px;display:inline-block}
+  .legend-upd b{color:#15803d}
+
 </style>
 </head>
 <body>
@@ -183,9 +190,9 @@
 
     <div class="boundary" style="left:30px;top:115px;width:1080px;height:430px"><span class="zt">Nest.js API :3001</span></div>
 
-    <div class="node" style="left:60px;top:135px;width:180px">CatalogModule<small>страны (continent/status) → периоды → типы; attrs_jsonb + реестр defs; страна через период; эталон</small></div>
+    <div class="node upd-2026-12-26" style="left:60px;top:135px;width:180px">CatalogModule<small>страны (continent/status) → периоды → типы; attrs_jsonb + реестр defs; страна через период; эталон</small></div>
     <div class="node" style="left:270px;top:135px;width:180px">ImportModule<small>источники admin-список, dry_run|apply («проверить»/«импортировать»), без авто-отслеживания</small></div>
-    <div class="node" style="left:480px;top:135px;width:180px">CollectionsModule<small>экземпляры: номер, фото 1–2, статус + цена RUB, уникальность</small></div>
+    <div class="node upd-2026-12-26" style="left:480px;top:135px;width:180px">CollectionsModule<small>экземпляры: номер, фото 1–2, статус + цена RUB, уникальность</small></div>
     <div class="node" style="left:690px;top:135px;width:180px">ListingsModule<small>«продам», цена RUB; курс: админ override | ЦБ × (1+%); % дефолт 10</small></div>
     <div class="node" style="left:900px;top:135px;width:180px">RarityModule<small>автопересчёт 0–10 + override админа, ночной recount</small></div>
 
@@ -193,7 +200,7 @@
     <div class="node" style="left:270px;top:285px;width:180px">FeedbackModule<small>форма авторизованным → БД + email админу</small></div>
     <div class="node" style="left:480px;top:285px;width:180px">MailerModule<small>nodemailer → SMTP reg.ru, шаблоны</small></div>
     <div class="node" style="left:690px;top:285px;width:180px">I18nContentModule<small>автоперевод ru→en, translations, ручная правка</small></div>
-    <div class="node" style="left:900px;top:285px;width:180px">Auth / Users / Files<small>каркас + helmet, throttler, audit_log, SOPS</small></div>
+    <div class="node upd-2026-12-26" style="left:900px;top:285px;width:180px">Auth / Users / Files<small>каркас + helmet, throttler, audit_log, SOPS</small></div>
 
     <div class="node db" style="left:330px;top:560px;width:240px">🗄 PostgreSQL 16<small>17+ новых таблиц + users/files</small></div>
     <div class="node db" style="left:640px;top:560px;width:200px">🗄 MinIO (S3)<small>эталоны, фото экземпляров</small></div>
@@ -206,6 +213,7 @@
   <div class="legend">Пересчёт редкости RarityModule → PostgreSQL; Feedback → Mailer; Import → внешние источники + S3 (эталоны) — связи опущены для читаемости, полный список в docs/architecture.md §2.</div>
 
   <!-- ══════════════ DEPLOYMENT ══════════════ -->
+<div class="legend-upd"><b>Обновления 26.12.2026 (зелёная рамка):</b> edge-nginx → LB · CatalogModule: attrs_jsonb + реестр defs, страна через период · CollectionsModule: статус+цена RUB · Security: helmet/throttler/audit_log · 17 таблиц</div>
   <h2>Развёртывание <small>(Deployment)</small></h2>
   <div class="canvas" style="width:1140px;height:790px">
     <svg class="wires" viewBox="0 0 1140 790">
