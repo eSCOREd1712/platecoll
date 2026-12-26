@@ -489,6 +489,33 @@ function prepDoneLabel(m) {
 
 // ── Рендер дашборда «ТЗ ↔ реальный процент» (tz-progress.html) ─────────────────
 
+// Общий дашборд: тело c4-matrix + тело tz-progress одной страницей (единый прогон = синхронные данные)
+function renderDashboard(m) {
+  const extract = (html) => {
+    const style = html.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? '';
+    const body = html.match(/<body>([\s\S]*?)<\/body>/)?.[1] ?? '';
+    return { style, body };
+  };
+  const a = extract(renderC4Matrix({ ...m, c4Matrix: buildC4Matrix(m) }));
+  const b = extract(renderTzProgress(m));
+  return `<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="refresh" content="30">
+<title>platecoll — общий дашборд</title>
+<style>${a.style}</style>
+<style>${b.style}</style>
+</head>
+<body>
+${a.body}
+<hr style="margin:32px 0;border:none;border-top:2px dashed var(--border)">
+${b.body}
+</body>
+</html>`;
+}
+
 function renderTzProgress(m) {
   const rows = m.acRows.map((r) => {
     const tp = m.taskProgress[r.task] ?? { done: 0, total: 0 };
@@ -922,6 +949,7 @@ function generate() {
   writeFileSync(p('docs/status.html'), renderHtml(m), 'utf8');
   writeFileSync(p('docs/tz-progress.html'), renderTzProgress(m), 'utf8');
   writeFileSync(p('docs/c4-matrix.html'), renderC4Matrix({ ...m, c4Matrix }), 'utf8');
+  writeFileSync(p('docs/dashboard.html'), renderDashboard(m), 'utf8');
   // Оверлей для docs/c4.html: статусы/проценты по блокам C4 (обновляется watch'ем каждые 20с).
   const byLabel = {};
   for (const c of m.c4Components) byLabel[c.label] = { status: c.status, task: c.task };
