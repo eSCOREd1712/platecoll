@@ -60,6 +60,8 @@
   /* — Правило цветового кодирования обновлений (см. AGENTS.md) — */
   .upd-badge{position:absolute;top:-9px;right:-6px;font-size:9px;font-weight:800;letter-spacing:.06em;color:#fff;background:#16a34a;border-radius:8px;padding:1px 7px;z-index:3;box-shadow:0 1px 2px rgba(0,0,0,.25)}
   .upd-2026-12-26{border:2px solid #16a34a !important;border-radius:12px}
+  .upd-2026-12-27{border:2px solid #2563eb !important;border-radius:12px}
+  .upd-badge.b{background:#2563eb}
   .legend-upd{margin-top:8px;font-size:11.5px;color:#475569;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:8px 12px;display:inline-block}
   .legend-upd b{color:#15803d}
 
@@ -108,7 +110,7 @@
 
   <h2>Модули backend (Nest.js)</h2>
   <div class="grid">
-    <div class="mod new"><b>catalog</b><small>страны (continent/status) → периоды → типы (attrs_jsonb + реестр defs, source_ref); эталон; CRUD admin</small></div>
+    <div class="mod new upd-2026-12-27" style="position:relative"><span class="upd-badge b">UPD</span><b>catalog</b><small>реализован (задача 03): страны (continent/status) → периоды → типы; attrs_jsonb + реестр defs; эталон через referenceFileId; публичное чтение + admin CRUD (AdminGuard, audit_log)</small></div>
     <div class="mod new"><b>import</b><small>парсер-джобы: claim через БД · источники-admin · dry-run|apply · без авто-отслеживания · SSRF-лимиты</small></div>
     <div class="mod new"><b>collections</b><small>экземпляры: номер, 1–2 фото, статус + цена RUB («продам»), уникальность</small></div>
     <div class="mod new"><b>listings</b><small>цена RUB на экземпляре · (курс админа|ЦБ)×(1+%), % дефолт 10 · кэш 24ч</small></div>
@@ -144,9 +146,10 @@
   <h2>API — витрина и права</h2>
   <table>
     <tr><th>Endpoint</th><th>Методы</th><th>Доступ</th><th>Назначение</th></tr>
-    <tr><td><code>/api/catalog/countries[/:slug]</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>каталог: страны, периоды</td></tr>
-    <tr><td><code>/api/catalog/types[/:slug]</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>фильтры + витрина одним запросом (owners/want/sale)</td></tr>
-    <tr><td><code>/api/catalog/**</code> CRUD</td><td>POST/PATCH/DELETE</td><td><span class="pill adm">admin</span></td><td>справочник + редкость вручную</td></tr>
+    <tr><td><code>/api/catalog/countries[/:slug]</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>страны (+счётчики типов), страна + её периоды</td></tr>
+    <tr><td><code>/api/catalog/periods/:id</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>период + его типы</td></tr>
+    <tr><td><code>/api/catalog/types[/:slug]</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>фильтры (country/period/category/form/region/rarity/q) + пагинация; q — LOWER+LIKE по slug и region; тип: категория+период+страна+эталон+витрина одним запросом (owners/want/sale)</td></tr>
+    <tr><td><code>/api/catalog/{countries,periods,types,categories,country-groups(+members),attribute-defs}</code></td><td>POST/PATCH/DELETE</td><td><span class="pill adm">admin</span></td><td>CRUD справочника (JwtAuthGuard+AdminGuard), мутации в audit_log; + GET-чтение categories/country-groups/attribute-defs для админ-UI; редкость вручную <code>types/:id/rarity</code></td></tr>
     <tr><td><code>/api/import/jobs</code></td><td>POST/GET</td><td><span class="pill adm">admin</span></td><td>запуск/статус импорта</td></tr>
     <tr><td><code>/api/collections/instances</code></td><td>POST/PATCH/DELETE</td><td><span class="pill usr">user</span></td><td>экземпляры (409 на дубликат, 400 на 0/3 фото)</td></tr>
     <tr><td><code>/api/users/:id</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>публичный профиль</td></tr>
@@ -154,6 +157,7 @@
     <tr><td><code>/api/feedback</code></td><td>POST</td><td><span class="pill usr">user</span></td><td>обратная связь (анонимам 401)</td></tr>
     <tr><td><code>/api/rates/current</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>курс ЦБ из кэша</td></tr>
   </table>
+  <div class="legend-upd" style="background:#eff6ff;border-color:#bfdbfe"><b>Обновления 27.12.2026 (синяя рамка):</b> catalog реализован (задача 03) · admin CRUD под AdminGuard + GET-справочники · GET /api/catalog/periods/:id · поиск q = LOWER+LIKE по slug/region · эталон через referenceFileId</div>
 
   <h2>Frontend — страницы (Nuxt 3 SSR)</h2>
   <div class="grid">

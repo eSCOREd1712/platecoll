@@ -42,7 +42,7 @@
 
 | Модуль | Назначение | Ключевые компоненты |
 |---|---|---|
-| `catalog` | Справочник: страны, периоды, типы, категории типов, доп. атрибуты, фото-эталон | `entities/`, `catalog.service.ts`, `catalog.controller.ts` (публичное чтение), `catalog-admin.controller.ts` (admin) |
+| `catalog` | Справочник: страны, периоды, типы, категории типов, группы стран, определения атрибутов, фото-эталон. **Реализован (задача 03)** | `entities/`, `catalog.service.ts` (публичное чтение, витрина без N+1), `catalog.controller.ts`, `catalog-admin.controller.ts` + `catalog-admin.service.ts` (admin CRUD под JwtAuthGuard+AdminGuard, мутации в audit_log), `type-filters.ts` (сборка фильтров списка типов), `slug.util.ts` (транслит-slug) |
 | `import` | Парсер-импорт worldlicenseplates/francoplaque/avtonomer | `import.service.ts` (фоновая задача), `import-jobs` (состояние в БД), `sources/*.ts` (по источнику адаптер); источники — управляемый админом список, первичное наполнение + ручные запуски, «проверить ресурс» = dry-run, без авто-отслеживания |
 | `collections` | Экземпляры пользователей, фото (1–2), статусы, уникальность | `collection-instance.entity.ts`, `collections.service.ts` |
 | `listings` | Отображение/конверсия объявлений «продам» (сущности listing НЕТ: статус + `priceRub` на CollectionInstance) | `cbr.service.ts` (курс ЦБ + кэш), `settings.service.ts` (ручной курс и % админа) |
@@ -80,7 +80,7 @@ erDiagram
 - **CountryGroup / CountryGroupMember** — реестр групп («СНГ», «ЕС», …) и членство; привязка определений атрибутов к группам.
 - **Period** — `id, country_id*, from_year, to_year, title_ru, title_en`. Напр. «1932–1936».
 - **TypeCategory** — `id, slug*, name_ru, name_en, is_system` (системные: гражданский/дипломатический/военный/полиция; админ добавляет свои).
-- **PlateType** — `id, period_id*, type_category_id*, form (rect|square|other, nullable), region (nullable string → в v2 словарь), rarity (0–10, при импорте NULL — решение 2026-12-26), rarity_manual (bool), attrs_jsonb (расширяемые атрибуты по аналитике), эталон_file_id, slug*, source_ref (источник+страница+якорь, для upsert), imported_at, edited_fields (список полей, правленных вручную)`. Страна наследуется от периода (`country_id` дублированием не хранится — см. architecture-review п.4); фильтрация по стране — через join с Period.
+- **PlateType** — `id, period_id*, type_category_id*, form (rect|square|other, nullable), region (nullable string → в v2 словарь), rarity (0–10, при импорте NULL — решение 2026-12-26), rarity_manual (bool), attrs_jsonb (расширяемые атрибуты по аналитике), reference_file_id (фото-эталон — FK на `file`, в коде `referenceFileId`), slug*, source_ref (источник+страница+якорь, для upsert), imported_at, edited_fields (список полей, правленных вручную)`. Страна наследуется от периода (`country_id` дублированием не хранится — см. architecture-review п.4); фильтрация по стране — через join с Period. Поля «название» у PlateType НЕТ намеренно (решение пользователя: названия типов не переводятся; переводы описаний — задача 10).
 - **PlateTypeAttributeDef** — реестр определений расширяемых атрибутов (таблица, решение пользователя 2026-12-26): ключ, название ru/en, тип значения, обязательность по группе стран (`country_group_id`), порядок отображения; админ расширяет через UI.
 - **CollectionInstance** — `id, user_id*, plate_type_id*, number (varchar 32), status (in_collection|want|for_exchange|for_sale)*, price_rub (nullable; CHECK: не-NULL и >0 только при for_sale), comment, created_at, updated_at`. Частичный unique-индекс: `(plate_type_id, number)` где `status='in_collection'`; в PG numeric→string конвертится трансформером entity.
 - **InstancePhoto** — `id, instance_id*, file_id*, sort` (валидация 1–2 на сервисном уровне).
@@ -99,11 +99,13 @@ erDiagram
 | Метод | Endpoint | Доступ | Назначение |
 |---|---|---|---|
 | GET | `/api/catalog/countries` | публично | список стран (+счётчики типов) |
-| GET | `/api/catalog/countries/:slug` | публично | страна + периоды |
-| GET | `/api/catalog/types` | публично | фильтры: country, period, category, form, region, rarity, q; пагинация |
-| GET | `/api/catalog/types/:slug` | публично | тип + атрибуты + фото-эталон + витрина (агрегаты/списки по статусам) |
-| POST/PATCH/DELETE | `/api/catalog/...` | admin | CRUD стран/периодов/типов/категорий |
-| POST | `/api/catalog/types/:id/rarity` | admin | ручная редкость (rarity_manual=true) |
+| GET | `/api/catalog/countries/:slug` | публично | страна + её периоды |
+| GET | `/api/catalog/periods/:id` | публично | период + его типы (маршрут SSR-страницы периода) |
+| GET | `/api/catalog/types` | публично | фильтры: country (slug или id), period, category (slug или id), form, region, rarityMin/rarityMax, q; пагинация (limit/offset) → `{items, total}` |
+| GET | `/api/catalog/types/:slug` | публично | тип + категория + период + страна + фото-эталон (`referenceFile`) + витрина (агрегаты/списки по статусам) |
+| POST/PATCH/DELETE | `/api/catalog/countries[/:id]`, `/periods[/:id]`, `/types[/:id]`, `/categories[/:id]`, `/country-groups[/:id]` (+ `/country-groups/:id/members`), `/attribute-defs[/:id]` | admin (JwtAuthGuard+AdminGuard) | CRUD справочника; мутации пишутся в audit_log |
+| GET | `/api/catalog/categories[/:id]`, `/country-groups[/:id]`, `/attribute-defs[/:id]` | admin (JwtAuthGuard+AdminGuard) | чтение справочников для админ-UI |
+| POST | `/api/catalog/types/:id/rarity` | admin (JwtAuthGuard+AdminGuard) | ручная редкость (rarity_manual=true) |
 | POST | `/api/import/jobs` | admin | запуск импорта (source, scope) |
 | GET | `/api/import/jobs` | admin | статус/прогресс |
 | POST | `/api/collections/instances` | user | создать экземпляр (валидация: фото 1–2, статус из набора, дубликат → 409) |
@@ -115,7 +117,11 @@ erDiagram
 | GET | `/api/admin/feedback` | admin | список фидбеков |
 | GET | `/api/rates/current` | публично | текущий курс ЦБ (кэш) |
 
-Витрина (`/api/catalog/types/:slug`) отдаёт агрегаты одним запросом: `{type, showcase: {ownersCount, owners[], want[], sale[]}}` — без N+1.
+Витрина (`/api/catalog/types/:slug`) отдаёт агрегаты одним запросом: `{type, category, period, country, referenceFile, showcase: {ownersCount, owners[], want[], sale[]}}` — без N+1. Статусы экземпляров в витрине маппятся из единого набора `in_collection/want/for_exchange/for_sale`: `in_collection` → owners (дедуп по пользователю), `want` → want, `for_sale` → sale.
+
+Поиск `q` в списке типов (`GET /api/catalog/types`): регистронезависимый contains по **slug и region** (`LOWER(...) LIKE LOWER(...)` с `%q%` — портируемо между SQLite и PostgreSQL; ILIKE не используется, его нет в SQLite). Сборка условий — `type-filters.ts`.
+
+Модуль `files` используется каталогом только через `referenceFileId` на PlateType (FK → `file`): эталонное фото типа отдаётся как `referenceFile {id, fileKey}`; отдельной привязки файлов через API каталога нет (DTO принимают `referenceFileId`).
 
 ## 5. Ключевые механизмы
 

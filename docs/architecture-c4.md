@@ -93,7 +93,7 @@ C4Component
     title Backend API — компоненты
 
     Container_Boundary(api, "Nest.js API :3001") {
-        Component(catalog, "CatalogModule", "Nest module", "Страны, периоды, типы, категории, атрибуты JSONB, фото-эталон; публичное чтение + admin CRUD")
+        Component(catalog, "CatalogModule", "Nest module — реализован (задача 03)", "Страны, периоды, типы, категории, группы стран, определения атрибутов, фото-эталон (referenceFileId); catalog.service (публичное чтение + витрина без N+1), catalog-admin.service/controller (CRUD под AdminGuard, audit_log), type-filters, slug.util")
         Component(import, "ImportModule", "Nest module + schedule", "Джобы импорта: источники — admin-список (import_sources), режимы dry_run|apply («проверить ресурс»/«импортировать»), первичное наполнение + ручные запуски, идемпотентный upsert, без авто-отслеживания")
         Component(collections, "CollectionsModule", "Nest module", "Экземпляры: номер, фото 1-2, статусы; уникальность 'в коллекции'")
         Component(listings, "ListingsModule", "Nest module", "Объявления 'продам': цена RUB; эффективный курс = (курс админа | курс ЦБ) × (1 + %), % дефолт 10; настройки в app_settings")
@@ -109,7 +109,7 @@ C4Component
     ContainerDb(s3, "MinIO", "")
     Container(front, "Frontend (Nuxt)", "")
 
-    Rel(front, catalog, "/api/catalog/*", "публично")
+    Rel(front, catalog, "/api/catalog/*", "public-чтение; admin CRUD через AdminGuard")
     Rel(front, collections, "/api/collections/*", "user")
     Rel(catalog, db, "TypeORM")
     Rel(collections, db, "TypeORM")
@@ -127,6 +127,8 @@ C4Component
 **Ключевые решения на этом уровне** (из `docs/architecture.md` §5):
 - Уникальность экземпляров — частичный unique-индекс в PG + дубль-проверка в сервисе (SQLite dev).
 - Витрина — один агрегирующий запрос (без N+1).
+- Поиск по типам (`q`) — по slug и region, регистронезависимо: `LOWER+LIKE` (портируемо SQLite/PG, ILIKE не используется); у PlateType нет поля «название» намеренно (названия не переводятся, переводы описаний — задача 10).
+- Админ-CRUD каталога — JwtAuthGuard+AdminGuard, мутации пишутся в audit_log; статусы экземпляров — единый набор `in_collection/want/for_exchange/for_sale`.
 - Импорт — очередь в памяти + `@nestjs/schedule` (BullMQ/Redis не нужен при 100–500 польз./мин).
 
 ---
