@@ -360,8 +360,9 @@ function renderC4Matrix(m) {
         const acList = r.acs.length
           ? r.acs.map((a) => `<li><code>${esc(a.id)}</code> ${esc(a.biz)} <small><b>${a.pct}%</b></small></li>`).join('')
           : '<li><small>— нет прямых пунктов ТЗ (инфраструктура)</small></li>';
+        const bar = r.pct == null ? '' : `<div class="bar bar-mini"><div class="bar-fill ${r.pct === 100 ? 'full' : r.pct > 0 ? 'part' : ''}" style="width:${r.pct}%"></div></div>`;
         return `<div class="row ${cls}">
-        <div class="rowhead"><b>${esc(r.label)}</b><span class="pill ${cls}">${pctText}</span><div><small>${taskChips || 'каркас'}</small></div></div>
+        <div class="rowhead"><b>${esc(r.label)}</b><span class="pill ${cls}">${pctText}</span>${bar}<div><small>${taskChips || 'каркас'}</small></div></div>
         <ul>${acList}</ul>
       </div>`;
       })
@@ -395,6 +396,7 @@ function renderC4Matrix(m) {
   ul{margin-left:22px}
   li{margin:3px 0;font-size:13.5px}
   .tag{font-size:10.5px;padding:2px 8px;border-radius:20px;background:#f1f5f9;color:#475569;white-space:nowrap}
+  .bar-mini{flex:0 0 140px;height:10px;background:#eef2f7;border-radius:6px;overflow:hidden;margin-left:4px}
   code{font-family:'SF Mono',Menlo,monospace;font-size:11.5px;background:#f1f5f9;padding:1px 5px;border-radius:4px}
   .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 18px;box-shadow:0 1px 3px rgba(16,24,40,.06)}
   .bars{display:flex;flex-direction:column;gap:9px}
