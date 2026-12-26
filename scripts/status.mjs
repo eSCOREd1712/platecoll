@@ -358,7 +358,12 @@ function renderC4Matrix(m) {
           .map((t) => `<span class="tag">${emoji[t.status] ?? ''} ${esc(t.num)}</span>`)
           .join(' ');
         const acList = r.acs.length
-          ? r.acs.map((a) => `<li><code>${esc(a.id)}</code> ${esc(a.biz)} <small><b>${a.pct}%</b></small></li>`).join('')
+          ? r.acs
+              .map((a) => {
+                const liCls = a.pct === 100 ? 'full' : a.pct > 0 ? 'part' : 'none';
+                return `<li class="ac-line ${liCls}"><code>${esc(a.id)}</code> ${esc(a.biz)} <small><b>${a.pct}%</b></small><div class="bar bar-ac"><div class="bar-fill ${liCls}" style="width:${a.pct}%"></div></div></li>`;
+              })
+              .join('')
           : '<li><small>— нет прямых пунктов ТЗ (инфраструктура)</small></li>';
         const bar = r.pct == null ? '' : `<div class="bar bar-mini"><div class="bar-fill ${r.pct === 100 ? 'full' : r.pct > 0 ? 'part' : ''}" style="width:${r.pct}%"></div></div>`;
         return `<div class="row ${cls}">
@@ -396,7 +401,11 @@ function renderC4Matrix(m) {
   ul{margin-left:22px}
   li{margin:3px 0;font-size:13.5px}
   .tag{font-size:10.5px;padding:2px 8px;border-radius:20px;background:#f1f5f9;color:#475569;white-space:nowrap}
-  .bar-mini{flex:0 0 140px;height:10px;background:#eef2f7;border-radius:6px;overflow:hidden;margin-left:4px}
+  .bar-mini{flex:0 0 140px;height:10px;background:#e2e8f0;border-radius:6px;overflow:hidden;margin-left:4px}
+  .ac-line{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
+  .ac-line .bar-ac{flex:0 0 110px;height:8px;background:#e2e8f0;border-radius:5px;overflow:hidden}
+  li.full{color:var(--green)}
+  li.none{color:#94a3b8}
   code{font-family:'SF Mono',Menlo,monospace;font-size:11.5px;background:#f1f5f9;padding:1px 5px;border-radius:4px}
   .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 18px;box-shadow:0 1px 3px rgba(16,24,40,.06)}
   .bars{display:flex;flex-direction:column;gap:9px}
