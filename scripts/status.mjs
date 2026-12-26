@@ -299,6 +299,7 @@ export function buildModel() {
     e2ePassed: acRows.filter((r) => r.e2eResult === 'passed').length,
     byComponent: [...byComponent.entries()].map(([name, agg]) => ({ name, ...agg })),
     taskProgress,
+    e2eResults,
     gates,
     commits: gitLog10(),
     openQuestions: openQuestionsFromTZ(),
@@ -410,6 +411,34 @@ function renderC4Matrix(m) {
 <div class="wrap">
   <h1>platecoll — полное соответствие C4 ↔ ТЗ</h1>
   <div class="sub">Каждый элемент архитектуры ↔ его задачи ↔ пункты ТЗ §4 с процентом · обновление: meta refresh 30с · генерация: ${esc(m.generatedAt.toISOString())}</div>
+
+  ${m.current ? `<div class="card" style="margin-bottom:18px;border-left:5px solid var(--orange)"><b>🔨 В работе: задача ${esc(m.current.num)} — ${esc(m.current.title)}</b><br><small>Оркестратор работает над ней сейчас · детали: <code>tasks/${esc(m.current.num)}.md</code></small></div>` : '<div class="card" style="margin-bottom:18px"><small>🔇 Активной задачи нет (пауза / ожидание решения)</small></div>'}
+
+  <h2>Доска задач (статус · объём · прогресс)</h2>
+  <div class="card" style="padding:0;overflow:auto">
+    <table style="width:100%;border-collapse:collapse;font-size:13px">
+      <tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border)">
+        <th style="padding:8px 12px">Статус</th><th style="padding:8px 6px">№</th><th style="padding:8px 6px">Задача</th><th style="padding:8px 6px">Чек-боксы</th><th style="padding:8px 6px">AC ТЗ</th><th style="padding:8px 6px">E2E-спек</th>
+      </tr>
+      ${m.tasks
+        .map((t) => {
+          const tp = m.taskProgress[t.num] ?? { done: 0, total: 0 };
+          const ac = m.acRows.filter((r) => r.task === t.num);
+          const acDone = ac.filter((r) => r.status === 'covered').length;
+          const e2eSpecs = [...new Set(ac.map((r) => r.e2eSpec).filter(Boolean))];
+          const e2eOk = e2eSpecs.filter((s) => (m.e2eResults ?? {})[s] === 'passed').length;
+          return `<tr style="border-bottom:1px solid var(--border)">
+            <td style="padding:6px 12px">${emoji[t.status] ?? ''}</td>
+            <td style="padding:6px 6px"><code>${esc(t.num)}</code></td>
+            <td style="padding:6px 6px">${esc(t.title)}${t.status === 'done' && t.date ? ` <small style="color:var(--muted)">· ${esc(t.date)}</small>` : ''}</td>
+            <td style="padding:6px 6px">${tp.total ? `${tp.done}/${tp.total}` : '—'}</td>
+            <td style="padding:6px 6px">${ac.length ? `${acDone}/${ac.length}` : '—'}</td>
+            <td style="padding:6px 6px">${e2eSpecs.length ? `${e2eOk}/${e2eSpecs.length}` : '—'}</td>
+          </tr>`;
+        })
+        .join('\n')}
+    </table>
+  </div>
 
   <div class="card" style="margin-bottom:18px">
     <div class="bars">${bars([['Прогресс ТЗ (§4, AC: ' + m.acTotal + ') — главный показатель', overallPct]])}</div>
