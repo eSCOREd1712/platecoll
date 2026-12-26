@@ -49,7 +49,31 @@
 <body>
 <div class="wrap">
   <h1>platecoll — полное соответствие C4 ↔ ТЗ</h1>
-  <div class="sub">Каждый элемент архитектуры ↔ его задачи ↔ пункты ТЗ §4 с процентом · обновление: meta refresh 30с · генерация: 2026-12-26T22:48:16.579Z</div>
+  <div class="sub">Каждый элемент архитектуры ↔ его задачи ↔ пункты ТЗ §4 с процентом · обновление: meta refresh 30с · генерация: 2026-12-26T23:02:56.334Z</div>
+
+  <div class="card" style="margin-bottom:18px">
+    <div class="bars"><div class="bar-row"><span class="bar-label">ИТОГО ПО ПРОЕКТУ (ТЗ §4, AC: 17) — главный показатель</span><div class="bar"><div class="bar-fill part" style="width:47%"></div></div><b>47%</b></div></div>
+    <p style="margin-top:8px"><b>Подготовительные этапы (не % продукта):</b> 3/4 завершено — каркас, БД, гейты качества, дашборд. Это готовность к задачам 03+, в прогресс ТЗ не засчитывается.</p>
+  </div>
+
+  <div class="card" style="margin-bottom:18px;border-left:5px solid var(--accent)">
+    <b>📅 Оценка завершения всего проекта</b>
+    <div class="bars" style="margin-top:8px">
+      <div class="bar-row"><span class="bar-label">Прошло с старта</span><div class="bar"><div class="bar-fill part" style="width:47%"></div></div><b>5.7ч</b></div>
+      <div class="bar-row"><span class="bar-label">Прогноз остатка (по фактической скорости 8.246% ТЗ/ч)</span><div class="bar"><div class="bar-fill" style="width:53%"></div></div><b>6.4ч</b></div>
+      <div class="bar-row"><span class="bar-label">Плановая оценка объёма (estHours)</span><div class="bar"><div class="bar-fill" style="width:41%"></div></div><b>14ч</b></div>
+    </div>
+    <p style="margin-top:8px"><small>
+      Факт скорости: <b>5.7ч → 47% ТЗ</b> (8.246%/ч) · прогноз полного объёма <b>12.1ч</b> · осталось <b>6.4ч</b> ≈ 0.8 раб. дней (8ч/день). Плановая оценка 14ч — запас 8.3ч (план идёт с темпом 41% времени при 47% готовности).
+    </small></p>
+  </div>
+
+  <div class="card" style="margin-bottom:18px;border-left:5px solid var(--orange)">
+    <b>🎨 Итерации (последние обновления)</b> <small>— блоки этих задач помечены их цветом</small>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:8px">
+      <span style="display:inline-flex;align-items:center;gap:6px;font-size:12px"><span style="width:14px;height:14px;border-radius:4px;background:#2563eb"></span> задача 05 · 2026-12-27 · <small>chore(task05): закрытие — AC проверены (5 e2e, 108 unit), тр</small></span><span style="display:inline-flex;align-items:center;gap:6px;font-size:12px"><span style="width:14px;height:14px;border-radius:4px;background:#d97706"></span> задача 04 · 2026-12-27 · <small>chore(task04): закрытие — AC проверены (9 e2e import, 84 uni</small></span>
+    </div>
+  </div>
 
   <div class="card" style="margin-bottom:18px"><small>🔇 Активной задачи нет (пауза / ожидание решения)</small></div>
 
@@ -57,17 +81,20 @@
   <div class="card" style="padding:0;overflow:auto">
     <table style="width:100%;border-collapse:collapse;font-size:13px">
       <tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border)">
-        <th style="padding:8px 12px">Статус</th><th style="padding:8px 6px">№</th><th style="padding:8px 6px">Задача</th><th style="padding:8px 6px">Чек-боксы</th><th style="padding:8px 6px">AC ТЗ</th><th style="padding:8px 6px">E2E-спек</th>
+        <th style="padding:8px 12px">Статус</th><th style="padding:8px 6px">№</th><th style="padding:8px 6px">Задача</th><th style="padding:8px 6px">Чек-боксы</th><th style="padding:8px 6px">Прогресс</th><th style="padding:8px 6px">AC ТЗ</th><th style="padding:8px 6px">E2E-спек</th>
       </tr>
       <tr style="background:#f8fafc;font-weight:700;border-bottom:2px solid var(--border)">
-        <td style="padding:7px 12px">Σ</td><td style="padding:7px 6px"></td><td style="padding:7px 6px">ИТОГО (готово 5 из 18)</td>
-        <td style="padding:7px 6px">23/72</td><td style="padding:7px 6px">6/17</td><td style="padding:7px 6px">5/16</td>
+        <td style="padding:7px 12px">Σ</td><td style="padding:7px 6px"></td><td style="padding:7px 6px">ИТОГО (готово 6 из 18)</td>
+        <td style="padding:7px 6px">28/72</td>
+        <td style="padding:7px 6px"><div class="bar bar-mini"><div class="bar-fill part" style="width:47%"></div></div></td>
+        <td style="padding:7px 6px">8/17</td><td style="padding:7px 6px">7/16</td>
       </tr>
       <tr style="border-bottom:1px solid var(--border)">
             <td style="padding:6px 12px">✅</td>
             <td style="padding:6px 6px"><code>01</code></td>
             <td style="padding:6px 6px">Инициализация проекта из каркаса <small style="color:var(--muted)">· 2026-12-26</small></td>
             <td style="padding:6px 6px">4/4</td>
+            <td style="padding:6px 6px"><div class="bar bar-mini"><div class="bar-fill full" style="width:100%"></div></div></td>
             <td style="padding:6px 6px">—</td>
             <td style="padding:6px 6px">—</td>
           </tr>
@@ -76,6 +103,7 @@
             <td style="padding:6px 6px"><code>02</code></td>
             <td style="padding:6px 6px">Модель данных: 17 таблиц + миграции <small style="color:var(--muted)">· 2026-12-26</small></td>
             <td style="padding:6px 6px">4/4</td>
+            <td style="padding:6px 6px"><div class="bar bar-mini"><div class="bar-fill full" style="width:100%"></div></div></td>
             <td style="padding:6px 6px">—</td>
             <td style="padding:6px 6px">—</td>
           </tr>
@@ -84,30 +112,34 @@
             <td style="padding:6px 6px"><code>03</code></td>
             <td style="padding:6px 6px">Модуль catalog: публичное чтение + admin CRUD <small style="color:var(--muted)">· 2026-12-27</small></td>
             <td style="padding:6px 6px">5/5</td>
+            <td style="padding:6px 6px"><div class="bar bar-mini"><div class="bar-fill full" style="width:100%"></div></div></td>
             <td style="padding:6px 6px">2/2</td>
-            <td style="padding:6px 6px">0/1</td>
+            <td style="padding:6px 6px">1/1</td>
           </tr>
 <tr style="border-bottom:1px solid var(--border)">
             <td style="padding:6px 12px">✅</td>
             <td style="padding:6px 6px"><code>04</code></td>
             <td style="padding:6px 6px">Модуль import: источники, dry-run/apply, парсер WLP <small style="color:var(--muted)">· 2026-12-27</small></td>
             <td style="padding:6px 6px">5/5</td>
+            <td style="padding:6px 6px"><div class="bar bar-mini"><div class="bar-fill full" style="width:100%"></div></div></td>
             <td style="padding:6px 6px">4/4</td>
-            <td style="padding:6px 6px">0/3</td>
+            <td style="padding:6px 6px">3/3</td>
           </tr>
 <tr style="border-bottom:1px solid var(--border)">
-            <td style="padding:6px 12px">⬜</td>
+            <td style="padding:6px 12px">✅</td>
             <td style="padding:6px 6px"><code>05</code></td>
-            <td style="padding:6px 6px">Модуль collections: экземпляры, фото, статусы</td>
-            <td style="padding:6px 6px">0/5</td>
-            <td style="padding:6px 6px">0/2</td>
-            <td style="padding:6px 6px">0/2</td>
+            <td style="padding:6px 6px">Модуль collections: экземпляры, фото, статусы <small style="color:var(--muted)">· 2026-12-27</small></td>
+            <td style="padding:6px 6px">5/5</td>
+            <td style="padding:6px 6px"><div class="bar bar-mini"><div class="bar-fill full" style="width:100%"></div></div></td>
+            <td style="padding:6px 6px">2/2</td>
+            <td style="padding:6px 6px">1/1</td>
           </tr>
 <tr style="border-bottom:1px solid var(--border)">
             <td style="padding:6px 12px">⬜</td>
             <td style="padding:6px 6px"><code>06</code></td>
             <td style="padding:6px 6px">Витрина и объявления «продам» + курсы</td>
             <td style="padding:6px 6px">0/4</td>
+            <td style="padding:6px 6px"><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div></td>
             <td style="padding:6px 6px">0/2</td>
             <td style="padding:6px 6px">0/2</td>
           </tr>
@@ -116,6 +148,7 @@
             <td style="padding:6px 6px"><code>07</code></td>
             <td style="padding:6px 6px">Регистрация с подтверждением email + SMTP</td>
             <td style="padding:6px 6px">0/5</td>
+            <td style="padding:6px 6px"><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div></td>
             <td style="padding:6px 6px">0/1</td>
             <td style="padding:6px 6px">0/1</td>
           </tr>
@@ -124,6 +157,7 @@
             <td style="padding:6px 6px"><code>08</code></td>
             <td style="padding:6px 6px">Внутренние сообщения + обратная связь</td>
             <td style="padding:6px 6px">0/4</td>
+            <td style="padding:6px 6px"><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div></td>
             <td style="padding:6px 6px">0/2</td>
             <td style="padding:6px 6px">0/2</td>
           </tr>
@@ -132,6 +166,7 @@
             <td style="padding:6px 6px"><code>09</code></td>
             <td style="padding:6px 6px">Редкость: автопересчёт + override админа</td>
             <td style="padding:6px 6px">0/3</td>
+            <td style="padding:6px 6px"><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div></td>
             <td style="padding:6px 6px">0/1</td>
             <td style="padding:6px 6px">0/1</td>
           </tr>
@@ -140,6 +175,7 @@
             <td style="padding:6px 6px"><code>10</code></td>
             <td style="padding:6px 6px">Локализация RU/EN + авто-перевод контента</td>
             <td style="padding:6px 6px">0/3</td>
+            <td style="padding:6px 6px"><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div></td>
             <td style="padding:6px 6px">0/1</td>
             <td style="padding:6px 6px">0/1</td>
           </tr>
@@ -148,6 +184,7 @@
             <td style="padding:6px 6px"><code>11</code></td>
             <td style="padding:6px 6px">Frontend: публичные страницы</td>
             <td style="padding:6px 6px">0/3</td>
+            <td style="padding:6px 6px"><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div></td>
             <td style="padding:6px 6px">0/1</td>
             <td style="padding:6px 6px">0/1</td>
           </tr>
@@ -156,6 +193,7 @@
             <td style="padding:6px 6px"><code>12</code></td>
             <td style="padding:6px 6px">ЛК + админка (новые разделы)</td>
             <td style="padding:6px 6px">0/4</td>
+            <td style="padding:6px 6px"><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div></td>
             <td style="padding:6px 6px">—</td>
             <td style="padding:6px 6px">—</td>
           </tr>
@@ -164,6 +202,7 @@
             <td style="padding:6px 6px"><code>13</code></td>
             <td style="padding:6px 6px">E2E-покрытие сквозных сценариев</td>
             <td style="padding:6px 6px">0/2</td>
+            <td style="padding:6px 6px"><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div></td>
             <td style="padding:6px 6px">—</td>
             <td style="padding:6px 6px">—</td>
           </tr>
@@ -172,6 +211,7 @@
             <td style="padding:6px 6px"><code>14</code></td>
             <td style="padding:6px 6px">Инфраструктура и первый деплой</td>
             <td style="padding:6px 6px">0/4</td>
+            <td style="padding:6px 6px"><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div></td>
             <td style="padding:6px 6px">0/1</td>
             <td style="padding:6px 6px">0/1</td>
           </tr>
@@ -180,6 +220,7 @@
             <td style="padding:6px 6px"><code>15</code></td>
             <td style="padding:6px 6px">Visual polish (перед стартом — выбор визуала у пользователя!)</td>
             <td style="padding:6px 6px">0/1</td>
+            <td style="padding:6px 6px"><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div></td>
             <td style="padding:6px 6px">—</td>
             <td style="padding:6px 6px">—</td>
           </tr>
@@ -188,6 +229,7 @@
             <td style="padding:6px 6px"><code>16</code></td>
             <td style="padding:6px 6px">Мониторинг сервера (стек из big-vibe 08)</td>
             <td style="padding:6px 6px">0/4</td>
+            <td style="padding:6px 6px"><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div></td>
             <td style="padding:6px 6px">—</td>
             <td style="padding:6px 6px">—</td>
           </tr>
@@ -196,6 +238,7 @@
             <td style="padding:6px 6px"><code>17</code></td>
             <td style="padding:6px 6px">Инфраструктура качества: ESLint, Vitest, gitleaks, lefthook <small style="color:var(--muted)">· 2026-12-26</small></td>
             <td style="padding:6px 6px">5/5</td>
+            <td style="padding:6px 6px"><div class="bar bar-mini"><div class="bar-fill full" style="width:100%"></div></div></td>
             <td style="padding:6px 6px">—</td>
             <td style="padding:6px 6px">—</td>
           </tr>
@@ -204,15 +247,11 @@
             <td style="padding:6px 6px"><code>18</code></td>
             <td style="padding:6px 6px">Трассировка и дашборд прогресса: npm run status → TRACER.md + status.html</td>
             <td style="padding:6px 6px">0/7</td>
+            <td style="padding:6px 6px"><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div></td>
             <td style="padding:6px 6px">—</td>
             <td style="padding:6px 6px">—</td>
           </tr>
     </table>
-  </div>
-
-  <div class="card" style="margin-bottom:18px">
-    <div class="bars"><div class="bar-row"><span class="bar-label">ИТОГО ПО ПРОЕКТУ (ТЗ §4, AC: 17) — главный показатель</span><div class="bar"><div class="bar-fill part" style="width:35%"></div></div><b>35%</b></div></div>
-    <p style="margin-top:8px"><b>Подготовительные этапы (не % продукта):</b> 3/4 завершено — каркас, БД, гейты качества, дашборд. Это готовность к задачам 03+, в прогресс ТЗ не засчитывается.</p>
   </div>
 
   <h2>Контейнеры (L2)</h2>
@@ -222,109 +261,109 @@
         <div class="row-total"><b>Итого — edge-nginx (LB)</b><div class="bar bar-ac"><div class="bar-fill full" style="width:100%"></div></div><span class="pct-num"><b>100%</b></span></div>
       </div>
 <div class="row none">
-        <div class="rowhead"><b>Frontend (Nuxt SSR)</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag">⬜ 10</span> <span class="tag">⬜ 11</span> <span class="tag">⬜ 12</span> <span class="tag">⬜ 15</span></small></div></div>
+        <div class="rowhead"><b>Frontend (Nuxt SSR)</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag" style="">⬜ 10</span> <span class="tag" style="">⬜ 11</span> <span class="tag" style="">⬜ 12</span> <span class="tag" style="">⬜ 15</span></small></div></div>
         <ul><li class="ac-line none"><code>AC-15</code> <span class="ac-text">Сайт на русском, переключение на английский; контент переводится автоматически</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li><li class="ac-line none"><code>AC-02</code> <span class="ac-text">Страница типа открыта без входа: фото-эталон, атрибуты, витрина</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li></ul>
         <div class="row-total"><b>Итого — Frontend (Nuxt SSR)</b><div class="bar bar-ac"><div class="bar-fill " style="width:0%"></div></div><span class="pct-num"><b>0%</b></span></div>
       </div>
 <div class="row part">
-        <div class="rowhead"><b>Backend API (Nest)</b><span class="pill part">38%</span><div class="bar bar-mini"><div class="bar-fill part" style="width:38%"></div></div><div><small><span class="tag">✅ 03</span> <span class="tag">✅ 04</span> <span class="tag">⬜ 05</span> <span class="tag">⬜ 06</span> <span class="tag">⬜ 07</span> <span class="tag">⬜ 08</span> <span class="tag">⬜ 09</span> <span class="tag">✅ 17</span></small></div></div>
-        <ul><li class="ac-line full"><code>AC-01</code> <span class="ac-text">Гость видит каталог стран без входа на сайт</span><span class="pct-num"><b>100%</b></span><div class="bar bar-ac"><div class="bar-fill full" style="width:100%"></div></div></li><li class="ac-line full"><code>AC-16</code> <span class="ac-text">Поиск и фильтры: страна, период, тип, регион, редкость, форма</span><span class="pct-num"><b>100%</b></span><div class="bar bar-ac"><div class="bar-fill full" style="width:100%"></div></div></li><li class="ac-line full"><code>AC-11</code> <span class="ac-text">Справочник наполняется с сайтов-источников с фото-эталонами; без дублей</span><span class="pct-num"><b>100%</b></span><div class="bar bar-ac"><div class="bar-fill full" style="width:100%"></div></div></li><li class="ac-line full"><code>AC-12</code> <span class="ac-text">Админ управляет списком сайтов-источников; отключённый не работает</span><span class="pct-num"><b>100%</b></span><div class="bar bar-ac"><div class="bar-fill full" style="width:100%"></div></div></li><li class="ac-line full"><code>AC-13</code> <span class="ac-text">«Проверить ресурс» — отчёт без изменений данных</span><span class="pct-num"><b>100%</b></span><div class="bar bar-ac"><div class="bar-fill full" style="width:100%"></div></div></li><li class="ac-line full"><code>AC-14</code> <span class="ac-text">Автообновления источников нет — только первичное наполнение и запуск админом</span><span class="pct-num"><b>100%</b></span><div class="bar bar-ac"><div class="bar-fill full" style="width:100%"></div></div></li><li class="ac-line none"><code>AC-04</code> <span class="ac-text">Коллекционер добавляет экземпляр: номер, фото, статус</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li><li class="ac-line none"><code>AC-05</code> <span class="ac-text">Экземпляр требует 1–2 фото; без фото или 3+ — не принимается</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li><li class="ac-line none"><code>AC-06</code> <span class="ac-text">На странице типа видно: у кого есть, кто хочет купить, кто продаёт</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li><li class="ac-line none"><code>AC-07</code> <span class="ac-text">Цена продажи в рублях и автоматически в USD/EUR (курс ЦБ +10%)</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li><li class="ac-line none"><code>AC-03</code> <span class="ac-text">Регистрация с подтверждением email; без активации вход запрещён</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li><li class="ac-line none"><code>AC-08</code> <span class="ac-text">Коллекционеры переписываются внутри портала</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li><li class="ac-line none"><code>AC-09</code> <span class="ac-text">Обратная связь админу — только зарегистрированным; в админку и на почту</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li><li class="ac-line none"><code>AC-10</code> <span class="ac-text">Редкость считается автоматически (0 = у всех, 10 = редчайший); админ может задать вручную</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li></ul>
-        <div class="row-total"><b>Итого — Backend API (Nest)</b><div class="bar bar-ac"><div class="bar-fill part" style="width:38%"></div></div><span class="pct-num"><b>38%</b></span></div>
+        <div class="rowhead"><b>Backend API (Nest)</b><span class="pill part">50%</span><div class="bar bar-mini"><div class="bar-fill part" style="width:50%"></div></div><div><small><span class="tag" style="">✅ 03</span> <span class="tag" style="background:#d9770622;color:#d97706;border:1px solid #d97706">✅ 04 <b style="font-size:9px">UPD</b></span> <span class="tag" style="background:#2563eb22;color:#2563eb;border:1px solid #2563eb">✅ 05 <b style="font-size:9px">UPD</b></span> <span class="tag" style="">⬜ 06</span> <span class="tag" style="">⬜ 07</span> <span class="tag" style="">⬜ 08</span> <span class="tag" style="">⬜ 09</span> <span class="tag" style="">✅ 17</span></small></div></div>
+        <ul><li class="ac-line full"><code>AC-01</code> <span class="ac-text">Гость видит каталог стран без входа на сайт</span><span class="pct-num"><b>100%</b></span><div class="bar bar-ac"><div class="bar-fill full" style="width:100%"></div></div></li><li class="ac-line full"><code>AC-16</code> <span class="ac-text">Поиск и фильтры: страна, период, тип, регион, редкость, форма</span><span class="pct-num"><b>100%</b></span><div class="bar bar-ac"><div class="bar-fill full" style="width:100%"></div></div></li><li class="ac-line full"><code>AC-11</code> <span class="ac-text">Справочник наполняется с сайтов-источников с фото-эталонами; без дублей</span><span class="pct-num"><b>100%</b></span><div class="bar bar-ac"><div class="bar-fill full" style="width:100%"></div></div></li><li class="ac-line full"><code>AC-12</code> <span class="ac-text">Админ управляет списком сайтов-источников; отключённый не работает</span><span class="pct-num"><b>100%</b></span><div class="bar bar-ac"><div class="bar-fill full" style="width:100%"></div></div></li><li class="ac-line full"><code>AC-13</code> <span class="ac-text">«Проверить ресурс» — отчёт без изменений данных</span><span class="pct-num"><b>100%</b></span><div class="bar bar-ac"><div class="bar-fill full" style="width:100%"></div></div></li><li class="ac-line full"><code>AC-14</code> <span class="ac-text">Автообновления источников нет — только первичное наполнение и запуск админом</span><span class="pct-num"><b>100%</b></span><div class="bar bar-ac"><div class="bar-fill full" style="width:100%"></div></div></li><li class="ac-line full"><code>AC-04</code> <span class="ac-text">Коллекционер добавляет экземпляр: номер, фото, статус</span><span class="pct-num"><b>100%</b></span><div class="bar bar-ac"><div class="bar-fill full" style="width:100%"></div></div></li><li class="ac-line full"><code>AC-05</code> <span class="ac-text">Экземпляр требует 1–2 фото; без фото или 3+ — не принимается</span><span class="pct-num"><b>100%</b></span><div class="bar bar-ac"><div class="bar-fill full" style="width:100%"></div></div></li><li class="ac-line none"><code>AC-06</code> <span class="ac-text">На странице типа видно: у кого есть, кто хочет купить, кто продаёт</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li><li class="ac-line none"><code>AC-07</code> <span class="ac-text">Цена продажи в рублях и автоматически в USD/EUR (курс ЦБ +10%)</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li><li class="ac-line none"><code>AC-03</code> <span class="ac-text">Регистрация с подтверждением email; без активации вход запрещён</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li><li class="ac-line none"><code>AC-08</code> <span class="ac-text">Коллекционеры переписываются внутри портала</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li><li class="ac-line none"><code>AC-09</code> <span class="ac-text">Обратная связь админу — только зарегистрированным; в админку и на почту</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li><li class="ac-line none"><code>AC-10</code> <span class="ac-text">Редкость считается автоматически (0 = у всех, 10 = редчайший); админ может задать вручную</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li></ul>
+        <div class="row-total"><b>Итого — Backend API (Nest)</b><div class="bar bar-ac"><div class="bar-fill part" style="width:50%"></div></div><span class="pct-num"><b>50%</b></span></div>
       </div>
 <div class="row full">
-        <div class="rowhead"><b>PostgreSQL 16</b><span class="pill full">100%</span><div class="bar bar-mini"><div class="bar-fill full" style="width:100%"></div></div><div><small><span class="tag">✅ 02</span></small></div></div>
+        <div class="rowhead"><b>PostgreSQL 16</b><span class="pill full">100%</span><div class="bar bar-mini"><div class="bar-fill full" style="width:100%"></div></div><div><small><span class="tag" style="">✅ 02</span></small></div></div>
         <ul><li><small>— нет прямых пунктов ТЗ (инфраструктура)</small></li></ul>
         <div class="row-total"><b>Итого — PostgreSQL 16</b><div class="bar bar-ac"><div class="bar-fill full" style="width:100%"></div></div><span class="pct-num"><b>100%</b></span></div>
       </div>
 <div class="row none">
-        <div class="rowhead"><b>MinIO (S3)</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag">⬜ 14</span></small></div></div>
+        <div class="rowhead"><b>MinIO (S3)</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag" style="">⬜ 14</span></small></div></div>
         <ul><li class="ac-line none"><code>AC-17</code> <span class="ac-text">Сайт публично по https://platecoll.ru; код на GitHub</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li></ul>
         <div class="row-total"><b>Итого — MinIO (S3)</b><div class="bar bar-ac"><div class="bar-fill " style="width:0%"></div></div><span class="pct-num"><b>0%</b></span></div>
       </div>
 <div class="row none">
-        <div class="rowhead"><b>SMTP / ЦБ / перевод</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag">⬜ 14</span></small></div></div>
+        <div class="rowhead"><b>SMTP / ЦБ / перевод</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag" style="">⬜ 14</span></small></div></div>
         <ul><li class="ac-line none"><code>AC-17</code> <span class="ac-text">Сайт публично по https://platecoll.ru; код на GitHub</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li></ul>
         <div class="row-total"><b>Итого — SMTP / ЦБ / перевод</b><div class="bar bar-ac"><div class="bar-fill " style="width:0%"></div></div><span class="pct-num"><b>0%</b></span></div>
       </div>
 
   <h2>Компоненты backend/frontend (L3)</h2>
   <div class="row full">
-        <div class="rowhead"><b>CatalogModule</b><span class="pill full">100%</span><div class="bar bar-mini"><div class="bar-fill full" style="width:100%"></div></div><div><small><span class="tag">✅ 03</span></small></div></div>
+        <div class="rowhead"><b>CatalogModule</b><span class="pill full">100%</span><div class="bar bar-mini"><div class="bar-fill full" style="width:100%"></div></div><div><small><span class="tag" style="">✅ 03</span></small></div></div>
         <ul><li class="ac-line full"><code>AC-01</code> <span class="ac-text">Гость видит каталог стран без входа на сайт</span><span class="pct-num"><b>100%</b></span><div class="bar bar-ac"><div class="bar-fill full" style="width:100%"></div></div></li><li class="ac-line full"><code>AC-16</code> <span class="ac-text">Поиск и фильтры: страна, период, тип, регион, редкость, форма</span><span class="pct-num"><b>100%</b></span><div class="bar bar-ac"><div class="bar-fill full" style="width:100%"></div></div></li></ul>
         <div class="row-total"><b>Итого — CatalogModule</b><div class="bar bar-ac"><div class="bar-fill full" style="width:100%"></div></div><span class="pct-num"><b>100%</b></span></div>
       </div>
 <div class="row full">
-        <div class="rowhead"><b>ImportModule</b><span class="pill full">100%</span><div class="bar bar-mini"><div class="bar-fill full" style="width:100%"></div></div><div><small><span class="tag">✅ 04</span></small></div></div>
+        <div class="rowhead"><b>ImportModule</b><span class="pill full">100%</span><div class="bar bar-mini"><div class="bar-fill full" style="width:100%"></div></div><div><small><span class="tag" style="background:#d9770622;color:#d97706;border:1px solid #d97706">✅ 04 <b style="font-size:9px">UPD</b></span></small></div></div>
         <ul><li class="ac-line full"><code>AC-11</code> <span class="ac-text">Справочник наполняется с сайтов-источников с фото-эталонами; без дублей</span><span class="pct-num"><b>100%</b></span><div class="bar bar-ac"><div class="bar-fill full" style="width:100%"></div></div></li><li class="ac-line full"><code>AC-12</code> <span class="ac-text">Админ управляет списком сайтов-источников; отключённый не работает</span><span class="pct-num"><b>100%</b></span><div class="bar bar-ac"><div class="bar-fill full" style="width:100%"></div></div></li><li class="ac-line full"><code>AC-13</code> <span class="ac-text">«Проверить ресурс» — отчёт без изменений данных</span><span class="pct-num"><b>100%</b></span><div class="bar bar-ac"><div class="bar-fill full" style="width:100%"></div></div></li><li class="ac-line full"><code>AC-14</code> <span class="ac-text">Автообновления источников нет — только первичное наполнение и запуск админом</span><span class="pct-num"><b>100%</b></span><div class="bar bar-ac"><div class="bar-fill full" style="width:100%"></div></div></li></ul>
         <div class="row-total"><b>Итого — ImportModule</b><div class="bar bar-ac"><div class="bar-fill full" style="width:100%"></div></div><span class="pct-num"><b>100%</b></span></div>
       </div>
-<div class="row none">
-        <div class="rowhead"><b>CollectionsModule</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag">⬜ 05</span></small></div></div>
-        <ul><li class="ac-line none"><code>AC-04</code> <span class="ac-text">Коллекционер добавляет экземпляр: номер, фото, статус</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li><li class="ac-line none"><code>AC-05</code> <span class="ac-text">Экземпляр требует 1–2 фото; без фото или 3+ — не принимается</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li></ul>
-        <div class="row-total"><b>Итого — CollectionsModule</b><div class="bar bar-ac"><div class="bar-fill " style="width:0%"></div></div><span class="pct-num"><b>0%</b></span></div>
+<div class="row full">
+        <div class="rowhead"><b>CollectionsModule</b><span class="pill full">100%</span><div class="bar bar-mini"><div class="bar-fill full" style="width:100%"></div></div><div><small><span class="tag" style="background:#2563eb22;color:#2563eb;border:1px solid #2563eb">✅ 05 <b style="font-size:9px">UPD</b></span></small></div></div>
+        <ul><li class="ac-line full"><code>AC-04</code> <span class="ac-text">Коллекционер добавляет экземпляр: номер, фото, статус</span><span class="pct-num"><b>100%</b></span><div class="bar bar-ac"><div class="bar-fill full" style="width:100%"></div></div></li><li class="ac-line full"><code>AC-05</code> <span class="ac-text">Экземпляр требует 1–2 фото; без фото или 3+ — не принимается</span><span class="pct-num"><b>100%</b></span><div class="bar bar-ac"><div class="bar-fill full" style="width:100%"></div></div></li></ul>
+        <div class="row-total"><b>Итого — CollectionsModule</b><div class="bar bar-ac"><div class="bar-fill full" style="width:100%"></div></div><span class="pct-num"><b>100%</b></span></div>
       </div>
 <div class="row none">
-        <div class="rowhead"><b>ListingsModule + Cbr</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag">⬜ 06</span></small></div></div>
+        <div class="rowhead"><b>ListingsModule + Cbr</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag" style="">⬜ 06</span></small></div></div>
         <ul><li class="ac-line none"><code>AC-06</code> <span class="ac-text">На странице типа видно: у кого есть, кто хочет купить, кто продаёт</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li><li class="ac-line none"><code>AC-07</code> <span class="ac-text">Цена продажи в рублях и автоматически в USD/EUR (курс ЦБ +10%)</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li></ul>
         <div class="row-total"><b>Итого — ListingsModule + Cbr</b><div class="bar bar-ac"><div class="bar-fill " style="width:0%"></div></div><span class="pct-num"><b>0%</b></span></div>
       </div>
 <div class="row none">
-        <div class="rowhead"><b>Auth + Mailer</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag">⬜ 07</span></small></div></div>
+        <div class="rowhead"><b>Auth + Mailer</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag" style="">⬜ 07</span></small></div></div>
         <ul><li class="ac-line none"><code>AC-03</code> <span class="ac-text">Регистрация с подтверждением email; без активации вход запрещён</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li></ul>
         <div class="row-total"><b>Итого — Auth + Mailer</b><div class="bar bar-ac"><div class="bar-fill " style="width:0%"></div></div><span class="pct-num"><b>0%</b></span></div>
       </div>
 <div class="row none">
-        <div class="rowhead"><b>Messages + Feedback</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag">⬜ 08</span></small></div></div>
+        <div class="rowhead"><b>Messages + Feedback</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag" style="">⬜ 08</span></small></div></div>
         <ul><li class="ac-line none"><code>AC-08</code> <span class="ac-text">Коллекционеры переписываются внутри портала</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li><li class="ac-line none"><code>AC-09</code> <span class="ac-text">Обратная связь админу — только зарегистрированным; в админку и на почту</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li></ul>
         <div class="row-total"><b>Итого — Messages + Feedback</b><div class="bar bar-ac"><div class="bar-fill " style="width:0%"></div></div><span class="pct-num"><b>0%</b></span></div>
       </div>
 <div class="row none">
-        <div class="rowhead"><b>RarityModule</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag">⬜ 09</span></small></div></div>
+        <div class="rowhead"><b>RarityModule</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag" style="">⬜ 09</span></small></div></div>
         <ul><li class="ac-line none"><code>AC-10</code> <span class="ac-text">Редкость считается автоматически (0 = у всех, 10 = редчайший); админ может задать вручную</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li></ul>
         <div class="row-total"><b>Итого — RarityModule</b><div class="bar bar-ac"><div class="bar-fill " style="width:0%"></div></div><span class="pct-num"><b>0%</b></span></div>
       </div>
 <div class="row none">
-        <div class="rowhead"><b>I18nContentModule</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag">⬜ 10</span></small></div></div>
+        <div class="rowhead"><b>I18nContentModule</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag" style="">⬜ 10</span></small></div></div>
         <ul><li class="ac-line none"><code>AC-15</code> <span class="ac-text">Сайт на русском, переключение на английский; контент переводится автоматически</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li></ul>
         <div class="row-total"><b>Итого — I18nContentModule</b><div class="bar bar-ac"><div class="bar-fill " style="width:0%"></div></div><span class="pct-num"><b>0%</b></span></div>
       </div>
 <div class="row none">
-        <div class="rowhead"><b>Frontend: публичные</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag">⬜ 11</span></small></div></div>
+        <div class="rowhead"><b>Frontend: публичные</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag" style="">⬜ 11</span></small></div></div>
         <ul><li class="ac-line none"><code>AC-02</code> <span class="ac-text">Страница типа открыта без входа: фото-эталон, атрибуты, витрина</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li></ul>
         <div class="row-total"><b>Итого — Frontend: публичные</b><div class="bar bar-ac"><div class="bar-fill " style="width:0%"></div></div><span class="pct-num"><b>0%</b></span></div>
       </div>
 <div class="row none">
-        <div class="rowhead"><b>ЛК + админка</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag">⬜ 12</span></small></div></div>
+        <div class="rowhead"><b>ЛК + админка</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag" style="">⬜ 12</span></small></div></div>
         <ul><li><small>— нет прямых пунктов ТЗ (инфраструктура)</small></li></ul>
         <div class="row-total"><b>Итого — ЛК + админка</b><div class="bar bar-ac"><div class="bar-fill " style="width:0%"></div></div><span class="pct-num"><b>0%</b></span></div>
       </div>
 <div class="row none">
-        <div class="rowhead"><b>Visual polish</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag">⬜ 15</span></small></div></div>
+        <div class="rowhead"><b>Visual polish</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag" style="">⬜ 15</span></small></div></div>
         <ul><li><small>— нет прямых пунктов ТЗ (инфраструктура)</small></li></ul>
         <div class="row-total"><b>Итого — Visual polish</b><div class="bar bar-ac"><div class="bar-fill " style="width:0%"></div></div><span class="pct-num"><b>0%</b></span></div>
       </div>
 <div class="row none">
-        <div class="rowhead"><b>E2E suite</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag">⬜ 13</span></small></div></div>
+        <div class="rowhead"><b>E2E suite</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag" style="">⬜ 13</span></small></div></div>
         <ul><li><small>— нет прямых пунктов ТЗ (инфраструктура)</small></li></ul>
         <div class="row-total"><b>Итого — E2E suite</b><div class="bar bar-ac"><div class="bar-fill " style="width:0%"></div></div><span class="pct-num"><b>0%</b></span></div>
       </div>
 <div class="row none">
-        <div class="rowhead"><b>Deploy инфра</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag">⬜ 14</span></small></div></div>
+        <div class="rowhead"><b>Deploy инфра</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag" style="">⬜ 14</span></small></div></div>
         <ul><li class="ac-line none"><code>AC-17</code> <span class="ac-text">Сайт публично по https://platecoll.ru; код на GitHub</span><span class="pct-num"><b>0%</b></span><div class="bar bar-ac"><div class="bar-fill none" style="width:0%"></div></div></li></ul>
         <div class="row-total"><b>Итого — Deploy инфра</b><div class="bar bar-ac"><div class="bar-fill " style="width:0%"></div></div><span class="pct-num"><b>0%</b></span></div>
       </div>
 <div class="row none">
-        <div class="rowhead"><b>Мониторинг</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag">⬜ 16</span></small></div></div>
+        <div class="rowhead"><b>Мониторинг</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag" style="">⬜ 16</span></small></div></div>
         <ul><li><small>— нет прямых пунктов ТЗ (инфраструктура)</small></li></ul>
         <div class="row-total"><b>Итого — Мониторинг</b><div class="bar bar-ac"><div class="bar-fill " style="width:0%"></div></div><span class="pct-num"><b>0%</b></span></div>
       </div>
 <div class="row full">
-        <div class="rowhead"><b>Quality gates</b><span class="pill full">100%</span><div class="bar bar-mini"><div class="bar-fill full" style="width:100%"></div></div><div><small><span class="tag">✅ 17</span></small></div></div>
+        <div class="rowhead"><b>Quality gates</b><span class="pill full">100%</span><div class="bar bar-mini"><div class="bar-fill full" style="width:100%"></div></div><div><small><span class="tag" style="">✅ 17</span></small></div></div>
         <ul><li><small>— нет прямых пунктов ТЗ (инфраструктура)</small></li></ul>
         <div class="row-total"><b>Итого — Quality gates</b><div class="bar bar-ac"><div class="bar-fill full" style="width:100%"></div></div><span class="pct-num"><b>100%</b></span></div>
       </div>
 <div class="row none">
-        <div class="rowhead"><b>Трассировка/дашборд</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag">⬜ 18</span></small></div></div>
+        <div class="rowhead"><b>Трассировка/дашборд</b><span class="pill none">0%</span><div class="bar bar-mini"><div class="bar-fill " style="width:0%"></div></div><div><small><span class="tag" style="">⬜ 18</span></small></div></div>
         <ul><li><small>— нет прямых пунктов ТЗ (инфраструктура)</small></li></ul>
         <div class="row-total"><b>Итого — Трассировка/дашборд</b><div class="bar bar-ac"><div class="bar-fill " style="width:0%"></div></div><span class="pct-num"><b>0%</b></span></div>
       </div>
