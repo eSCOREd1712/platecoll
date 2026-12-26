@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>platecoll — Архитектура</title>
+<style>
+  :root{
+    --bg:#f4f6fa; --card:#ffffff; --ink:#1a2332; --muted:#64748b;
+    --accent:#2563eb; --accent-soft:#dbeafe; --green:#059669; --green-soft:#d1fae5;
+    --orange:#d97706; --orange-soft:#fef3c7; --purple:#7c3aed; --purple-soft:#ede9fe;
+    --border:#e2e8f0; --radius:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--ink);padding:32px 16px;line-height:1.45}
+  .wrap{max-width:1200px;margin:0 auto}
+  h1{font-size:26px;margin-bottom:4px}
+  .sub{color:var(--muted);font-size:14px;margin-bottom:28px}
+  h2{font-size:18px;margin:36px 0 14px;display:flex;align-items:center;gap:8px}
+  h2::before{content:'';width:4px;height:18px;background:var(--accent);border-radius:2px}
+
+  .layer{display:flex;align-items:stretch;gap:14px;margin-bottom:0}
+  .node{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;flex:1;box-shadow:0 1px 3px rgba(16,24,40,.06)}
+  .node b{display:block;font-size:14px}
+  .node small{color:var(--muted);font-size:12px;display:block;margin-top:2px}
+  .tags{margin-top:6px;display:flex;flex-wrap:wrap;gap:4px}
+  .tag{font-size:10.5px;padding:2px 7px;border-radius:20px;background:var(--accent-soft);color:#1e40af;white-space:nowrap}
+  .tag.g{background:var(--green-soft);color:#065f46}
+  .tag.o{background:var(--orange-soft);color:#92400e}
+  .tag.p{background:var(--purple-soft);color:#5b21b6}
+  .arrow{display:flex;flex-direction:column;align-items:center;color:var(--muted);font-size:11px;padding:2px 0;min-width:80px}
+  .arrow .line{width:2px;flex:1;background:linear-gradient(var(--border) 60%, var(--muted) 0) ;background-size:2px 10px}
+  .lbl{font-size:11px;color:var(--accent);font-weight:600;background:var(--bg);padding:0 4px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .col{display:flex;flex-direction:column;gap:14px}
+  .zone{border:1.5px dashed #cbd5e1;border-radius:16px;padding:14px;background:rgba(255,255,255,.5)}
+  .zone>legend,.zone .zt{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-bottom:10px}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+  .mod{background:var(--card);border:1px solid var(--border);border-left:4px solid var(--accent);border-radius:10px;padding:10px 14px}
+  .mod.new{border-left-color:var(--green)}
+  .mod.base{border-left-color:#94a3b8}
+  .mod b{font-size:13.5px}
+  .mod small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+
+  table{width:100%;border-collapse:collapse;background:var(--card);border-radius:var(--radius);overflow:hidden;box-shadow:0 1px 3px rgba(16,24,40,.06);font-size:13px}
+  th{background:#f1f5f9;text-align:left;padding:9px 12px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+  td{padding:9px 12px;border-top:1px solid var(--border);vertical-align:top}
+  td code, .node code, .mod code{font-family:'SF Mono',Menlo,monospace;font-size:12px;background:#f1f5f9;padding:1px 5px;border-radius:4px}
+  .pill{display:inline-block;font-size:10.5px;padding:1px 8px;border-radius:20px;font-weight:600}
+  .pub{background:var(--green-soft);color:#065f46}
+  .usr{background:var(--orange-soft);color:#92400e}
+  .adm{background:var(--purple-soft);color:#5b21b6}
+  .q{background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:10px 14px;font-size:13.5px}
+  .q b{color:#9a3412}
+  .q ol{margin:6px 0 0 20px}
+  .q li{margin:4px 0}
+  footer{margin-top:40px;color:var(--muted);font-size:12px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>platecoll — портал коллекционеров автомобильных номеров</h1>
+  <div class="sub">Архитектура v1 · 2026-12-26 · по ТЗ <code>tz/01-portal-mvp.md</code> · база: каркас VibeSetup UI</div>
+
+  <h2>Инфраструктура</h2>
+  <div class="layer">
+    <div class="node"><b>🌐 Пользователи</b><small>100–500 польз./мин (~2–8 rps)</small></div>
+    <div class="arrow"><span class="lbl">HTTPS</span><div class="line"></div><span>▼</span></div>
+    <div class="node"><b>nginx-proxy + acme-companion</b><small>TLS / Let's Encrypt · VIRTUAL_HOST=platecoll.ru</small></div>
+    <div class="arrow"><span class="lbl">proxy</span><div class="line"></div><span>▼</span></div>
+    <div class="node"><b>edge-nginx</b><small>blue-green upstream · nginx -s reload · rollback</small></div>
+  </div>
+  <div class="arrow" style="align-items:center"><span>▼</span></div>
+  <div class="zone">
+    <div class="zt">Blue-green слоты (обновление без простоя)</div>
+    <div class="row">
+      <div class="col">
+        <div class="node"><b>frontend-blue / frontend-green</b><small>Nuxt 3 SSR · Nitro · порт 3000</small>
+          <div class="tags"><span class="tag">SSR-витрины</span><span class="tag">SWR-кэш каталога</span><span class="tag">/en префикс</span></div>
+        </div>
+        <div class="node"><b>backend-blue / backend-green</b><small>Nest.js API · порт 3001</small>
+          <div class="tags"><span class="tag">/api/*</span><span class="tag">JWT cookie+Bearer</span><span class="tag">throttler</span></div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="node"><b>PostgreSQL 16</b><small>общий, вне слотов · миграции при старте</small>
+          <div class="tags"><span class="tag g">11 новых таблиц</span><span class="tag g">users/files — из каркаса</span></div>
+        </div>
+        <div class="node"><b>MinIO (S3)</b><small>общий · бакет platecoll · фото эталонов и экземпляров</small>
+          <div class="tags"><span class="tag g">публичное чтение фото</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="arrow" style="align-items:center"><span>⇅</span></div>
+  <div class="row">
+    <div class="node"><b>✉️ SMTP — sm48.hosting.reg.ru</b><small>письма: активация email, обратная связь админу</small><div class="tags"><span class="tag o">noreply@platecoll.ru</span></div></div>
+    <div class="node"><b>🌍 Внешние API (исходящие)</b><small>курс ЦБ РФ (кэш 24ч) · машинный перевод (self-host/внешний — вопрос) · парсеры источников</small><div class="tags"><span class="tag o">worldlicenseplates.com</span><span class="tag o">francoplaque.fr</span><span class="tag o">avtonomer.net</span><span class="tag o">cbr.ru</span></div></div>
+  </div>
+
+  <h2>Модули backend (Nest.js)</h2>
+  <div class="grid">
+    <div class="mod new"><b>catalog</b><small>страны → периоды → типы; категории; доп. атрибуты (JSONB); фото-эталон; CRUD admin</small></div>
+    <div class="mod new"><b>import</b><small>парсер-джобы (в памяти + schedule), адаптеры источников, идемпотентный upsert, дедуп фото</small></div>
+    <div class="mod new"><b>collections</b><small>экземпляры: номер, 1–2 фото, статус (в коллекции/хочу/в обмен/продам), уникальность</small></div>
+    <div class="mod new"><b>listings</b><small>цена RUB · конверсия USD/EUR: курс ЦБ +10% · кэш курса</small></div>
+    <div class="mod new"><b>messages</b><small>внутренние сообщения пользователь↔пользователь (без WebSocket — polling)</small></div>
+    <div class="mod new"><b>feedback</b><small>форма для авторизованных → БД + email админу</small></div>
+    <div class="mod new"><b>rarity</b><small>автопересчёт 0–10 по владельцам + override админа; ночной full recount</small></div>
+    <div class="mod new"><b>mailer</b><small>nodemailer → SMTP reg.ru</small></div>
+    <div class="mod new"><b>i18n-content</b><small>автоперевод ru→en контента, таблица translations, ручная правка админом</small></div>
+    <div class="mod base"><b>auth / users / files / health</b><small>из каркаса; User + email_verified, avatar, about</small></div>
+  </div>
+
+  <h2>Модель данных</h2>
+  <table>
+    <tr><th>Сущность</th><th>Ключевые поля</th><th>Связи / правила</th></tr>
+    <tr><td><code>Country</code></td><td>slug*, name_ru/en, ISO-2, флаг</td><td>→ Period, PlateType</td></tr>
+    <tr><td><code>Period</code></td><td>country_id*, from/to_year, title</td><td>→ PlateType</td></tr>
+    <tr><td><code>TypeCategory</code></td><td>slug*, name_ru/en, is_system</td><td>системные + добавленные админом</td></tr>
+    <tr><td><code>PlateType</code></td><td>country*, period*, category*, form, region, rarity 0–10, rarity_manual, attrs_jsonb</td><td>фото-эталон (File); витрина</td></tr>
+    <tr><td><code>CollectionInstance</code></td><td>user*, plate_type*, number, status*, price_rub, comment</td><td>уник. (type,number) при «в коллекции»</td></tr>
+    <tr><td><code>InstancePhoto</code></td><td>instance*, file*, sort</td><td>1–2 фото, валидация в сервисе</td></tr>
+    <tr><td><code>Message</code></td><td>from*, to*, body, контекст (type/instance)</td><td>read_at</td></tr>
+    <tr><td><code>FeedbackMessage</code></td><td>user*, body, status, emailed_at</td><td>дубль на email админа</td></tr>
+    <tr><td><code>EmailActivation</code></td><td>user*, token*, expires_at</td><td>активация аккаунта</td></tr>
+    <tr><td><code>Translation</code></td><td>entity, entity_id, field, lang=en, source</td><td>auto|manual; manual не перетирается</td></tr>
+    <tr><td><code>ImportJob</code></td><td>source, params, status, stats</td><td>прогресс для админки</td></tr>
+  </table>
+
+  <h2>API — витрина и права</h2>
+  <table>
+    <tr><th>Endpoint</th><th>Методы</th><th>Доступ</th><th>Назначение</th></tr>
+    <tr><td><code>/api/catalog/countries[/:slug]</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>каталог: страны, периоды</td></tr>
+    <tr><td><code>/api/catalog/types[/:slug]</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>фильтры + витрина одним запросом (owners/want/sale)</td></tr>
+    <tr><td><code>/api/catalog/**</code> CRUD</td><td>POST/PATCH/DELETE</td><td><span class="pill adm">admin</span></td><td>справочник + редкость вручную</td></tr>
+    <tr><td><code>/api/import/jobs</code></td><td>POST/GET</td><td><span class="pill adm">admin</span></td><td>запуск/статус импорта</td></tr>
+    <tr><td><code>/api/collections/instances</code></td><td>POST/PATCH/DELETE</td><td><span class="pill usr">user</span></td><td>экземпляры (409 на дубликат, 400 на 0/3 фото)</td></tr>
+    <tr><td><code>/api/users/:id</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>публичный профиль</td></tr>
+    <tr><td><code>/api/messages</code></td><td>GET/POST</td><td><span class="pill usr">user</span></td><td>переписка</td></tr>
+    <tr><td><code>/api/feedback</code></td><td>POST</td><td><span class="pill usr">user</span></td><td>обратная связь (анонимам 401)</td></tr>
+    <tr><td><code>/api/rates/current</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>курс ЦБ из кэша</td></tr>
+  </table>
+
+  <h2>Frontend — страницы (Nuxt 3 SSR)</h2>
+  <div class="grid">
+    <div class="mod"><b><code>/</code></b><small>главная: поиск, популярные страны/типы</small></div>
+    <div class="mod"><b><code>/catalog</code> → <code>/catalog/:country</code></b><small>страны → периоды/типы</small></div>
+    <div class="mod"><b><code>/plates/:slug</code></b><small>витрина типа: эталон, есть/хочу/продают, действия</small></div>
+    <div class="mod"><b><code>/users/:id</code></b><small>публичный профиль</small></div>
+    <div class="mod"><b><code>/me</code></b><small>ЛК: коллекция · сообщения · профиль</small></div>
+    <div class="mod"><b><code>/register · /activate/:token · /login</code></b><small>регистрация с подтверждением email</small></div>
+    <div class="mod"><b><code>/feedback</code></b><small>форма обратной связи</small></div>
+    <div class="mod"><b><code>/admin/**</code></b><small>каркас + Каталог · Импорт · Фидбек</small></div>
+  </div>
+
+  <h2>Деплой-конвейер</h2>
+  <table>
+    <tr><th>Этап</th><th>Что происходит</th></tr>
+    <tr><td>push в <code>master</code></td><td>только по команде пользователя; remote GitHub `eSCOREd1712/platecoll`</td></tr>
+    <tr><td>GitHub Actions</td><td>build frontend/backend → GHCR (IMAGE_SHA-схема каркаса)</td></tr>
+    <tr><td>deploy (SSH, новая пара ключей)</td><td>ansible → <code>deploy_0downtime.sh --pull</code>: standby-слот → healthcheck <code>/api/health</code> → переключение upstream → верификация → останов старого (rollback при ошибке)</td></tr>
+    <tr><td>нотификации</td><td>Telegram (опция, из каркаса)</td></tr>
+  </table>
+
+  <h2>Открытые вопросы</h2>
+  <div class="q"><b>Требуют решения:</b>
+    <ol>
+      <li>Переводчик: LibreTranslate self-host vs внешний API (Google/DeepL/Yandex)</li>
+      <li>Формула редкости: log-формула vs таблица порогов</li>
+      <li>Семантика курса «+10%»: наценка к цене vs к курсу</li>
+      <li>MinIO self-host на сервере vs внешний S3</li>
+      <li>DNS platecoll.ru → 157.228.170.91 (доступ к панели)</li>
+    </ol>
+  </div>
+
+  <footer>platecoll · architecture v1 · сгенерировано из docs/architecture.md · 2026-12-26</footer>
+</div>
+</body>
+</html>
