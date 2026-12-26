@@ -523,7 +523,7 @@ function renderTzProgress(m) {
   const sectionBars = [...bySection.entries()]
     .map(([sec, a]) => {
       const pct = Math.round(a.pctSum / Math.max(a.n, 1));
-      return `<div class="bar-row"><span class="bar-label">ТЗ ${esc(sec)} (AC: ${a.n})</span><div class="bar"><div class="bar-fill ${pct === 100 ? 'full' : pct > 0 ? 'part' : ''}" style="width:${pct}%"></div></div><b>${pct}%</b></div>`;
+      return `<div class="bar-row"><span class="bar-label">Итого ТЗ ${esc(sec)} (AC: ${a.n})</span><div class="bar"><div class="bar-fill ${pct === 100 ? 'full' : pct > 0 ? 'part' : ''}" style="width:${pct}%"></div></div><b>${pct}%</b></div>`;
     })
     .join('\n');
 
@@ -582,8 +582,8 @@ function renderTzProgress(m) {
   <div class="card">
     <div class="big"><b>${projectPct}%</b><small>по чекбоксам всех ${allProg.length} задач — включая подготовительные</small></div>
     <div class="bars" style="margin-top:12px">
-      <div class="bar-row"><span class="bar-label">Весь проект (18 задач)</span><div class="bar"><div class="bar-fill ${projectPct === 100 ? 'full' : projectPct > 0 ? 'part' : ''}" style="width:${projectPct}%"></div></div><b>${projectPct}%</b></div>
-      <div class="bar-row"><span class="bar-label">Из них пункты ТЗ §4 (${rows.length} AC)</span><div class="bar"><div class="bar-fill ${overallPct === 100 ? 'full' : overallPct > 0 ? 'part' : ''}" style="width:${overallPct}%"></div></div><b>${overallPct}%</b></div>
+      <div class="bar-row"><span class="bar-label"><b>ИТОГО ПО ПРОЕКТУ (${allProg.length} задач)</b></span><div class="bar"><div class="bar-fill ${projectPct === 100 ? 'full' : projectPct > 0 ? 'part' : ''}" style="width:${projectPct}%"></div></div><b>${projectPct}%</b></div>
+      <div class="bar-row"><span class="bar-label">Итого по ТЗ §4 (${rows.length} AC)</span><div class="bar"><div class="bar-fill ${overallPct === 100 ? 'full' : overallPct > 0 ? 'part' : ''}" style="width:${overallPct}%"></div></div><b>${overallPct}%</b></div>
     </div>
     <p style="margin-top:10px"><small><b>Почему ТЗ-строка 0%:</b> фичевые задачи 03–14 ещё в очереди. Подготовка учтена в общем %: ${prepDoneLabel(m)} — каркас, БД, гейты качества, дашборд.</small></p>
     <div class="bars" style="margin-top:8px">${sectionBars}</div>
