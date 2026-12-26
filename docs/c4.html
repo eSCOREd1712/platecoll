@@ -183,9 +183,9 @@
 
     <div class="boundary" style="left:30px;top:115px;width:1080px;height:430px"><span class="zt">Nest.js API :3001</span></div>
 
-    <div class="node" style="left:60px;top:135px;width:180px">CatalogModule<small>страны/периоды/типы, JSONB-атрибуты, эталон, admin CRUD</small></div>
+    <div class="node" style="left:60px;top:135px;width:180px">CatalogModule<small>страны (continent/status) → периоды → типы; attrs_jsonb + реестр defs; страна через период; эталон</small></div>
     <div class="node" style="left:270px;top:135px;width:180px">ImportModule<small>источники admin-список, dry_run|apply («проверить»/«импортировать»), без авто-отслеживания</small></div>
-    <div class="node" style="left:480px;top:135px;width:180px">CollectionsModule<small>экземпляры: номер, фото 1–2, статусы, уникальность</small></div>
+    <div class="node" style="left:480px;top:135px;width:180px">CollectionsModule<small>экземпляры: номер, фото 1–2, статус + цена RUB, уникальность</small></div>
     <div class="node" style="left:690px;top:135px;width:180px">ListingsModule<small>«продам», цена RUB; курс: админ override | ЦБ × (1+%); % дефолт 10</small></div>
     <div class="node" style="left:900px;top:135px;width:180px">RarityModule<small>автопересчёт 0–10 + override админа, ночной recount</small></div>
 
@@ -193,9 +193,9 @@
     <div class="node" style="left:270px;top:285px;width:180px">FeedbackModule<small>форма авторизованным → БД + email админу</small></div>
     <div class="node" style="left:480px;top:285px;width:180px">MailerModule<small>nodemailer → SMTP reg.ru, шаблоны</small></div>
     <div class="node" style="left:690px;top:285px;width:180px">I18nContentModule<small>автоперевод ru→en, translations, ручная правка</small></div>
-    <div class="node" style="left:900px;top:285px;width:180px">Auth / Users / Files<small>из каркаса: JWT cookie+Bearer, роли, S3 files</small></div>
+    <div class="node" style="left:900px;top:285px;width:180px">Auth / Users / Files<small>каркас + helmet, throttler, audit_log, SOPS</small></div>
 
-    <div class="node db" style="left:330px;top:560px;width:240px">🗄 PostgreSQL 16<small>11 новых таблиц + users/files</small></div>
+    <div class="node db" style="left:330px;top:560px;width:240px">🗄 PostgreSQL 16<small>17+ новых таблиц + users/files</small></div>
     <div class="node db" style="left:640px;top:560px;width:200px">🗄 MinIO (S3)<small>эталоны, фото экземпляров</small></div>
 
     <div class="node ext" style="left:60px;top:700px;width:180px">SMTP<small>sm48.hosting.reg.ru</small></div>

@@ -69,7 +69,7 @@
     <div class="arrow"><span class="lbl">HTTPS</span><div class="line"></div><span>▼</span></div>
     <div class="node"><b>nginx-proxy + acme-companion</b><small>TLS / Let's Encrypt · VIRTUAL_HOST=platecoll.ru</small></div>
     <div class="arrow"><span class="lbl">proxy</span><div class="line"></div><span>▼</span></div>
-    <div class="node"><b>edge-nginx</b><small>blue-green upstream · nginx -s reload · rollback</small></div>
+    <div class="node"><b>edge-nginx</b><small>LB: upstream blue+green · healthchecks · nginx -s reload · rollback</small></div>
   </div>
   <div class="arrow" style="align-items:center"><span>▼</span></div>
   <div class="zone">
@@ -80,12 +80,12 @@
           <div class="tags"><span class="tag">SSR-витрины</span><span class="tag">SWR-кэш каталога</span><span class="tag">/en префикс</span></div>
         </div>
         <div class="node"><b>backend-blue / backend-green</b><small>Nest.js API · порт 3001</small>
-          <div class="tags"><span class="tag">/api/*</span><span class="tag">JWT cookie+Bearer</span><span class="tag">throttler</span></div>
+          <div class="tags"><span class="tag">/api/*</span><span class="tag">JWT cookie+Bearer</span><span class="tag">helmet/CSP</span><span class="tag">throttler</span><span class="tag">throttler</span></div>
         </div>
       </div>
       <div class="col">
-        <div class="node"><b>PostgreSQL 16</b><small>общий, вне слотов · миграции при старте</small>
-          <div class="tags"><span class="tag g">11 новых таблиц</span><span class="tag g">users/files — из каркаса</span></div>
+        <div class="node"><b>PostgreSQL 16</b><small>общий, вне слотов · миграции отдельным шагом деплоя (expand/contract)</small>
+          <div class="tags"><span class="tag g">17+ новых таблиц</span><span class="tag g">users/files — из каркаса</span></div>
         </div>
         <div class="node"><b>MinIO (S3)</b><small>общий · бакет platecoll · фото эталонов и экземпляров</small>
           <div class="tags"><span class="tag g">публичное чтение фото</span></div>
@@ -101,10 +101,10 @@
 
   <h2>Модули backend (Nest.js)</h2>
   <div class="grid">
-    <div class="mod new"><b>catalog</b><small>страны → периоды → типы; категории; доп. атрибуты (JSONB); фото-эталон; CRUD admin</small></div>
-    <div class="mod new"><b>import</b><small>парсер-джобы (в памяти + schedule), адаптеры источников, идемпотентный upsert, дедуп фото</small></div>
-    <div class="mod new"><b>collections</b><small>экземпляры: номер, 1–2 фото, статус (в коллекции/хочу/в обмен/продам), уникальность</small></div>
-    <div class="mod new"><b>listings</b><small>цена RUB · конверсия USD/EUR: курс ЦБ +10% · кэш курса</small></div>
+    <div class="mod new"><b>catalog</b><small>страны (continent/status) → периоды → типы (attrs_jsonb + реестр defs, source_ref); эталон; CRUD admin</small></div>
+    <div class="mod new"><b>import</b><small>парсер-джобы: claim через БД · источники-admin · dry-run|apply · без авто-отслеживания · SSRF-лимиты</small></div>
+    <div class="mod new"><b>collections</b><small>экземпляры: номер, 1–2 фото, статус + цена RUB («продам»), уникальность</small></div>
+    <div class="mod new"><b>listings</b><small>цена RUB на экземпляре · (курс админа|ЦБ)×(1+%), % дефолт 10 · кэш 24ч</small></div>
     <div class="mod new"><b>messages</b><small>внутренние сообщения пользователь↔пользователь (без WebSocket — polling)</small></div>
     <div class="mod new"><b>feedback</b><small>форма для авторизованных → БД + email админу</small></div>
     <div class="mod new"><b>rarity</b><small>автопересчёт 0–10 по владельцам + override админа; ночной full recount</small></div>
@@ -160,16 +160,24 @@
     <tr><th>Этап</th><th>Что происходит</th></tr>
     <tr><td>push в <code>master</code></td><td>только по команде пользователя; remote GitHub `eSCOREd1712/platecoll`</td></tr>
     <tr><td>GitHub Actions</td><td>build frontend/backend → GHCR (IMAGE_SHA-схема каркаса)</td></tr>
+    <tr><td>миграции (до слота)</td><td>отдельный шаг деплоя (не из каждого экземпляра); expand/contract, обратно-совместимые</td></tr>
     <tr><td>deploy (SSH, новая пара ключей)</td><td>ansible → <code>deploy_0downtime.sh --pull</code>: standby-слот → healthcheck <code>/api/health</code> → переключение upstream → верификация → останов старого (rollback при ошибке)</td></tr>
     <tr><td>нотификации</td><td>Telegram (опция, из каркаса)</td></tr>
   </table>
+
+  <h2>Безопасность (OWASP, обязательный уровень)</h2>
+  <div class="grid">
+    <div class="mod"><b>Сессии и доступ</b><small>JWT httpOnly+SameSite=Lax · RBAC admin/user · ownership в сервисах · from_user_id из JWT</small></div>
+    <div class="mod"><b>Ввод и XSS</b><small>DTO class-validator + лимиты длин · Vue-экранирование · CSP/helmet · HSTS</small></div>
+    <div class="mod"><b>Импорт и файлы</b><small>SSRF: whitelist доменов, лимиты, dry-run без записи · MIME whitelist · лимит размеров фото</small></div>
+    <div class="mod"><b>Инфраструктура</b><small>throttler (auth 5/мин) · npm audit в CI-гейте · audit_log админ-действий · SOPS+age секреты · шифрование бэкапов</small></div>
+  </div>
 
   <h2>Открытые вопросы</h2>
   <div class="q"><b>Требуют решения:</b>
     <ol>
       <li>Переводчик: LibreTranslate self-host vs внешний API (Google/DeepL/Yandex)</li>
       <li>Формула редкости: log-формула vs таблица порогов</li>
-      <li>Семантика курса «+10%»: наценка к цене vs к курсу</li>
       <li>MinIO self-host на сервере vs внешний S3</li>
       <li>DNS platecoll.ru → 157.228.170.91 (доступ к панели)</li>
     </ol>
