@@ -9,6 +9,13 @@ import { PlateTypeEntity } from './entities/plate-type.entity';
 import { PlateTypeAttributeDefEntity } from './entities/plate-type-attribute-def.entity';
 import { CountryGroupEntity } from './entities/country-group.entity';
 import { CountryGroupMemberEntity } from './entities/country-group-member.entity';
+import { CollectionInstanceEntity } from '../collections/entities/collection-instance.entity';
+import { UserEntity } from '../users/entities/user.entity';
+import { AuditModule } from '../audit/audit.module';
+import { CatalogService } from './catalog.service';
+import { CatalogAdminService } from './catalog-admin.service';
+import { CatalogController } from './catalog.controller';
+import { CatalogAdminController } from './catalog-admin.controller';
 
 /** Системные категории типов (seed; соответствие заголовкам секций WLP, ТЗ §5.1). */
 export const SYSTEM_TYPE_CATEGORIES: Array<
@@ -58,9 +65,14 @@ export class CatalogSeedService implements OnModuleInit {
       PlateTypeAttributeDefEntity,
       CountryGroupEntity,
       CountryGroupMemberEntity,
+      // Для витрины getType (один join-запрос по CollectionInstance+User).
+      CollectionInstanceEntity,
+      UserEntity,
     ]),
+    AuditModule,
   ],
-  providers: [CatalogSeedService],
+  controllers: [CatalogController, CatalogAdminController],
+  providers: [CatalogSeedService, CatalogService, CatalogAdminService],
   exports: [TypeOrmModule],
 })
 export class CatalogModule {}

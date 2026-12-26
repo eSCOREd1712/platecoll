@@ -1,9 +1,11 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuditLogEntity } from './entities/audit-log.entity';
+import { AuditService } from './audit.service';
 
 @Module({
   imports: [TypeOrmModule.forFeature([AuditLogEntity])],
-  exports: [TypeOrmModule],
+  providers: [AuditService],
+  exports: [AuditService, TypeOrmModule],
 })
 export class AuditModule {}

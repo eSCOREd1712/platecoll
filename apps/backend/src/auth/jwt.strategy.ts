@@ -28,6 +28,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     if (!user) {
       throw new UnauthorizedException();
     }
-    return { id: payload.sub, login: payload.login };
+    // role нужен AdminGuard (admin-CRUD каталога и др.); user уже загружен выше.
+    return { id: payload.sub, login: payload.login, role: user.role };
   }
 }

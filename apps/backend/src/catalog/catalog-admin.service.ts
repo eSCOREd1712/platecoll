@@ -1,0 +1,362 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { FindOptionsWhere, Repository } from 'typeorm';
+import { AuditService } from '../audit/audit.service';
+import { CountryEntity } from './entities/country.entity';
+import { PeriodEntity } from './entities/period.entity';
+import { TypeCategoryEntity } from './entities/type-category.entity';
+import { PlateTypeEntity } from './entities/plate-type.entity';
+import { PlateTypeAttributeDefEntity } from './entities/plate-type-attribute-def.entity';
+import { CountryGroupEntity } from './entities/country-group.entity';
+import { CountryGroupMemberEntity } from './entities/country-group-member.entity';
+import { slugify } from './slug.util';
+import { CreateCountryDto, UpdateCountryDto } from './dto/country.dto';
+import { CreatePeriodDto, UpdatePeriodDto } from './dto/period.dto';
+import { CreatePlateTypeDto, UpdatePlateTypeDto } from './dto/plate-type.dto';
+import { CreateTypeCategoryDto, UpdateTypeCategoryDto } from './dto/type-category.dto';
+import { CreateCountryGroupDto, UpdateCountryGroupDto } from './dto/country-group.dto';
+import { CreateAttributeDefDto, UpdateAttributeDefDto } from './dto/attribute-def.dto';
+
+/**
+ * Admin-CRUD справочника (задача 03 п.2): страны/периоды/типы/категории/группы/defs
+ * + ручная редкость (rarity_manual=true, приоритет над автопересчётом — задача 09).
+ * Каждая мутация пишет audit_log. Unique-конфликт → 409, битый FK → 400.
+ */
+@Injectable()
+export class CatalogAdminService {
+  constructor(
+    @InjectRepository(CountryEntity)
+    private readonly countries: Repository<CountryEntity>,
+    @InjectRepository(PeriodEntity)
+    private readonly periods: Repository<PeriodEntity>,
+    @InjectRepository(TypeCategoryEntity)
+    private readonly categories: Repository<TypeCategoryEntity>,
+    @InjectRepository(PlateTypeEntity)
+    private readonly plateTypes: Repository<PlateTypeEntity>,
+    @InjectRepository(PlateTypeAttributeDefEntity)
+    private readonly attributeDefs: Repository<PlateTypeAttributeDefEntity>,
+    @InjectRepository(CountryGroupEntity)
+    private readonly groups: Repository<CountryGroupEntity>,
+    @InjectRepository(CountryGroupMemberEntity)
+    private readonly groupMembers: Repository<CountryGroupMemberEntity>,
+    private readonly audit: AuditService,
+  ) {}
+
+  // ---- Страны ----
+
+  async createCountry(dto: CreateCountryDto, actorId: number): Promise<CountryEntity> {
+    const slug = await this.resolveSlug(this.countries, dto.slug, dto.nameRu || dto.nameEn || '');
+    try {
+      const saved = await this.countries.save(this.countries.create({ ...dto, slug }));
+      await this.audit.log(actorId, 'create', 'country', saved.id, { slug });
+      return saved;
+    } catch (e) {
+      this.rethrowDbError(e);
+    }
+  }
+
+  async updateCountry(id: number, dto: UpdateCountryDto, actorId: number): Promise<CountryEntity> {
+    const country = await this.mustFind(this.countries, id, 'Страна');
+    Object.assign(country, dto);
+    try {
+      const saved = await this.countries.save(country);
+      await this.audit.log(actorId, 'update', 'country', id, { fields: Object.keys(dto) });
+      return saved;
+    } catch (e) {
+      this.rethrowDbError(e);
+    }
+  }
+
+  async deleteCountry(id: number, actorId: number): Promise<{ deleted: true }> {
+    const country = await this.mustFind(this.countries, id, 'Страна');
+    try {
+      await this.countries.remove(country);
+      await this.audit.log(actorId, 'delete', 'country', id, { slug: country.slug });
+      return { deleted: true };
+    } catch (e) {
+      this.rethrowDbError(e);
+    }
+  }
+
+  // ---- Периоды ----
+
+  async createPeriod(dto: CreatePeriodDto, actorId: number): Promise<PeriodEntity> {
+    await this.mustFind(this.countries, dto.countryId, 'Страна');
+    try {
+      const saved = await this.periods.save(this.periods.create({ ...dto }));
+      await this.audit.log(actorId, 'create', 'period', saved.id, { countryId: dto.countryId });
+      return saved;
+    } catch (e) {
+      this.rethrowDbError(e);
+    }
+  }
+
+  async updatePeriod(id: number, dto: UpdatePeriodDto, actorId: number): Promise<PeriodEntity> {
+    const period = await this.mustFind(this.periods, id, 'Период');
+    if (dto.countryId !== undefined) {
+      await this.mustFind(this.countries, dto.countryId, 'Страна');
+    }
+    Object.assign(period, dto);
+    try {
+      const saved = await this.periods.save(period);
+      await this.audit.log(actorId, 'update', 'period', id, { fields: Object.keys(dto) });
+      return saved;
+    } catch (e) {
+      this.rethrowDbError(e);
+    }
+  }
+
+  async deletePeriod(id: number, actorId: number): Promise<{ deleted: true }> {
+    const period = await this.mustFind(this.periods, id, 'Период');
+    try {
+      await this.periods.remove(period);
+      await this.audit.log(actorId, 'delete', 'period', id, null);
+      return { deleted: true };
+    } catch (e) {
+      this.rethrowDbError(e);
+    }
+  }
+
+  // ---- Категории типов ----
+
+  async createCategory(dto: CreateTypeCategoryDto, actorId: number): Promise<TypeCategoryEntity> {
+    const slug = await this.resolveSlug(this.categories, dto.slug, dto.nameRu || dto.nameEn || '');
+    try {
+      const saved = await this.categories.save(this.categories.create({ ...dto, slug }));
+      await this.audit.log(actorId, 'create', 'type_category', saved.id, { slug });
+      return saved;
+    } catch (e) {
+      this.rethrowDbError(e);
+    }
+  }
+
+  async updateCategory(id: number, dto: UpdateTypeCategoryDto, actorId: number): Promise<TypeCategoryEntity> {
+    const category = await this.mustFind(this.categories, id, 'Категория');
+    Object.assign(category, dto);
+    try {
+      const saved = await this.categories.save(category);
+      await this.audit.log(actorId, 'update', 'type_category', id, { fields: Object.keys(dto) });
+      return saved;
+    } catch (e) {
+      this.rethrowDbError(e);
+    }
+  }
+
+  async deleteCategory(id: number, actorId: number): Promise<{ deleted: true }> {
+    const category = await this.mustFind(this.categories, id, 'Категория');
+    if (category.isSystem) {
+      throw new BadRequestException('Системную категорию удалить нельзя');
+    }
+    try {
+      await this.categories.remove(category);
+      await this.audit.log(actorId, 'delete', 'type_category', id, { slug: category.slug });
+      return { deleted: true };
+    } catch (e) {
+      this.rethrowDbError(e);
+    }
+  }
+
+  // ---- Типы номеров ----
+
+  async createPlateType(dto: CreatePlateTypeDto, actorId: number): Promise<PlateTypeEntity> {
+    const period = await this.mustFind(this.periods, dto.periodId, 'Период');
+    const category = await this.mustFind(this.categories, dto.typeCategoryId, 'Категория');
+
+    let slug: string;
+    if (dto.slug) {
+      await this.assertSlugFree(this.plateTypes, dto.slug);
+      slug = dto.slug;
+    } else {
+      const country = await this.countries.findOne({ where: { id: period.countryId } });
+      const base = [country?.slug, period.fromYear, period.toYear, category.slug]
+        .filter((v) => v !== null && v !== undefined)
+        .join('-');
+      slug = await this.uniqueSlug(this.plateTypes, slugify(base));
+    }
+
+    try {
+      const saved = await this.plateTypes.save(this.plateTypes.create({ ...dto, slug }));
+      await this.audit.log(actorId, 'create', 'plate_type', saved.id, { slug });
+      return saved;
+    } catch (e) {
+      this.rethrowDbError(e);
+    }
+  }
+
+  async updatePlateType(id: number, dto: UpdatePlateTypeDto, actorId: number): Promise<PlateTypeEntity> {
+    const type = await this.mustFind(this.plateTypes, id, 'Тип');
+    Object.assign(type, dto);
+    try {
+      const saved = await this.plateTypes.save(type);
+      await this.audit.log(actorId, 'update', 'plate_type', id, { fields: Object.keys(dto) });
+      return saved;
+    } catch (e) {
+      this.rethrowDbError(e);
+    }
+  }
+
+  async deletePlateType(id: number, actorId: number): Promise<{ deleted: true }> {
+    const type = await this.mustFind(this.plateTypes, id, 'Тип');
+    try {
+      await this.plateTypes.remove(type);
+      await this.audit.log(actorId, 'delete', 'plate_type', id, { slug: type.slug });
+      return { deleted: true };
+    } catch (e) {
+      this.rethrowDbError(e);
+    }
+  }
+
+  /** POST /api/catalog/types/:id/rarity — ручная редкость, rarity_manual=true. */
+  async setRarity(id: number, rarity: number, actorId: number): Promise<PlateTypeEntity> {
+    const type = await this.mustFind(this.plateTypes, id, 'Тип');
+    type.rarity = rarity;
+    type.rarityManual = true;
+    const saved = await this.plateTypes.save(type);
+    await this.audit.log(actorId, 'set_rarity', 'plate_type', id, { rarity });
+    return saved;
+  }
+
+  // ---- Группы стран ----
+
+  async createGroup(dto: CreateCountryGroupDto, actorId: number): Promise<CountryGroupEntity> {
+    const slug = await this.resolveSlug(this.groups, dto.slug, dto.name);
+    try {
+      const saved = await this.groups.save(this.groups.create({ ...dto, slug }));
+      await this.audit.log(actorId, 'create', 'country_group', saved.id, { slug });
+      return saved;
+    } catch (e) {
+      this.rethrowDbError(e);
+    }
+  }
+
+  async updateGroup(id: number, dto: UpdateCountryGroupDto, actorId: number): Promise<CountryGroupEntity> {
+    const group = await this.mustFind(this.groups, id, 'Группа');
+    Object.assign(group, dto);
+    try {
+      const saved = await this.groups.save(group);
+      await this.audit.log(actorId, 'update', 'country_group', id, { fields: Object.keys(dto) });
+      return saved;
+    } catch (e) {
+      this.rethrowDbError(e);
+    }
+  }
+
+  async deleteGroup(id: number, actorId: number): Promise<{ deleted: true }> {
+    const group = await this.mustFind(this.groups, id, 'Группа');
+    await this.groupMembers.delete({ groupId: group.id });
+    await this.groups.remove(group);
+    await this.audit.log(actorId, 'delete', 'country_group', id, { slug: group.slug });
+    return { deleted: true };
+  }
+
+  async addGroupMember(groupId: number, countryId: number, actorId: number): Promise<{ groupId: number; countryId: number }> {
+    await this.mustFind(this.groups, groupId, 'Группа');
+    await this.mustFind(this.countries, countryId, 'Страна');
+    try {
+      await this.groupMembers.insert({ groupId, countryId });
+      await this.audit.log(actorId, 'create', 'country_group_member', groupId, { countryId });
+      return { groupId, countryId };
+    } catch (e) {
+      this.rethrowDbError(e); // дубликат членства → 409
+    }
+  }
+
+  async removeGroupMember(groupId: number, countryId: number, actorId: number): Promise<{ removed: true }> {
+    const res = await this.groupMembers.delete({ groupId, countryId });
+    if (!res.affected) throw new NotFoundException(`Членство (группа #${groupId}, страна #${countryId}) не найдено`);
+    await this.audit.log(actorId, 'delete', 'country_group_member', groupId, { countryId });
+    return { removed: true };
+  }
+
+  // ---- Определения атрибутов ----
+
+  async createAttributeDef(dto: CreateAttributeDefDto, actorId: number): Promise<PlateTypeAttributeDefEntity> {
+    if (dto.countryGroupId !== undefined) {
+      await this.mustFind(this.groups, dto.countryGroupId, 'Группа');
+    }
+    try {
+      const saved = await this.attributeDefs.save(this.attributeDefs.create({ ...dto }));
+      await this.audit.log(actorId, 'create', 'plate_type_attribute_def', saved.id, { key: dto.key });
+      return saved;
+    } catch (e) {
+      this.rethrowDbError(e);
+    }
+  }
+
+  async updateAttributeDef(id: number, dto: UpdateAttributeDefDto, actorId: number): Promise<PlateTypeAttributeDefEntity> {
+    const def = await this.mustFind(this.attributeDefs, id, 'Определение атрибута');
+    if (dto.countryGroupId !== undefined) {
+      await this.mustFind(this.groups, dto.countryGroupId, 'Группа');
+    }
+    Object.assign(def, dto);
+    try {
+      const saved = await this.attributeDefs.save(def);
+      await this.audit.log(actorId, 'update', 'plate_type_attribute_def', id, { fields: Object.keys(dto) });
+      return saved;
+    } catch (e) {
+      this.rethrowDbError(e);
+    }
+  }
+
+  async deleteAttributeDef(id: number, actorId: number): Promise<{ deleted: true }> {
+    const def = await this.mustFind(this.attributeDefs, id, 'Определение атрибута');
+    await this.attributeDefs.remove(def);
+    await this.audit.log(actorId, 'delete', 'plate_type_attribute_def', id, { key: def.key });
+    return { deleted: true };
+  }
+
+  // ---- Хелперы ----
+
+  /** PG unique violation → 409, FK violation → 400; остальное — наружу. */
+  private rethrowDbError(e: unknown): never {
+    const code = (e as { code?: string } | null)?.code;
+    if (code === '23505') throw new ConflictException('Нарушение уникальности: запись уже существует');
+    if (code === '23503') throw new BadRequestException('Связанная запись отсутствует или используется');
+    throw e;
+  }
+
+  private async mustFind<T extends { id: number }>(
+    repo: Repository<T>,
+    id: number,
+    label: string,
+  ): Promise<T> {
+    const entity = await repo.findOne({ where: { id } as unknown as FindOptionsWhere<T> });
+    if (!entity) throw new NotFoundException(`${label} #${id} не найден(а)`);
+    return entity;
+  }
+
+  /** slug: явный (конфликт → 409) либо сгенерированный (с авто-суффиксом). */
+  private async resolveSlug<T extends { slug: string }>(
+    repo: Repository<T>,
+    explicit: string | undefined,
+    nameSource: string,
+  ): Promise<string> {
+    if (explicit) {
+      await this.assertSlugFree(repo, explicit);
+      return explicit;
+    }
+    return this.uniqueSlug(repo, slugify(nameSource));
+  }
+
+  /** Явный slug занят → 409 (админ задаёт сам). */
+  private async assertSlugFree<T extends { slug: string }>(repo: Repository<T>, slug: string): Promise<void> {
+    const existing = await repo.findOne({ where: { slug } as unknown as FindOptionsWhere<T> });
+    if (existing) throw new ConflictException(`slug "${slug}" уже используется`);
+  }
+
+  /** Сгенерированный slug: при занятости — суффикс -2, -3, … (до 50 попыток). */
+  private async uniqueSlug<T extends { slug: string }>(repo: Repository<T>, base: string): Promise<string> {
+    const seed = base || 'item';
+    for (let attempt = 1; attempt <= 50; attempt++) {
+      const candidate = attempt === 1 ? seed : `${seed}-${attempt}`;
+      const existing = await repo.findOne({ where: { slug: candidate } as unknown as FindOptionsWhere<T> });
+      if (!existing) return candidate;
+    }
+    throw new ConflictException('Не удалось сгенерировать уникальный slug');
+  }
+}

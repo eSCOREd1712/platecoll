@@ -75,7 +75,7 @@
 <body>
 <div class="wrap">
   <h1>platecoll — статус проекта и трассировка ТЗ</h1>
-  <div class="sub">Генерируется <code>scripts/status.mjs</code> из фактов репозитория · генерация: 2026-12-26T20:56:02.375Z · AC: <code>tz/01-portal-mvp.md</code> §4 · C4: <code>docs/architecture-c4.md</code></div>
+  <div class="sub">Генерируется <code>scripts/status.mjs</code> из фактов репозитория · генерация: 2026-12-26T21:19:02.467Z · AC: <code>tz/01-portal-mvp.md</code> §4 · C4: <code>docs/architecture-c4.md</code></div>
 
   <h2>Прогресс</h2>
   <div class="card upd"><span class="upd-badge">UPD</span>
@@ -92,7 +92,7 @@
       <div class="bar-row"><span class="bar-label">Задачи (done/всего)</span><div class="bar"><div class="bar-fill" style="width:17%"></div></div><b>3/18</b> <small>(17%)</small></div>
       <div class="bar-row"><span class="bar-label">Acceptance criteria (ТЗ §4)</span><div class="bar"><div class="bar-fill" style="width:0%"></div></div><b>0/17</b> <small>(0%)</small></div>
       <div class="bar-row"><span class="bar-label">E2E (passed/спланировано)</span><div class="bar"><div class="bar-fill" style="width:0%"></div></div><b>0/16</b> <small>(0%)</small></div>
-      <div class="bar-row"><span class="bar-label">Время (старт 2026-12-26 · прошло 3.5ч из ~14ч)</span><div class="bar"><div class="bar-fill" style="width:25%"></div></div><b>25/100</b> <small>(25%)</small></div>
+      <div class="bar-row"><span class="bar-label">Время (старт 2026-12-26 · прошло 3.9ч из ~14ч)</span><div class="bar"><div class="bar-fill" style="width:28%"></div></div><b>28/100</b> <small>(28%)</small></div>
     </div>
     <p><small>Оценка полного объёма — <code>estimatedTotalHours</code> в <code>scripts/status-state.json</code>; % времени = прошло/оценка. Остальные % — по фактам (done-файлы, e2e-отчёт).</small></p>
   </div>
@@ -100,11 +100,11 @@
   <h2>C4: прогресс реализации (блоки заполняются по мере задач)</h2>
   <div class="c4grid upd"><span class="upd-badge">UPD</span><div class="c4blk done"><b>edge-nginx (LB)</b><small>каркас ✅</small></div>
 <div class="c4blk todo"><b>Frontend (Nuxt SSR)</b><div class="bar"><div class="bar-fill" style="width:0%"></div></div><small>0/4</small></div>
-<div class="c4blk partial"><b>Backend API (Nest)</b><div class="bar"><div class="bar-fill" style="width:13%"></div></div><small>1/8</small></div>
+<div class="c4blk cur"><b>Backend API (Nest)</b><div class="bar"><div class="bar-fill" style="width:13%"></div></div><small>1/8</small></div>
 <div class="c4blk done"><b>PostgreSQL 16</b><div class="bar"><div class="bar-fill" style="width:100%"></div></div><small>1/1</small></div>
 <div class="c4blk todo"><b>MinIO (S3)</b><div class="bar"><div class="bar-fill" style="width:0%"></div></div><small>0/1</small></div>
 <div class="c4blk todo"><b>SMTP / ЦБ / перевод</b><div class="bar"><div class="bar-fill" style="width:0%"></div></div><small>0/1</small></div></div>
-  <div class="c4comps upd"><span class="upd-badge">UPD</span><div class="c4comp todo"><span>CatalogModule</span><small>⬜ 03</small></div>
+  <div class="c4comps upd"><span class="upd-badge">UPD</span><div class="c4comp current"><span>CatalogModule</span><small>🔨 03</small></div>
 <div class="c4comp todo"><span>ImportModule</span><small>⬜ 04</small></div>
 <div class="c4comp todo"><span>CollectionsModule</span><small>⬜ 05</small></div>
 <div class="c4comp todo"><span>ListingsModule + Cbr</span><small>⬜ 06</small></div>
@@ -123,7 +123,7 @@
   <p><small>Зелёный = компонент/контейнер реализован (задачи done) · оранжевый = задача в работе · серый = в очереди. Привязка задачи↔компонент: <code>scripts/traceability.json</code> (C4) и <code>docs/architecture-c4.md</code>.</small></p>
 
   <h2>Сейчас в работе</h2>
-  <div class="now-card idle upd"><span class="upd-badge">UPD</span><div class="now-emoji">⏸</div><div><b>Простой — ждёт команды</b><small>файл tasks/.current не задан; оркестратор ставит его перед стартом задачи</small></div></div>
+  <div class="now-card upd"><span class="upd-badge">UPD</span><div class="now-emoji">🔨</div><div><b>Задача 03. Модуль catalog: публичное чтение + admin CRUD</b><small>статус: в работе (флаг tasks/.current)</small></div></div>
 
   <h2>Гейты качества</h2>
   <div class="gates upd"><span class="upd-badge">UPD</span><div class="gate o"><b>lint</b><small>ok (2026-12-26)</small></div><div class="gate o"><b>unit</b><small>ok (2026-12-26)</small></div><div class="gate o"><b>audit</b><small>warn (2026-12-26)</small></div></div>
@@ -136,7 +136,7 @@
       <tr>
       <td><code>AC-01</code></td>
       <td>GET /api/catalog/countries возвращает список стран каталога без авторизации</td>
-      <td><a href="../tasks/03.md">03.md</a> ⬜</td>
+      <td><a href="../tasks/03.md">03.md</a> 🔨</td>
       <td><span class="tag">Backend API</span><br><small>CatalogModule</small></td>
       <td>⬜ catalog-countries.spec.ts (файла нет)</td>
       <td><span class="pill wait">⬜ ожидает</span></td>
@@ -256,7 +256,7 @@
 <tr>
       <td><code>AC-16</code></td>
       <td>Поиск/фильтры справочника: страна, период, тип, регион, редкость, форма — корректные результаты</td>
-      <td><a href="../tasks/03.md">03.md</a> ⬜</td>
+      <td><a href="../tasks/03.md">03.md</a> 🔨</td>
       <td><span class="tag">Backend API</span><br><small>CatalogModule</small></td>
       <td>⬜ catalog-filters.spec.ts (файла нет)</td>
       <td><span class="pill wait">⬜ ожидает</span></td>
@@ -294,7 +294,7 @@
     <tr><th>#</th><th>Задача</th><th>Статус</th></tr>
     <tr><td>01</td><td>Инициализация проекта из каркаса</td><td>✅ 2026-12-26</td></tr>
 <tr><td>02</td><td>Модель данных: 17 таблиц + миграции</td><td>✅ 2026-12-26</td></tr>
-<tr><td>03</td><td>Модуль catalog: публичное чтение + admin CRUD</td><td>⬜</td></tr>
+<tr><td>03</td><td>Модуль catalog: публичное чтение + admin CRUD</td><td>🔨</td></tr>
 <tr><td>04</td><td>Модуль import: источники, dry-run/apply, парсер WLP</td><td>⬜</td></tr>
 <tr><td>05</td><td>Модуль collections: экземпляры, фото, статусы</td><td>⬜</td></tr>
 <tr><td>06</td><td>Витрина и объявления «продам» + курсы</td><td>⬜</td></tr>
@@ -315,7 +315,8 @@
   <h2>Последние коммиты</h2>
   <table>
     <tr><th>Хеш</th><th>Дата</th><th>Сообщение</th></tr>
-    <tr><td><code>3a96f10</code></td><td>2026-12-26</td><td>fix(dashboard): главный показатель = общий % (17% по всем задачам); ТЗ §4 — второй строкой с пояснением</td></tr>
+    <tr><td><code>7a3dce3</code></td><td>2026-12-26</td><td>chore: объединение проектов — каркасные субагенты/скиллы/deploy-скрипты в platecoll, legacy/ + archive/, исходник в Корзине</td></tr>
+<tr><td><code>3a96f10</code></td><td>2026-12-26</td><td>fix(dashboard): главный показатель = общий % (17% по всем задачам); ТЗ §4 — второй строкой с пояснением</td></tr>
 <tr><td><code>a5178df</code></td><td>2026-12-26</td><td>fix(matrix): подготовка — текстовой строкой без бара/дублей; bars принимает массив пар; мусорные переменные удалены</td></tr>
 <tr><td><code>57ec82e</code></td><td>2026-12-26</td><td>fix(metric): главный показатель = % ТЗ §4; подготовка — списком готовности без % (урок: 17%/0% вводил в заблуждение)</td></tr>
 <tr><td><code>0324617</code></td><td>2026-12-26</td><td>feat(matrix): блок общего прогресса (проект 17% / ТЗ 0%) сверху страницы C4↔ТЗ</td></tr>
@@ -324,7 +325,6 @@
 <tr><td><code>9c2888e</code></td><td>2026-12-26</td><td>feat(c4): бары прогресса на нижнем ряду L3 (PG/MinIO/SMTP/ЦБ/перевод/Источники) — все блоки диаграммы теперь отражают статус</td></tr>
 <tr><td><code>6348b13</code></td><td>2026-12-26</td><td>feat(c4): толстые бары прогресса на всех блоках (референс пользователя), пульс оранжевым для текущей задачи, Mailer → Auth + Mailer</td></tr>
 <tr><td><code>1f3e58d</code></td><td>2026-12-26</td><td>feat(c4): live-статусы на блоках C4 — чипы статуса/бары из c4-status.js (watch 20с), сводка % сверху; унификация деплой-формулировок</td></tr>
-<tr><td><code>e81ac7f</code></td><td>2026-12-26</td><td>feat(dashboard): % выполнения (задачи/AC/время от оценки 14ч), C4-блоки с заполнением по задачам; правило перезапуска watch</td></tr>
   </table>
 
   <h2>Открытые вопросы (ТЗ §15)</h2>
