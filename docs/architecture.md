@@ -43,7 +43,7 @@
 | `catalog` | Справочник: страны, периоды, типы, категории типов, доп. атрибуты, фото-эталон | `entities/`, `catalog.service.ts`, `catalog.controller.ts` (публичное чтение), `catalog-admin.controller.ts` (admin) |
 | `import` | Парсер-импорт worldlicenseplates/francoplaque/avtonomer | `import.service.ts` (фоновая задача), `import-jobs` (состояние в БД), `sources/*.ts` (по источнику адаптер) |
 | `collections` | Экземпляры пользователей, фото (1–2), статусы, уникальность | `collection-instance.entity.ts`, `collections.service.ts` |
-| `listings` | Объявления «продам» (цена RUB) + конверсия USD/EUR | `cbr.service.ts` (курс ЦБ + кэш) |
+| `listings` | Объявления «продам» (цена RUB) + конверсия USD/EUR | `cbr.service.ts` (курс ЦБ + кэш), `settings.service.ts` (ручной курс и % админа) |
 | `messages` | Внутренние сообщения пользователь↔пользователь | `message.entity.ts`, WebSocket не требуется (polling/refresh) |
 | `feedback` | Форма обратной связи (авторизованные) | сохранение в БД + письмо админу |
 | `rarity` | Автопересчёт редкости 0–10 + override админа | `rarity.service.ts` (event-based + ночной full recount) |
@@ -85,6 +85,7 @@ erDiagram
 - **FeedbackMessage** — `id, user_id*, body, status (new|done), emailed_at, created_at`.
 - **EmailActivation** — `id, user_id*, token*, expires_at, used_at`.
 - **Translation** — `id, entity (country|plate_type|...), entity_id, field, lang (en), value, source (auto|manual)` — заполняется авто-переводом, админ может править (source=manual).
+- **AppSettings** — `key (pk), value, updated_by, updated_at` — настройки валюты: `rate_usd_manual`, `rate_eur_manual` (override автокурса), `rate_margin_percent` (дефолт 10). Ручной курс приоритетнее ЦБ; % применяется всегда; меняется в админке без перезапуска.
 - **ImportJob** — `id, source, params_jsonb, status (queued|running|done|failed), stats_jsonb, created_by, created_at, finished_at`.
 
 Наследуется из каркаса: `User` (+ поля `email_verified`, `avatar_file_id`, `about`), `File`.
@@ -128,8 +129,9 @@ erDiagram
 
 ### 5.3 Валюты
 - Цена хранится только в RUB (`price_rub`).
-- Курс: `cbr.service.ts` тянет дневной курс ЦБ (XML/JSON API), кэш в памяти + диск на 24 ч; при недоступности — последний кэш; ручная установка админом (override-таблица) — fallback.
-- Отображение: `USD = price_rub / (rate * 1.1)`? — формула уточняется: **курс ЦБ +10%** (наценка к курсу), округление вверх. Точная семантика «+10%» подтверждается у пользователя (см. открытые вопросы).
+- Курс: `cbr.service.ts` тянет дневной курс ЦБ (XML/JSON API), кэш в памяти + диск на 24 ч; при недоступности — последний кэш.
+- **Админ-настройки (таблица `app_settings`)**: `rate_usd_manual`, `rate_eur_manual` (override автозагрузки, приоритет выше ЦБ), `rate_margin_percent` (процент к курсу, дефолт 10). Ручной курс админа применяется и при недоступности ЦБ.
+- Отображение: `price_currency = price_rub / (эффективный_курс)`, где `эффективный_курс = (курс_админа | курс_ЦБ) × (1 + %/100)`; дефолт — курс ЦБ + 10% (семантика подтверждена пользователем 2026-12-26). Округление — вверх, до целых/копеек по валюте.
 
 ### 5.4 i18n
 - Интерфейс: `@nuxtjs/i18n`, дефолт `ru` без префикса, EN — префикс `/en`. Словари в репозитории.
@@ -197,6 +199,6 @@ erDiagram
 
 1. **Переводчик**: LibreTranslate self-host (без внешних ключей, качество среднее) vs внешний API (Google/DeepL/Yandex — качество выше, лимиты/оплата)? Рекомендую начать с self-host, заменить при необходимости.
 2. **Формула редкости**: базовая `10 - floor(log2(owners+1)*2)` — устроит? (или задать таблицу порогов: 1 владелец → 10, 2–3 → 9, и т.д.)
-3. **Курс «+10%»**: (а) цена_валюты = цена_руб / курс × 1.1 (наценка сверху), или (б) курс_эффективный = курс × 1.1? — уточнить семантику.
+3. ~~Курс «+10%»~~ — решено 2026-12-26: эффективный курс = курс ЦБ × (1 + %/100), дефолт 10%; админ может задать курс вручную и/или изменить процент (таблица `app_settings`).
 4. **MinIO self-host** на том же сервере — ок? (альтернатива: внешний S3, например Selectel/Timeweb).
 5. **GitHub Actions vs ручной деплой** на старте: рекомендую сразу Actions (бесплатно для приватного репо в разумных лимитах).

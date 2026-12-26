@@ -97,7 +97,7 @@ C4Component
         Component(catalog, "CatalogModule", "Nest module", "Страны, периоды, типы, категории, атрибуты JSONB, фото-эталон; публичное чтение + admin CRUD")
         Component(import, "ImportModule", "Nest module + schedule", "Джобы импорта: адаптеры wlp/francoplaque/avtonomer, идемпотентный upsert, дедуп фото, прогресс")
         Component(collections, "CollectionsModule", "Nest module", "Экземпляры: номер, фото 1-2, статусы; уникальность 'в коллекции'")
-        Component(listings, "ListingsModule", "Nest module", "Объявления 'продам': цена RUB; CbrService (курс+10%, кэш 24ч)")
+        Component(listings, "ListingsModule", "Nest module", "Объявления 'продам': цена RUB; эффективный курс = (курс админа | курс ЦБ) × (1 + %), % дефолт 10; настройки в app_settings")
         Component(rarity, "RarityModule", "Nest service", "Автопересчёт 0-10 по владельцам; override админа; ночной recount")
         Component(messages, "MessagesModule", "Nest module", "Внутренние сообщения, контекст типа/экземпляра")
         Component(feedback, "FeedbackModule", "Nest module", "Форма авторизованным: БД + письмо админу")
