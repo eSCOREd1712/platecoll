@@ -6,6 +6,7 @@
 
 ## Todo
 - [17.md](17.md) — Инфраструктура качества: ESLint, Vitest, gitleaks, npm audit, lefthook (блокер для unit-тестов задач 03+)
+- [18.md](18.md) — Трассировка и дашборд прогресса: npm run status → TRACER.md + status.html
 - [03.md](03.md) — Модуль catalog: публичное чтение + admin CRUD
 - [04.md](04.md) — Модуль import: источники, dry-run/apply, парсер WLP
 - [05.md](05.md) — Модуль collections: экземпляры, фото, статусы
