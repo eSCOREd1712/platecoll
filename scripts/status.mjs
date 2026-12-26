@@ -230,6 +230,28 @@ export function buildModel() {
   const estHours = gates.estimatedTotalHours ?? null;
   const timelinePct = estHours ? Math.min(100, Math.round((elapsedHours / estHours) * 100)) : null;
 
+  // Итерации (цветовое кодирование обновлений): задачи из последних 10 коммитов
+  const PALETTE = ['#2563eb', '#d97706', '#059669', '#7c3aed', '#dc2626', '#0891b2'];
+  const seenTasks = new Map();
+  for (const c of gitLog10()) {
+    const mt = c.subject.match(/task(\d{2})/i);
+    if (mt && !seenTasks.has(mt[1])) seenTasks.set(mt[1], c);
+  }
+  const recentUpdates = [...seenTasks.entries()].map(([num, c], i) => ({
+    num,
+    date: c.date,
+    subject: c.subject,
+    color: PALETTE[i % PALETTE.length],
+  }));
+  const updByTask = new Map(recentUpdates.map((u) => [u.num, u]));
+
+  // Прогноз завершения: факт скорости (ТЗ-%) и плановая оценка часов
+  const acPctCalc = acRows.length ? Math.round((acRows.filter((r) => r.status === 'covered').length / acRows.length) * 100) : 0;
+  const actualRate = elapsedHours > 0 && acPctCalc > 0 ? Math.round((acPctCalc / elapsedHours) * 1000) / 1000 : null; // % ТЗ в час
+  const projectedTotalHours = actualRate ? Math.round((100 / actualRate) * 10) / 10 : null;
+  const projectedRemainingHours = projectedTotalHours != null ? Math.max(0, Math.round((projectedTotalHours - elapsedHours) * 10) / 10) : null;
+  const projectedEtaDays = projectedRemainingHours != null ? Math.round((projectedRemainingHours / 8) * 10) / 10 : null;
+
   // ── C4-прогресс: блоки заполняются по мере реализации ───────────────────
   const taskStatusMap = new Map(allTasks.map((t) => [t.num, t.status]));
   const C4_LAYOUT = [
@@ -286,6 +308,9 @@ export function buildModel() {
     elapsedHours,
     estHours,
     timelinePct,
+    recentUpdates,
+    updByTask,
+    forecast: { acPct: acPctCalc, actualRate, projectedTotalHours, projectedRemainingHours, projectedEtaDays },
     c4Blocks,
     c4Components,
     tasks: allTasks,
@@ -299,7 +324,7 @@ export function buildModel() {
     e2ePassed: acRows.filter((r) => r.e2eResult === 'passed').length,
     byComponent: [...byComponent.entries()].map(([name, agg]) => ({ name, ...agg })),
     taskProgress,
-    e2eResults,
+    e2eResults: Object.fromEntries(e2eResults),
     gates,
     commits: gitLog10(),
     openQuestions: openQuestionsFromTZ(),
@@ -357,7 +382,11 @@ function renderC4Matrix(m) {
         const pctText = r.pct == null ? '—' : `${r.pct}%`;
         const cls = r.pct === 100 ? 'full' : r.pct > 0 ? 'part' : 'none';
         const taskChips = r.tasks
-          .map((t) => `<span class="tag">${emoji[t.status] ?? ''} ${esc(t.num)}</span>`)
+          .map((t) => {
+            const upd = m.updByTask?.get(t.num);
+            const style = upd ? `background:${upd.color}22;color:${upd.color};border:1px solid ${upd.color}` : '';
+            return `<span class="tag" style="${style}">${emoji[t.status] ?? ''} ${esc(t.num)}${upd ? ' <b style="font-size:9px">UPD</b>' : ''}</span>`;
+          })
           .join(' ');
         const acList = r.acs.length
           ? r.acs
@@ -434,6 +463,25 @@ function renderC4Matrix(m) {
     <div class="bars">${bars([['ИТОГО ПО ПРОЕКТУ (ТЗ §4, AC: ' + m.acTotal + ') — главный показатель', overallPct]])}</div>
     <p style="margin-top:8px"><b>Подготовительные этапы (не % продукта):</b> ${esc(prepDoneLabel(m))} — каркас, БД, гейты качества, дашборд. Это готовность к задачам 03+, в прогресс ТЗ не засчитывается.</p>
   </div>
+
+  ${m.forecast?.projectedRemainingHours != null ? `<div class="card" style="margin-bottom:18px;border-left:5px solid var(--accent)">
+    <b>📅 Оценка завершения всего проекта</b>
+    <div class="bars" style="margin-top:8px">
+      <div class="bar-row"><span class="bar-label">Прошло с старта</span><div class="bar"><div class="bar-fill part" style="width:${Math.min(100, Math.round((m.elapsedHours / (m.forecast.projectedTotalHours || 1)) * 100))}%"></div></div><b>${m.elapsedHours}ч</b></div>
+      <div class="bar-row"><span class="bar-label">Прогноз остатка (по фактической скорости ${m.forecast.actualRate}% ТЗ/ч)</span><div class="bar"><div class="bar-fill" style="width:${Math.round((m.forecast.projectedRemainingHours / (m.forecast.projectedTotalHours || 1)) * 100)}%"></div></div><b>${m.forecast.projectedRemainingHours}ч</b></div>
+      <div class="bar-row"><span class="bar-label">Плановая оценка объёма (estHours)</span><div class="bar"><div class="bar-fill" style="width:${m.timelinePct ?? 0}%"></div></div><b>${m.estHours ?? '—'}ч</b></div>
+    </div>
+    <p style="margin-top:8px"><small>
+      Факт скорости: <b>${m.elapsedHours}ч → ${m.forecast.acPct}% ТЗ</b> (${m.forecast.actualRate}%/ч) · прогноз полного объёма <b>${m.forecast.projectedTotalHours}ч</b> · осталось <b>${m.forecast.projectedRemainingHours}ч</b> ≈ ${m.forecast.projectedEtaDays} раб. дней (8ч/день).${m.estHours != null ? ` Плановая оценка ${m.estHours}ч — ${m.elapsedHours > m.estHours ? 'превышена' : 'запас ' + Math.round((m.estHours - m.elapsedHours) * 10) / 10 + 'ч'} (план идёт с темпом ${m.timelinePct ?? '—'}% времени при ${m.forecast.acPct}% готовности).` : ''}
+    </small></p>
+  </div>` : ''}
+
+  ${m.recentUpdates?.length ? `<div class="card" style="margin-bottom:18px;border-left:5px solid var(--orange)">
+    <b>🎨 Итерации (последние обновления)</b> <small>— блоки этих задач помечены их цветом</small>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:8px">
+      ${m.recentUpdates.map((u) => `<span style="display:inline-flex;align-items:center;gap:6px;font-size:12px"><span style="width:14px;height:14px;border-radius:4px;background:${u.color}"></span> задача ${esc(u.num)} · ${esc(u.date)} · <small>${esc(u.subject.slice(0, 60))}</small></span>`).join('')}
+    </div>
+  </div>` : ''}
 
   ${m.current ? `<div class="card" style="margin-bottom:18px;border-left:5px solid var(--orange)"><b>🔨 В работе: задача ${esc(m.current.num)} — ${esc(m.current.title)}</b><br><small>Оркестратор работает над ней сейчас · детали: <code>tasks/${esc(m.current.num)}.md</code></small></div>` : '<div class="card" style="margin-bottom:18px"><small>🔇 Активной задачи нет (пауза / ожидание решения)</small></div>'}
 
