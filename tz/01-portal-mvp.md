@@ -107,7 +107,7 @@
 
 ## 7. Данные и правила продукта
 
-- Новые сущности (мин. набор): `catalog_countries`, `catalog_periods`, `catalog_plate_types`, `plate_type_attribute_defs` (реестр расширяемых атрибутов), `catalog_type_categories`, `collection_instances` (включая объявления «продам»: статус + цена RUB в записи экземпляра), `instance_photos` (или связь с files), `messages` (внутренние), `feedback_messages`, `rarity_override`, `email_activations`, `translations` (ru/en контента), `app_settings` (настройки валюты: ручной курс USD/EUR, % к курсу ЦБ — дефолт 10), `import_sources` (управляемый админом список референсов), `import_jobs` (dry_run|apply, прогресс).
+- Новые сущности (мин. набор): `catalog_countries`, `catalog_periods`, `catalog_plate_types`, `plate_type_attribute_defs` (реестр расширяемых атрибутов), `catalog_type_categories`, `collection_instances` (включая объявления «продам»: статус + цена RUB в записи экземпляра), `instance_photos` (или связь с files), `messages` (внутренние), `feedback_messages`, `email_activations`, `translations` (ru/en контента), `app_settings` (настройки валюты), `import_sources`, `import_jobs`, `audit_log` (админ-действия). Всего 17 новых таблиц; редкость — поля rarity/rarity_manual на PlateType (отдельной таблицы нет).
 - Существующие данные каркаса: таблица пользователей сохраняется и расширяется (email-активация, аватар, описание); остальные модули каркаса (files/S3) используются как есть.
 - Правила: фото экземпляра 1–2 шт. (жёстко валидируется); цена только в RUB в БД, USD/EUR — расчётные; редкость 0–10 целым числом; автопересчёт редкости не перетирает ручное значение админа; дубликаты экземпляров не допускаются (один и тот же номер-экземпляр не может числиться «в коллекции» у двух пользователей без пометки).
 

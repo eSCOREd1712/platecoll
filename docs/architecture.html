@@ -85,7 +85,7 @@
       </div>
       <div class="col">
         <div class="node"><b>PostgreSQL 16</b><small>общий, вне слотов · миграции отдельным шагом деплоя (expand/contract)</small>
-          <div class="tags"><span class="tag g">17+ новых таблиц</span><span class="tag g">users/files — из каркаса</span></div>
+          <div class="tags"><span class="tag g">17 новых таблиц</span><span class="tag g">users/files — из каркаса</span></div>
         </div>
         <div class="node"><b>MinIO (S3)</b><small>общий · бакет platecoll · фото эталонов и экземпляров</small>
           <div class="tags"><span class="tag g">публичное чтение фото</span></div>
@@ -116,17 +116,22 @@
   <h2>Модель данных</h2>
   <table>
     <tr><th>Сущность</th><th>Ключевые поля</th><th>Связи / правила</th></tr>
-    <tr><td><code>Country</code></td><td>slug*, name_ru/en, ISO-2, флаг</td><td>→ Period, PlateType</td></tr>
+    <tr><td><code>Country</code></td><td>slug*, name_ru/en, ISO-2, флаг, continent, status, parent_country_id</td><td>→ Period; группы — M:N</td></tr>
     <tr><td><code>Period</code></td><td>country_id*, from/to_year, title</td><td>→ PlateType</td></tr>
     <tr><td><code>TypeCategory</code></td><td>slug*, name_ru/en, is_system</td><td>системные + добавленные админом</td></tr>
-    <tr><td><code>PlateType</code></td><td>country*, period*, category*, form, region, rarity 0–10, rarity_manual, attrs_jsonb</td><td>фото-эталон (File); витрина</td></tr>
-    <tr><td><code>CollectionInstance</code></td><td>user*, plate_type*, number, status*, price_rub, comment</td><td>уник. (type,number) при «в коллекции»</td></tr>
+    <tr><td><code>PlateType</code></td><td>period* (страна — через период), category*, form, region, rarity (0–10, при импорте NULL), rarity_manual, attrs_jsonb, source_ref, edited_fields, slug*</td><td>фото-эталон (File); витрина</td></tr>
+    <tr><td><code>CollectionInstance</code></td><td>user*, plate_type*, number, status* (в коллекции/хочу/в обмен/продам), price_rub (для «продам»), comment</td><td>уник. (type,number) при «в коллекции»; отдельной сущности listing нет</td></tr>
     <tr><td><code>InstancePhoto</code></td><td>instance*, file*, sort</td><td>1–2 фото, валидация в сервисе</td></tr>
     <tr><td><code>Message</code></td><td>from*, to*, body, контекст (type/instance)</td><td>read_at</td></tr>
     <tr><td><code>FeedbackMessage</code></td><td>user*, body, status, emailed_at</td><td>дубль на email админа</td></tr>
     <tr><td><code>EmailActivation</code></td><td>user*, token*, expires_at</td><td>активация аккаунта</td></tr>
     <tr><td><code>Translation</code></td><td>entity, entity_id, field, lang=en, source</td><td>auto|manual; manual не перетирается</td></tr>
     <tr><td><code>ImportJob</code></td><td>source, params, status, stats</td><td>прогресс для админки</td></tr>
+    <tr><td><code>ImportSource</code></td><td>name, url, adapter, enabled, last_check/import</td><td>список референсов — admin CRUD</td></tr>
+    <tr><td><code>AppSettings</code></td><td>key, value, updated_by</td><td>курс админа, % к ЦБ (дефолт 10)</td></tr>
+    <tr><td><code>PlateTypeAttributeDef</code></td><td>key, name_ru/en, тип, обязательность, group</td><td>реестр расширяемых атрибутов</td></tr>
+    <tr><td><code>CountryGroup(+Members)</code></td><td>M:N группы стран</td><td>«СНГ», «ЕС»…</td></tr>
+    <tr><td><code>AuditLog</code></td><td>who/what/when</td><td>админ-действия</td></tr>
   </table>
 
   <h2>API — витрина и права</h2>
@@ -161,7 +166,7 @@
     <tr><td>push в <code>master</code></td><td>только по команде пользователя; remote GitHub `eSCOREd1712/platecoll`</td></tr>
     <tr><td>GitHub Actions</td><td>build frontend/backend → GHCR (IMAGE_SHA-схема каркаса)</td></tr>
     <tr><td>миграции (до слота)</td><td>отдельный шаг деплоя (не из каждого экземпляра); expand/contract, обратно-совместимые</td></tr>
-    <tr><td>deploy (SSH, новая пара ключей)</td><td>ansible → <code>deploy_0downtime.sh --pull</code>: standby-слот → healthcheck <code>/api/health</code> → переключение upstream → верификация → останов старого (rollback при ошибке)</td></tr>
+    <tr><td>deploy (SSH, новая пара ключей)</td><td>ansible → <code>deploy_0downtime.sh --pull</code>: standby-слот → healthcheck <code>/api/health</code> → переключение трафика сдвигом весов → верификация → останов старого (rollback при ошибке)</td></tr>
     <tr><td>нотификации</td><td>Telegram (опция, из каркаса)</td></tr>
   </table>
 
@@ -170,7 +175,8 @@
     <div class="mod"><b>Сессии и доступ</b><small>JWT httpOnly+SameSite=Lax · RBAC admin/user · ownership в сервисах · from_user_id из JWT</small></div>
     <div class="mod"><b>Ввод и XSS</b><small>DTO class-validator + лимиты длин · Vue-экранирование · CSP/helmet · HSTS</small></div>
     <div class="mod"><b>Импорт и файлы</b><small>SSRF: whitelist доменов, лимиты, dry-run без записи · MIME whitelist · лимит размеров фото</small></div>
-    <div class="mod"><b>Инфраструктура</b><small>throttler (auth 5/мин) · npm audit в CI-гейте · audit_log админ-действий · SOPS+age секреты · шифрование бэкапов</small></div>
+    <div class="mod"><b>Инфраструктура</b><small>throttler: auth 5/мин/IP + блок при брутфорсе, feedback/messages лимиты · npm audit в CI-гейте · audit_log · SOPS+age, .env.local вне git, секреты не в логах · бэкапы шифруются</small></div>
+    <div class="mod"><b>CSRF/CORS/транспорт</b><small>SameSite=Lax + Secure cookie, TTL 24ч · CORS_ORIGIN whitelist · без сырых SQL-строк (TypeORM) · HTTPS-only</small></div>
   </div>
 
   <h2>Открытые вопросы</h2>

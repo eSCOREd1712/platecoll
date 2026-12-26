@@ -74,7 +74,6 @@ C4Container
     Rel(edge, api, "/api/**", "HTTP")
     Rel(spa, api, "SSR + клиентские вызовы", "/api через routeRules proxy")
     Rel(api, db, "Чтение/запись", "TypeORM, TCP 5432")
-    Rel(spa, db, "SSR-чтение через API", "-")
     Rel(api, s3, "Загрузка/выдача фото", "S3 SDK")
     Rel(mio, wlp, "Парсинг", "HTTPS")
     Rel(mio, db, "Upsert записей", "TypeORM")
@@ -183,4 +182,4 @@ C4Deployment
 - ТЗ: `tz/01-portal-mvp.md`
 - Общая архитектура (детали механизмов): `docs/architecture.md`
 - Визуализация: `docs/architecture.html`
-- Открытые вопросы — `docs/architecture.md` §10 (переводчик, формула редкости, семантика +10%, MinIO, DNS).
+- Открытые вопросы — `docs/architecture.md` §10 (переводчик, формула редкости, MinIO, DNS).

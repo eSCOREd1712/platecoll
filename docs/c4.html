@@ -93,7 +93,7 @@
       <line class="wire" x1="620" y1="128" x2="170" y2="232"/>
       <line class="wire" x1="265" y1="295" x2="330" y2="295"/>
       <line class="wire" x1="535" y1="295" x2="600" y2="295"/>
-      <line class="wire" x1="435" y1="330" x2="640" y2="360"/>
+      <line class="wire" x1="435" y1="330" x2="608" y2="345"/>
       <line class="wire" x1="710" y1="335" x2="710" y2="418"/>
       <line class="wire" x1="745" y1="330" x2="965" y2="418"/>
       <line class="wire" x1="170" y1="600" x2="640" y2="480"/>
@@ -105,7 +105,7 @@
       <text class="wlbl" x="420" y="150">HTTPS</text>
       <text class="wlbl" x="283" y="288">/</text>
       <text class="wlbl" x="555" y="288">/api/**</text>
-      <text class="wlbl" x="495" y="335">SSR → /api (routeRules)</text>
+      <text class="wlbl" x="470" y="322">SSR → /api (routeRules)</text>
       <text class="wlbl" x="718" y="382">TypeORM</text>
       <text class="wlbl" x="810" y="382">S3 SDK: фото</text>
       <text class="wlbl" x="300" y="512">upsert записей (TypeORM)</text>
@@ -247,7 +247,7 @@
     <div class="node db" style="left:420px;top:550px;width:280px">🗄 PostgreSQL 16<small>общий, вне слотов</small></div>
     <div class="node db" style="left:760px;top:550px;width:260px">🗄 MinIO (S3)<small>бакет platecoll</small></div>
   </div>
-  <div class="legend">Деплой: standby-слот → healthcheck /api/health → переключение upstream → верификация → останов старого; ошибка → rollback. Нотификации — Telegram (опция).</div>
+  <div class="legend">Деплой: standby-слот → healthcheck /api/health → переключение трафика сдвигом весов → верификация → останов старого; ошибка → rollback. Нотификации — Telegram (опция).</div>
 
 </div>
 </body>
