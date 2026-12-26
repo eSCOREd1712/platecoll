@@ -197,6 +197,79 @@ test.describe('catalog: публичное чтение', () => {
     expect(other.data.items).toHaveLength(0);
   });
 
+  test('GET /types — фильтр period (по числовому id; slug фильтрами не поддерживается)', async () => {
+    const byPeriod = await axios.get(`${API_URL}/catalog/types`, { params: { period: chain.ids.periodId } });
+    expect(byPeriod.status).toBe(200);
+    expect(byPeriod.data.items.some((t: { slug: string }) => t.slug === chain.typeSlug)).toBe(true);
+
+    // Другой период той же страны → наш тип не попадает.
+    const h = await adminHeaders();
+    const periodRes = await axios.post(
+      `${API_URL}/catalog/periods`,
+      { countryId: chain.ids.countryId, fromYear: 1951, toYear: 2000, titleRu: `Период-другой ${uniq}` },
+      h,
+    );
+    try {
+      const byOther = await axios.get(`${API_URL}/catalog/types`, { params: { period: periodRes.data.id } });
+      expect(byOther.data.items.some((t: { slug: string }) => t.slug === chain.typeSlug)).toBe(false);
+    } finally {
+      await axios.delete(`${API_URL}/catalog/periods/${periodRes.data.id}`, h).catch(() => {});
+    }
+  });
+
+  test('GET /types — rarityMin/rarityMax: границы включительно, тип с rarity вне диапазона не попадает', async () => {
+    const h = await adminHeaders();
+    const created = await axios.post(
+      `${API_URL}/catalog/types`,
+      {
+        periodId: chain.ids.periodId,
+        typeCategoryId: chain.ids.categoryId,
+        region: `Rarity-${uniq}`,
+        rarity: 5,
+        slug: `e2e-rarity-${uniq}`,
+      },
+      h,
+    );
+    expect(created.status).toBe(201);
+    const scope = { country: chain.countrySlug };
+    try {
+      const withMin = await axios.get(`${API_URL}/catalog/types`, { params: { ...scope, rarityMin: 5 } });
+      expect(withMin.data.items.some((t: { slug: string }) => t.slug === `e2e-rarity-${uniq}`)).toBe(true);
+
+      const minAbove = await axios.get(`${API_URL}/catalog/types`, { params: { ...scope, rarityMin: 6 } });
+      expect(minAbove.data.items.some((t: { slug: string }) => t.slug === `e2e-rarity-${uniq}`)).toBe(false);
+
+      const withMax = await axios.get(`${API_URL}/catalog/types`, { params: { ...scope, rarityMax: 5 } });
+      expect(withMax.data.items.some((t: { slug: string }) => t.slug === `e2e-rarity-${uniq}`)).toBe(true);
+
+      const maxBelow = await axios.get(`${API_URL}/catalog/types`, { params: { ...scope, rarityMax: 4 } });
+      expect(maxBelow.data.items.some((t: { slug: string }) => t.slug === `e2e-rarity-${uniq}`)).toBe(false);
+    } finally {
+      await axios.delete(`${API_URL}/catalog/types/${created.data.id}`, h).catch(() => {});
+    }
+  });
+
+  test('GET /types — фильтры region (точное совпадение) и form', async () => {
+    const byRegion = await axios.get(
+      `${API_URL}/catalog/types`,
+      { params: { region: 'Region-read' } },
+    );
+    expect(byRegion.status).toBe(200);
+    expect(byRegion.data.items.some((t: { slug: string }) => t.slug === chain.typeSlug)).toBe(true);
+
+    const noRegion = await axios.get(
+      `${API_URL}/catalog/types`,
+      { params: { region: `No-such-region-${uniq}` } },
+    );
+    expect(noRegion.data.items).toHaveLength(0);
+
+    const byForm = await axios.get(`${API_URL}/catalog/types`, { params: { form: 'rect' } });
+    expect(byForm.data.items.some((t: { slug: string }) => t.slug === chain.typeSlug)).toBe(true);
+
+    const wrongForm = await axios.get(`${API_URL}/catalog/types`, { params: { form: 'square' } });
+    expect(wrongForm.data.items.some((t: { slug: string }) => t.slug === chain.typeSlug)).toBe(false);
+  });
+
   test('GET /types/:slug — детальная страница типа (404 на несуществующий)', async () => {
     const res = await axios.get(`${API_URL}/catalog/types/${chain.typeSlug}`);
     expect(res.status).toBe(200);
