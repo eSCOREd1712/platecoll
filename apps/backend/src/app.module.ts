@@ -6,6 +6,14 @@ import { BrandingModule } from './branding/branding.module';
 import { FilesModule } from './files/files.module';
 import { VersionModule } from './version/version.module';
 import { HealthModule } from './health/health.module';
+import { CatalogModule } from './catalog/catalog.module';
+import { CollectionsModule } from './collections/collections.module';
+import { MessagesModule } from './messages/messages.module';
+import { FeedbackModule } from './feedback/feedback.module';
+import { ImportModule } from './import/import.module';
+import { I18nModule } from './i18n/i18n.module';
+import { SettingsModule } from './settings/settings.module';
+import { AuditModule } from './audit/audit.module';
 import { UsersService } from './users/users.service';
 
 @Module({
@@ -17,6 +25,14 @@ import { UsersService } from './users/users.service';
     FilesModule,
     VersionModule,
     HealthModule,
+    CatalogModule,
+    CollectionsModule,
+    MessagesModule,
+    FeedbackModule,
+    ImportModule,
+    I18nModule,
+    SettingsModule,
+    AuditModule,
   ],
 })
 export class AppModule implements OnModuleInit {
