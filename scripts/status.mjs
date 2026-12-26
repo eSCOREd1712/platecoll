@@ -457,7 +457,7 @@ function renderC4Matrix(m) {
   </div>
 
   <div class="card" style="margin-bottom:18px">
-    <div class="bars">${bars([['Прогресс ТЗ (§4, AC: ' + m.acTotal + ') — главный показатель', overallPct]])}</div>
+    <div class="bars">${bars([['ИТОГО ПО ПРОЕКТУ (ТЗ §4, AC: ' + m.acTotal + ') — главный показатель', overallPct]])}</div>
     <p style="margin-top:8px"><b>Подготовительные этапы (не % продукта):</b> ${esc(prepDoneLabel(m))} — каркас, БД, гейты качества, дашборд. Это готовность к задачам 03+, в прогресс ТЗ не засчитывается.</p>
   </div>
 
@@ -466,10 +466,6 @@ function renderC4Matrix(m) {
 
   <h2>Компоненты backend/frontend (L3)</h2>
   ${rowsHtml(mx.components)}
-
-  <div class="card" style="margin-top:22px;border-left:5px solid var(--accent)">
-    <div class="bar-row"><span class="bar-label"><b>ИТОГО ПО ПРОЕКТУ (ТЗ §4, AC: ${m.acTotal})</b></span><div class="bar"><div class="bar-fill ${overallPct === 100 ? 'full' : overallPct > 0 ? 'part' : ''}" style="width:${overallPct}%"></div></div><b>${overallPct}%</b></div>
-  </div>
 
   <footer>platecoll · c4-matrix v1 · ключ соединения: номер задачи (traceability.json ↔ C4-карты) · не редактировать вручную</footer>
 </div>
