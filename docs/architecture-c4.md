@@ -1,0 +1,186 @@
+# Архитектура platecoll по модели C4
+
+> Статус: v1
+> Дата: 2026-12-26
+> Основание: `tz/01-portal-mvp.md`, `docs/architecture.md`
+> Диаграммы — Mermaid C4 (рендерятся на GitHub и в mermaid.live)
+
+---
+
+## Уровень 1. Диаграмма контекста (System Context)
+
+Кто пользуется системой и с чем она интегрируется.
+
+```mermaid
+C4Context
+    title Platecoll — контекст системы
+
+    Person(visitor, "Гость", "Смотрит каталог и витрины без входа")
+    Person(collector, "Коллекционер", "Ведёт коллекцию, статусы хочу/в обмен/продам, переписывается")
+    Person(admin, "Администратор", "Наполняет каталог, запускает импорт, правит редкость и переводы, разбирает фидбек")
+
+    System(platecoll, "Platecoll", "Портал коллекционеров автомобильных номеров: справочник типов номеров мира, коллекции, витрина объявлений, ЛК")
+
+    System_Ext(wlp, "worldlicenseplates.com", "Источник структуры и наполнения справочника (парсинг)")
+    System_Ext(fp, "francoplaque.fr", "Доп. источник по странам Европы")
+    System_Ext(an, "avtonomer.net", "Источник по советским номерам")
+    System_Ext(cbr, "API ЦБ РФ", "Дневной курс USD/EUR")
+    System_Ext(tr, "Сервис перевода", "Машинный перевод ru→en (self-host или внешний — открытый вопрос)")
+    System_Ext(mail, "SMTP sm48.hosting.reg.ru", "Письма: активация email, обратная связь")
+
+    Rel(visitor, platecoll, "Просмотр каталога и витрин", "HTTPS")
+    Rel(collector, platecoll, "Коллекции, объявления, сообщения", "HTTPS / браузер")
+    Rel(admin, platecoll, "Управление каталогом, импорт, модерация", "HTTPS / браузер")
+    Rel(platecoll, wlp, "Парсинг страниц стран", "HTTPS, 1-2 c между запросами")
+    Rel(platecoll, fp, "Парсинг страниц", "HTTPS")
+    Rel(platecoll, an, "Парсинг советских номеров", "HTTPS")
+    Rel(platecoll, cbr, "Получение курса", "HTTPS, кэш 24ч")
+    Rel(platecoll, tr, "Автоперевод контента", "HTTPS / локально")
+    Rel(platecoll, mail, "Отправка писем", "SMTP")
+```
+
+---
+
+## Уровень 2. Диаграмма контейнеров (Containers)
+
+Из чего состоит система и как контейнеры связаны.
+
+```mermaid
+C4Container
+    title Platecoll — контейнеры
+
+    Person(visitor, "Гость", "")
+    Person(collector, "Коллекционер", "")
+    Person(admin, "Администратор", "")
+
+    System_Boundary(platecoll, "platecoll.ru (VDS 157.228.170.91)") {
+        Container(edge, "edge-nginx", "nginx:1.27-alpine", "Маршрутизация: / → frontend, /api/** → backend; blue-green upstream")
+        Container(spa, "Frontend", "Nuxt 3 SSR / Nitro :3000", "SSR-страницы каталога, витрин, ЛК, админки; i18n RU/EN; SWR-кэш витрин")
+        Container(api, "Backend API", "Nest.js :3001", "REST /api/*: каталог, коллекции, объявления, сообщения, фидбек, импорт, редкость")
+        ContainerDb(db, "База данных", "PostgreSQL 16", "Каталог, экземпляры, сообщения, переводы, джобы")
+        ContainerDb(s3, "Хранилище фото", "MinIO (S3)", "Фото-эталоны типов, фото экземпляров (1-2), аватары")
+        Container(mio, "Импорт-парсер", "Nest @nestjs/schedule", "Фоновые джобы импорта с адаптерами источников")
+        Container(mailer, "Mailer", "nodemailer", "Письма через SMTP reg.ru")
+    }
+
+    System_Ext(wlp, "worldlicenseplates.com", "")
+    System_Ext(cbr, "API ЦБ РФ", "")
+    System_Ext(mail, "SMTP reg.ru", "")
+
+    Rel(visitor, edge, "Открывает страницы", "HTTPS")
+    Rel(collector, edge, "Действия в ЛК", "HTTPS")
+    Rel(admin, edge, "Админка, запуск импорта", "HTTPS")
+    Rel(edge, spa, "/", "HTTP")
+    Rel(edge, api, "/api/**", "HTTP")
+    Rel(spa, api, "SSR + клиентские вызовы", "/api через routeRules proxy")
+    Rel(api, db, "Чтение/запись", "TypeORM, TCP 5432")
+    Rel(spa, db, "SSR-чтение через API", "-")
+    Rel(api, s3, "Загрузка/выдача фото", "S3 SDK")
+    Rel(mio, wlp, "Парсинг", "HTTPS")
+    Rel(mio, db, "Upsert записей", "TypeORM")
+    Rel(mio, s3, "Скачивание фото-эталонов", "S3 SDK")
+    Rel(api, cbr, "Курс", "HTTPS, кэш 24ч")
+    Rel(mailer, mail, "SMTP", "TCP 587/465")
+```
+
+---
+
+## Уровень 3. Диаграмма компонентов (Components)
+
+Состав backend API — новые модули поверх каркаса.
+
+```mermaid
+C4Component
+    title Backend API — компоненты
+
+    Container_Boundary(api, "Nest.js API :3001") {
+        Component(catalog, "CatalogModule", "Nest module", "Страны, периоды, типы, категории, атрибуты JSONB, фото-эталон; публичное чтение + admin CRUD")
+        Component(import, "ImportModule", "Nest module + schedule", "Джобы импорта: адаптеры wlp/francoplaque/avtonomer, идемпотентный upsert, дедуп фото, прогресс")
+        Component(collections, "CollectionsModule", "Nest module", "Экземпляры: номер, фото 1-2, статусы; уникальность 'в коллекции'")
+        Component(listings, "ListingsModule", "Nest module", "Объявления 'продам': цена RUB; CbrService (курс+10%, кэш 24ч)")
+        Component(rarity, "RarityModule", "Nest service", "Автопересчёт 0-10 по владельцам; override админа; ночной recount")
+        Component(messages, "MessagesModule", "Nest module", "Внутренние сообщения, контекст типа/экземпляра")
+        Component(feedback, "FeedbackModule", "Nest module", "Форма авторизованным: БД + письмо админу")
+        Component(mailer, "MailerModule", "nodemailer", "SMTP sm48.hosting.reg.ru; шаблоны активации/фидбека")
+        Component(i18n, "I18nContentModule", "Nest service", "Автоперевод ru→en в translations; ручная правка не перетирается")
+        Component(authUsers, "Auth / Users / Files", "из каркаса", "JWT cookie+Bearer, роли admin/user, S3 files")
+    }
+
+    ContainerDb(db, "PostgreSQL 16", "")
+    ContainerDb(s3, "MinIO", "")
+    Container(front, "Frontend (Nuxt)", "")
+
+    Rel(front, catalog, "/api/catalog/*", "публично")
+    Rel(front, collections, "/api/collections/*", "user")
+    Rel(catalog, db, "TypeORM")
+    Rel(collections, db, "TypeORM")
+    Rel(collections, s3, "фото экземпляров")
+    Rel(listings, db, "TypeORM")
+    Rel(import, db, "upsert")
+    Rel(import, s3, "эталоны")
+    Rel(rarity, db, "пересчёт")
+    Rel(messages, db, "")
+    Rel(feedback, db, "")
+    Rel(feedback, mailer, "письмо админу")
+    Rel(i18n, db, "translations")
+```
+
+**Ключевые решения на этом уровне** (из `docs/architecture.md` §5):
+- Уникальность экземпляров — частичный unique-индекс в PG + дубль-проверка в сервисе (SQLite dev).
+- Витрина — один агрегирующий запрос (без N+1).
+- Импорт — очередь в памяти + `@nestjs/schedule` (BullMQ/Redis не нужен при 100–500 польз./мин).
+
+---
+
+## Уровень 4. Код (Code)
+
+Не документируется на этом этапе: каркас уже задан, классы появят осмысленный уровень детализации после реализации модулей. Для новых модулей уровень 4 = исходный код (`apps/backend/src/<module>/`).
+
+---
+
+## Уровень развертывания (Deployment)
+
+```mermaid
+C4Deployment
+    title Деплой на VDS 157.228.170.91
+
+    Deployment_Node(vds, "VDS 157.228.170.91", "Docker Host") {
+        Deployment_Node(proxy, "nginx-proxy сеть", "nginxproxy + acme-companion") {
+            Container(edge, "edge-nginx", "nginx:1.27-alpine", "VIRTUAL_HOST=platecoll.ru, TLS Let's Encrypt")
+        }
+        Deployment_Node(slotBlue, "Слот blue", "compose: slot_blue") {
+            Container(feBlue, "frontend-blue", "Nitro :3000", "")
+            Container(beBlue, "backend-blue", "Nest :3001", "")
+        }
+        Deployment_Node(slotGreen, "Слот green (standby)", "compose: slot_green") {
+            Container(feGreen, "frontend-green", "Nitro :3000", "")
+            Container(beGreen, "backend-green", "Nest :3001", "")
+        }
+        ContainerDb(pg, "PostgreSQL 16", "", "общий, вне слотов")
+        ContainerDb(minio, "MinIO", "", "бакет platecoll")
+    }
+
+    Deployment_Node(ci, "GitHub Actions", "CI") {
+        Container(action, "build+push", "GHCR: ghcr.io/escored1712/*", "по push в master (пуш — только по команде пользователя)")
+    }
+
+    Deployment_Node(admin_machine, "Машина администратора", "deploy_local.sh") {
+        Container(dsh, "deploy_local.sh", "SSH (новая пара ключей) → ansible → deploy_0downtime.sh --pull", "")
+    }
+
+    Rel(action, vds, "образы", "GHCR pull")
+    Rel(dsh, vds, "деплой", "SSH")
+    Rel(edge, feBlue, "upstream (переключаемый)", "HTTP")
+    Rel(feBlue, beBlue, "/api/** proxy", "HTTP")
+    Rel(beBlue, pg, "")
+    Rel(beBlue, minio, "")
+```
+
+---
+
+## Связь с другими документами
+
+- ТЗ: `tz/01-portal-mvp.md`
+- Общая архитектура (детали механизмов): `docs/architecture.md`
+- Визуализация: `docs/architecture.html`
+- Открытые вопросы — `docs/architecture.md` §10 (переводчик, формула редкости, семантика +10%, MinIO, DNS).
