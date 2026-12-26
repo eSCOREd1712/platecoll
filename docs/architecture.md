@@ -77,10 +77,12 @@ erDiagram
 
 Сущности (TypeORM, миграции для prod):
 
-- **Country** — `id, slug*, name_ru, name_en, code (ISO-2), flag_file_id, sort`. Уник. `slug`.
+- **Country** — `id, slug*, name_ru, name_en, code (ISO-2), flag_file_id, sort, continent (фильтруемая колонка — иерархия каталога), status (current/former/territory), parent_country_id (nullable — дочерние территории)`. Уник. `slug`. Решения 2026-12-26 (пользователь/оркестратор): continent и status — колонками; дочерние сущности — отдельные Country с parent; группы стран — M:N-таблицы.
+- **CountryGroup / CountryGroupMember** — реестр групп («СНГ», «ЕС», …) и членство; привязка определений атрибутов к группам.
 - **Period** — `id, country_id*, from_year, to_year, title_ru, title_en`. Напр. «1932–1936».
 - **TypeCategory** — `id, slug*, name_ru, name_en, is_system` (системные: гражданский/дипломатический/военный/полиция; админ добавляет свои).
-- **PlateType** — `id, period_id*, type_category_id*, form (rect|square|other, nullable), region (nullable string → в v2 словарь), rarity (0–10), rarity_manual (bool), attrs_jsonb (расширяемые атрибуты по аналитике), эталон_file_id, slug*, source_ref (источник+страница+якорь, для upsert), imported_at, edited_fields (список полей, правленных вручную)`. Страна наследуется от периода (`country_id` дублированием не хранится — см. architecture-review п.4); фильтрация по стране — через join с Period.
+- **PlateType** — `id, period_id*, type_category_id*, form (rect|square|other, nullable), region (nullable string → в v2 словарь), rarity (0–10, при импорте NULL — решение 2026-12-26), rarity_manual (bool), attrs_jsonb (расширяемые атрибуты по аналитике), эталон_file_id, slug*, source_ref (источник+страница+якорь, для upsert), imported_at, edited_fields (список полей, правленных вручную)`. Страна наследуется от периода (`country_id` дублированием не хранится — см. architecture-review п.4); фильтрация по стране — через join с Period.
+- **PlateTypeAttributeDef** — реестр определений расширяемых атрибутов (таблица, решение пользователя 2026-12-26): ключ, название ru/en, тип значения, обязательность по группе стран (`country_group_id`), порядок отображения; админ расширяет через UI.
 - **CollectionInstance** — `id, user_id*, plate_type_id*, number (varchar 32), status (in_collection|want|for_exchange|for_sale)*, price_rub (nullable, только для for_sale), comment, created_at, updated_at`. Частичный unique-индекс: `(plate_type_id, number)` где `status='in_collection'` — уникальность автоматической модерации.
 - **InstancePhoto** — `id, instance_id*, file_id*, sort` (валидация 1–2 на сервисном уровне).
 - **Message** — `id, from_user_id* (всегда из JWT, клиентом не передаётся), to_user_id*, body, plate_type_id (nullable, контекст), instance_id (nullable), read_at, created_at`. Чтение/создание — только участники переписки (см. architecture-review п.9).
