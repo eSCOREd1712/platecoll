@@ -1,0 +1,19 @@
+# Pre-commit проверки (задача 17). Установка хука: npx lefthook install
+#
+# gitleaks бинарник может отсутствовать (ставится вручную: brew install gitleaks) —
+# тогда команда gracefully скипается с сообщением.
+pre-commit:
+  commands:
+    gitleaks:
+      run: |
+        if command -v gitleaks >/dev/null 2>&1; then
+          gitleaks protect --staged --redact --no-banner
+        else
+          echo "gitleaks: binary not found, skip (install: brew install gitleaks)"
+        fi
+    eslint:
+      glob: "*.{ts,mts,cts,js,mjs,cjs,vue}"
+      run: node scripts/lint-staged.mjs {staged_files}
+    typecheck-backend:
+      glob: "apps/backend/**/*.ts"
+      run: npx tsc --noEmit -p apps/backend/tsconfig.json

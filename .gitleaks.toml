@@ -1,0 +1,30 @@
+# gitleaks (задача 17): базовые правила + allowlist тестовых данных.
+# Установка бинарника: brew install gitleaks (в CI-гейт ляжет на этапе 14).
+
+title = "platecoll gitleaks config"
+
+[extend]
+# Наследуем весь дефолтный набор правил gitleaks.
+useDefault = true
+
+# ── Allowlist: тестовые данные и локальные артефакты ─────────────────────────
+
+[[allowlists]]
+description = "Research-снимки источников (HTML-фикстуры, уже в .gitignore)"
+paths = [
+  '''docs/research/''',
+]
+
+[[allowlists]]
+description = "E2E-фикстуры и тесты: заведомо тестовые креды (admin123 и т.п.)"
+paths = [
+  '''e2e/tests/''',
+  '''e2e/fixtures.ts''',
+  '''e2e/global-setup.ts''',
+]
+
+[[allowlists]]
+description = "Unit-тесты backend: без секретов, но импорты entities/декораторы могут триггерить эвристики"
+paths = [
+  '''apps/backend/test/''',
+]

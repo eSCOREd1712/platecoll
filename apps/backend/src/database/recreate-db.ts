@@ -13,13 +13,13 @@ import { ENTITIES } from './entities';
 const dbType = process.env.DB_TYPE || 'sqlite';
 const sqlitePath = process.env.DB_SQLITE_PATH || './data/database.sqlite';
 
-// Guard: отказ на дефолтном dev-SQLite
-if (dbType === 'sqlite' && sqlitePath === './data/database.sqlite') {
-  console.error(
-    '❌ db:recreate отказано: дефолтный dev-SQLite (./data/database.sqlite).\n' +
-      'Укажите DB_SQLITE_PATH (или DB_TYPE=postgres) явно для recreate.',
-  );
-  process.exit(1);
+/**
+ * Guard db:recreate: true, если подключение указывает на дефолтный dev-SQLite
+ * (./data/database.sqlite) — единственный кейс, при котором recreate запрещён.
+ * Чистая функция без побочных эффектов (юнит-тесты: test/units/recreate-guard.spec.ts).
+ */
+export function isDefaultDevSqlite(dbType: string, sqlitePath: string): boolean {
+  return dbType === 'sqlite' && sqlitePath === './data/database.sqlite';
 }
 
 const dataSource = new DataSource(
@@ -81,7 +81,21 @@ async function recreateDatabase() {
   process.exit(0);
 }
 
-recreateDatabase().catch((err) => {
-  console.error('Failed to recreate database:', err);
-  process.exit(1);
-});
+// CLI-точка входа: guard и сам recreate выполняются только при прямом запуске
+// скрипта (ts-node src/database/recreate-db.ts). При импорте модуля (unit-тесты,
+// который тянет только чистый isDefaultDevSqlite) побочных эффектов нет.
+if (require.main === module) {
+  // Guard: отказ на дефолтном dev-SQLite
+  if (isDefaultDevSqlite(dbType, sqlitePath)) {
+    console.error(
+      '❌ db:recreate отказано: дефолтный dev-SQLite (./data/database.sqlite).\n' +
+        'Укажите DB_SQLITE_PATH (или DB_TYPE=postgres) явно для recreate.',
+    );
+    process.exit(1);
+  }
+
+  recreateDatabase().catch((err) => {
+    console.error('Failed to recreate database:', err);
+    process.exit(1);
+  });
+}
