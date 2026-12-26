@@ -37,7 +37,7 @@ admin_login: "admin"
 admin_password: "CHANGE_ME_admin_password"
 
 # --- Брендинг ---
-brand_title: "VibeSetup UI"
+brand_title: "Platecoll"
 brand_favicon_url: "/favicon.svg"
 
 # --- Let's Encrypt ---

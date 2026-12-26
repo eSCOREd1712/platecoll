@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# deploy_ci.sh — CI-деплой VibeSetup UI (GitLab CI) по SOPS-зашифрованным энвам.
+# deploy_ci.sh — CI-деплой Platecoll (GitLab CI) по SOPS-зашифрованным энвам.
 # =============================================================================
 # Вызывается джобой deploy:* из .gitlab-ci.yml (можно и вручную для отладки).
 #
@@ -262,7 +262,7 @@ chmod 600 "$BUNDLE_DIR/id_rsa"
 : "${PROJECT_NAME:?✗ В .envs/$DEPLOY_ENV нет PROJECT_NAME (public.yaml) — укажи слаг проекта (напр. my-project-test)}"
 SSH_PORT="${SSH_PORT:-22}"
 ADMIN_LOGIN="${ADMIN_LOGIN:-admin}"
-BRAND_TITLE="${BRAND_TITLE:-VibeSetup UI}"
+BRAND_TITLE="${BRAND_TITLE:-Platecoll}"
 BRAND_FAVICON_URL="${BRAND_FAVICON_URL:-/favicon.svg}"
 PROJECT_DIR="${PROJECT_DIR:-/opt/$PROJECT_NAME}"
 ARCHIVE_PATH="${ARCHIVE_PATH:-/opt/$PROJECT_NAME.tar.gz}"

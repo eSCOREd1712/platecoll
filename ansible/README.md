@@ -1,4 +1,4 @@
-# Ansible-деплой VibeSetup UI (запуск НА сервере)
+# Ansible-деплой Platecoll (запуск НА сервере)
 
 Этот ansible **запускается на целевом сервере**, не на машине разработчика.
 Разработчик только собирает архив исходников и передаёт его на сервер по sftp.
@@ -90,7 +90,7 @@ ansible-playbook playbook.yml --tags healthcheck -e @vars.yml
 | `jwt_secret` | JWT-секрет | (секрет, 32+ байт) |
 | `admin_login` | Логин первого админа | `admin` |
 | `admin_password` | Пароль первого админа | (секрет) |
-| `brand_title` | Заголовок бренда | `VibeSetup UI` |
+| `brand_title` | Заголовок бренда | `Platecoll` |
 | `brand_favicon_url` | URL favicon | `/favicon.svg` |
 | `letsencrypt_email` | Email для Let's Encrypt | `devops@example.com` |
 

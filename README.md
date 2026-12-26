@@ -1,6 +1,6 @@
 # Platecoll
 
-Портал platecoll.ru — MVP из ТЗ [`tz/01-portal-mvp.md`](tz/01-portal-mvp.md). Проект инициализирован на каркасе VibeSetup UI.
+Портал platecoll.ru — MVP из ТЗ [`tz/01-portal-mvp.md`](tz/01-portal-mvp.md). Проект инициализирован на каркасе Platecoll.
 
 ## Стек
 

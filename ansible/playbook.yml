@@ -1,6 +1,6 @@
 ---
 # =============================================================================
-# Основной плейбук деплоя VibeSetup UI
+# Основной плейбук деплоя Platecoll
 # Запускается НА целевом сервере (ansible_connection=local).
 #
 # Теги:
@@ -15,7 +15,7 @@
 # С vars.yml:      ansible-playbook playbook.yml -e @vars.yml
 # =============================================================================
 
-- name: Деплой VibeSetup UI на сервере
+- name: Деплой Platecoll на сервере
   hosts: localhost
   connection: local
   become: true

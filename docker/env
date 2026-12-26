@@ -30,7 +30,7 @@ ADMIN_LOGIN=admin
 ADMIN_PASSWORD=<strong-password>
 
 # === Branding (public, no DB) ===
-BRAND_TITLE=VibeSetup UI
+BRAND_TITLE=Platecoll
 BRAND_FAVICON_URL=/favicon.svg
 
 # === S3 / object storage ===

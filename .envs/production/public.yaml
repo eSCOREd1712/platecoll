@@ -7,13 +7,13 @@
 # деплой-скрипты не нужно. Исключение — базовые ключи деплоя
 # (SSH_*, DEPLOY_*, DOMAIN, PROJECT_*, BRAND_*, ADMIN_*, PROXY_DIR, ...).
 
-SSH_HOST: 31.77.193.104
+SSH_HOST: platecoll.ru
 SSH_USER: root
 SSH_PORT: 22
-DOMAIN: big-vibe.hopto.org
-LETSENCRYPT_EMAIL: admin@big-vibe.hopto.org
-PROJECT_NAME: gmoreva-setup
-BRAND_TITLE: Вайбкодинг от Галеры Морева
+DOMAIN: platecoll.ru
+LETSENCRYPT_EMAIL: admin@platecoll.ru
+PROJECT_NAME: platecoll
+BRAND_TITLE: Platecoll
 # Подзаголовок под названием в хедере (пустой по умолчанию — не рендерится)
 #BRAND_SUBTITLE: ""
 BRAND_FAVICON_URL: /favicon.svg

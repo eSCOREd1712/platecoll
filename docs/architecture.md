@@ -3,7 +3,7 @@
 > Статус: черновик v1 (на подтверждении)
 > Дата: 2026-12-26
 > Основание: `tz/01-portal-mvp.md`
-> База: каркас VibeSetup UI (Nest.js + Nuxt 3 SSR + PostgreSQL + S3)
+> База: каркас Platecoll (Nest.js + Nuxt 3 SSR + PostgreSQL + S3)
 
 ## 1. Общая схема
 

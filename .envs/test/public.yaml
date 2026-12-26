@@ -15,7 +15,7 @@ PROJECT_NAME: my-project-test
 # опционально (значения по умолчанию — см. docker/deploy_ci.sh):
 # PROJECT_DIR: /opt/my-project-test
 # PROXY_DIR: /opt/nginx-proxy
-BRAND_TITLE: VibeSetup UI
+BRAND_TITLE: Platecoll
 # Подзаголовок под названием в хедере (пустой по умолчанию — не рендерится)
 #BRAND_SUBTITLE: ""
 BRAND_FAVICON_URL: /favicon.svg
