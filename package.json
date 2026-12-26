@@ -36,6 +36,8 @@
     "lint:fix": "npm run lint:fix --workspaces --if-present && eslint . --fix",
     "test:unit": "npm run test:unit --workspace=apps/backend",
     "audit": "npm audit --audit-level=high",
+    "status": "node scripts/status.mjs",
+    "status:watch": "node scripts/status.mjs --watch",
     "test": "playwright test --config=playwright.config.mts --workers=1"
   },
   "devDependencies": {

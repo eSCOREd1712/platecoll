@@ -62,3 +62,7 @@ test-results/*
 
 # research-снимки источников (локальные артефакты)
 docs/research/
+docs/status/
+scripts/status-state.json
+e2e-results.json
+tasks/.current

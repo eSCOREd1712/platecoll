@@ -1,0 +1,505 @@
+#!/usr/bin/env node
+/**
+ * Генератор статуса и трассировки (задача 18).
+ *
+ * Читает ТОЛЬКО факты репозитория (ручные статусы не используются):
+ *   - tasks/index.md        — очереди Todo/Done (источник истины порядка задач);
+ *   - tasks/done/*.md       — закрытые задачи, дата из заголовка «## Реализация (ГГГГ-ММ-ДД)»;
+ *   - tasks/.current         — номер задачи «в работе» (создаёт оркестратор; файла нет → нет 🔨);
+ *   - scripts/traceability.json — матрица AC ТЗ §4 → задача → e2e-spec → C4;
+ *   - scripts/status-state.json — гейты {lint,unit,audit}: {status,date} (обновляет оркестратор;
+ *     файла/записи нет → «не прогонялись»);
+ *   - e2e-results.json      — результаты e2e (пишет test-runner; формата: map "spec.ts"→"passed|failed",
+ *                             либо {results:{...}}, либо массив {spec|file, status}; файла нет → «не прогонялись»);
+ *   - git log -10           — последние коммиты;
+ *   - tz/01-portal-mvp.md §15 — открытые вопросы.
+ *
+ * Генерирует docs/status/TRACER.md и docs/status.html (стиль — docs/architecture.html).
+ * Запуск: `npm run status` (один раз) или `npm run status:watch` (перегенерация каждые 20 с).
+ */
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const p = (...parts) => path.join(ROOT, ...parts);
+const readIfExists = (rel) => (existsSync(p(rel)) ? readFileSync(p(rel), 'utf8') : null);
+
+// Цвет текущей итерации цветового кодирования (правило AGENTS.md).
+// Прошлый раунд (architecture.html/c4.html) — зелёный #16a34a; этот раунд — бирюзовый.
+const UPD_COLOR = '#0891b2';
+
+// ── Парсинг tasks/index.md ────────────────────────────────────────────────────
+
+export function parseTasksIndex(text) {
+  const todo = [];
+  const done = [];
+  let section = null;
+  for (const line of text.split('\n')) {
+    const h = line.match(/^##\s+(Todo|Done|NeedInfo|Errors)\b/i);
+    if (h) {
+      section = h[1].toLowerCase();
+      continue;
+    }
+    if (section !== 'todo' && section !== 'done') continue;
+    const item = line.match(/^\s*-\s*\[(\d+)\.md\]\((?:done\/)?(\d+)\.md\)\s*—\s*(.+?)\s*$/);
+    if (!item) continue;
+    const num = item[1];
+    const title = item[3];
+    if (section === 'todo') {
+      todo.push({ num, title });
+    } else {
+      const dateMatch = title.match(/\((\d{4}-\d{2}-\d{2})\)\s*$/);
+      done.push({ num, title: title.replace(/\s*\(\d{4}-\d{2}-\d{2}\)\s*$/, ''), date: dateMatch ? dateMatch[1] : null });
+    }
+  }
+  return { todo, done };
+}
+
+// Дата выполнения — из «## Реализация (ГГГГ-ММ-ДД)» в tasks/done/<num>.md (фолбэк — дата в index.md).
+function doneDateFromTaskFile(num, fallback) {
+  const text = readIfExists(`tasks/done/${num}.md`);
+  if (text) {
+    const m = text.match(/##\s*Реализация\s*\((\d{4}-\d{2}-\d{2})\)/);
+    if (m) return m[1];
+  }
+  return fallback;
+}
+
+function currentTaskNumber() {
+  const raw = readIfExists('tasks/.current');
+  if (!raw) return null;
+  const m = raw.trim().match(/(\d+)/);
+  return m ? m[1] : null;
+}
+
+// ── Гейты и e2e-результаты ────────────────────────────────────────────────────
+
+const GATES = ['lint', 'unit', 'audit'];
+
+function normalizeGate(entry) {
+  if (!entry) return { status: null, date: null };
+  if (typeof entry === 'string') return { status: entry, date: null };
+  return { status: entry.status ?? entry.result ?? null, date: entry.date ?? null };
+}
+
+function loadGates() {
+  const raw = readIfExists('scripts/status-state.json');
+  const state = raw ? JSON.parse(raw) : {};
+  return Object.fromEntries(GATES.map((g) => [g, normalizeGate(state[g])]));
+}
+
+// Ключи спеков нормализуем к basename; поддерживаем map / {results} / массив.
+function specKey(name) {
+  return path.basename(String(name)).replace(/\.spec\.ts$/, '') + '.spec.ts';
+}
+
+function normalizeE2eResults(raw) {
+  const map = new Map();
+  if (!raw || typeof raw !== 'object') return map;
+  const entries = Array.isArray(raw)
+    ? raw.map((r) => [r.spec ?? r.file ?? r.name, r.status ?? r.result])
+    : Object.entries(Array.isArray(raw.results) ? {} : raw.results ?? raw); // map или {results:{…}}
+  for (const [key, value] of entries) {
+    if (!key) continue;
+    const status = typeof value === 'string' ? value : (value && (value.status ?? value.result)) || null;
+    if (status) map.set(specKey(key), String(status).toLowerCase());
+  }
+  return map;
+}
+
+function e2eStatusFor(specName, results) {
+  if (!specName) return null; // e2e для AC не предусмотрен
+  return results.get(specKey(specName)) ?? null; // 'passed' | 'failed' | null (не прогонялся)
+}
+
+// ── Git и открытые вопросы ТЗ ─────────────────────────────────────────────────
+
+function gitLog10() {
+  try {
+    const out = execFileSync('git', ['-C', ROOT, 'log', '-10', '--pretty=format:%h\t%ad\t%s', '--date=short'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    return out
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const [hash, date, ...rest] = line.split('\t');
+        return { hash, date, subject: rest.join('\t') };
+      });
+  } catch {
+    return [];
+  }
+}
+
+function openQuestionsFromTZ() {
+  const text = readIfExists('tz/01-portal-mvp.md');
+  if (!text) return [];
+  const lines = text.split('\n');
+  const start = lines.findIndex((l) => /^##\s*15\.\s*Открытые вопросы/.test(l));
+  if (start === -1) return [];
+  const questions = [];
+  for (let i = start + 1; i < lines.length; i += 1) {
+    if (/^##\s/.test(lines[i])) break;
+    const m = lines[i].match(/^\d+\.\s+(.*)$/);
+    if (m) questions.push(m[1].trim());
+  }
+  return questions;
+}
+
+// ── Сборка модели статуса ─────────────────────────────────────────────────────
+
+export function buildModel() {
+  const indexText = readIfExists('tasks/index.md') ?? '';
+  const { todo, done } = parseTasksIndex(indexText);
+  const doneMap = new Map(done.map((t) => [t.num, { ...t, date: doneDateFromTaskFile(t.num, t.date) }]));
+  const current = currentTaskNumber();
+
+  const taskNums = [...new Set([...todo.map((t) => t.num), ...done.map((t) => t.num)])].sort();
+  const allTasks = taskNums.map((num) => {
+    if (doneMap.has(num)) return { num, title: doneMap.get(num).title, status: 'done', date: doneMap.get(num).date };
+    const t = todo.find((x) => x.num === num);
+    return {
+      num,
+      title: t ? t.title : '',
+      status: current === num ? 'current' : 'todo',
+      date: null,
+    };
+  });
+
+  const trace = JSON.parse(readIfExists('scripts/traceability.json') ?? '{"acceptanceCriteria":[]}');
+  const e2eResults = normalizeE2eResults(JSON.parse(readIfExists('e2e-results.json') ?? 'null'));
+  const gates = loadGates();
+
+  const acRows = trace.acceptanceCriteria.map((ac) => {
+    const task = allTasks.find((t) => t.num === ac.task);
+    const taskDone = Boolean(task && task.status === 'done');
+    const e2e = e2eStatusFor(ac.e2eSpec, e2eResults);
+    let status;
+    if (e2e === 'failed') status = 'failed';
+    else if (taskDone && (!ac.e2eSpec || e2e === 'passed')) status = 'covered';
+    else status = 'open';
+    return {
+      id: ac.id,
+      text: ac.text,
+      tzSection: ac.tzSection,
+      task: ac.task,
+      taskTitle: task ? task.title : '',
+      taskStatus: task ? task.status : 'missing',
+      taskDate: task ? task.date : null,
+      e2eSpec: ac.e2eSpec,
+      e2eExists: ac.e2eSpec ? existsSync(p('e2e/tests', ac.e2eSpec)) : false,
+      e2eResult: e2e,
+      c4: ac.c4,
+      status,
+    };
+  });
+
+  // Счётчики AC по компонентам C4 (container/component → {total, covered}).
+  const byComponent = new Map();
+  for (const row of acRows) {
+    const key = `${row.c4.container} / ${row.c4.component}`;
+    const agg = byComponent.get(key) ?? { total: 0, covered: 0 };
+    agg.total += 1;
+    if (row.status === 'covered') agg.covered += 1;
+    byComponent.set(key, agg);
+  }
+
+  return {
+    generatedAt: new Date(),
+    tasks: allTasks,
+    doneCount: allTasks.filter((t) => t.status === 'done').length,
+    totalCount: allTasks.length,
+    current: current ? allTasks.find((t) => t.num === current) ?? null : null,
+    acRows,
+    acCovered: acRows.filter((r) => r.status === 'covered').length,
+    acTotal: acRows.length,
+    e2ePlanned: acRows.filter((r) => r.e2eSpec).length,
+    e2ePassed: acRows.filter((r) => r.e2eResult === 'passed').length,
+    byComponent: [...byComponent.entries()].map(([name, agg]) => ({ name, ...agg })),
+    gates,
+    commits: gitLog10(),
+    openQuestions: openQuestionsFromTZ(),
+  };
+}
+
+// ── Рендер TRACER.md ──────────────────────────────────────────────────────────
+
+const emoji = { done: '✅', current: '🔨', todo: '⬜', missing: '❓' };
+const acEmoji = { covered: '✅', failed: '🔴', open: '⬜' };
+const gateLabel = (g) => (g.status ? `${g.status}${g.date ? ` (${g.date})` : ''}` : 'не прогонялись');
+const e2eLabel = (row) => {
+  if (!row.e2eSpec) return '—';
+  if (row.e2eResult === 'passed') return `✅ ${row.e2eSpec}`;
+  if (row.e2eResult === 'failed') return `🔴 ${row.e2eSpec}`;
+  return `⬜ ${row.e2eSpec}${row.e2eExists ? '' : ' (файла нет)'}`;
+};
+
+function renderTracer(m) {
+  const lines = [];
+  lines.push('# TRACER — трассировка ТЗ §4 → задачи → e2e → C4');
+  lines.push('');
+  lines.push('> Генерируется автоматически `scripts/status.mjs` из фактов репозитория. Не редактировать вручную.');
+  lines.push(`> Генерация: ${m.generatedAt.toISOString()} · источник AC: \`tz/01-portal-mvp.md\` §4 · C4: \`docs/architecture-c4.md\``);
+  lines.push('');
+  lines.push('## Сводка');
+  lines.push('');
+  lines.push(`- Задачи: **${m.doneCount}/${m.totalCount}** done${m.current ? ` · сейчас в работе: **${m.current.num}** ${m.current.title}` : ''}`);
+  lines.push(`- AC покрито: **${m.acCovered}/${m.acTotal}** (${Math.round((m.acCovered / Math.max(m.acTotal, 1)) * 100)}%)`);
+  lines.push(`- E2E: **${m.e2ePassed}/${m.e2ePlanned}** passed (спланировано спеков: ${m.e2ePlanned})`);
+  lines.push(`- Гейты: lint — ${gateLabel(m.gates.lint)} · unit — ${gateLabel(m.gates.unit)} · audit — ${gateLabel(m.gates.audit)}`);
+  lines.push('');
+  lines.push('## Матрица AC → задача → C4 → e2e → статус');
+  lines.push('');
+  lines.push('| AC | Требование (ТЗ §4) | Задача | Статус задачи | C4 (контейнер / компонент) | E2E | Статус AC |');
+  lines.push('|----|--------------------|--------|---------------|-----------------------------|-----|-----------|');
+  for (const r of m.acRows) {
+    const taskCell = `${emoji[r.taskStatus]} ${r.task}`;
+    const dateCell = r.taskDate ? ` (${r.taskDate})` : '';
+    lines.push(
+      `| ${r.id} | ${r.text} | [${r.task}.md](../tasks/${r.taskDate ? `done/${r.task}.md` : `${r.task}.md`}) ${taskCell}${dateCell} | ${r.c4.container} / ${r.c4.component} | ${e2eLabel(r)} | ${acEmoji[r.status]} |`,
+    );
+  }
+  lines.push('');
+  lines.push('## AC по компонентам C4');
+  lines.push('');
+  for (const c of m.byComponent) {
+    lines.push(`- \`${c.name}\` — AC: ${c.total}, покрыто: ${c.covered}`);
+  }
+  lines.push('');
+  lines.push('## Задачи');
+  lines.push('');
+  lines.push('| # | Задача | Статус |');
+  lines.push('|---|--------|--------|');
+  for (const t of m.tasks) {
+    lines.push(`| ${t.num} | ${t.title} | ${emoji[t.status]}${t.date ? ` ${t.date}` : ''} |`);
+  }
+  lines.push('');
+  lines.push('## Гейты');
+  lines.push('');
+  for (const g of GATES) {
+    lines.push(`- ${g}: ${gateLabel(m.gates[g])}`);
+  }
+  lines.push('');
+  lines.push('_Формат источника гейтов: `scripts/status-state.json` — `{"lint": {"status": "passed", "date": "ГГГГ-ММ-ДД"}, ...}` (обновляет оркестратор после прогонов)._');
+  lines.push('');
+  lines.push('## Последние коммиты');
+  lines.push('');
+  for (const c of m.commits) {
+    lines.push(`- \`${c.hash}\` ${c.date} — ${c.subject}`);
+  }
+  lines.push('');
+  lines.push('## Открытые вопросы (ТЗ §15)');
+  lines.push('');
+  m.openQuestions.forEach((q, i) => lines.push(`${i + 1}. ${q}`));
+  lines.push('');
+  return lines.join('\n');
+}
+
+// ── Рендер status.html (стили — из docs/architecture.html) ────────────────────
+
+const esc = (s) =>
+  String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+function progressBar(label, done, total) {
+  const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+  return `<div class="bar-row"><span class="bar-label">${esc(label)}</span><div class="bar"><div class="bar-fill" style="width:${pct}%"></div></div><b>${done}/${total}</b> <small>(${pct}%)</small></div>`;
+}
+
+function renderHtml(m) {
+  const genIso = m.generatedAt.toISOString();
+  const updLegendDate = genIso.slice(0, 10);
+  const currentBlock = m.current
+    ? `<div class="now-card upd"><span class="upd-badge">UPD</span><div class="now-emoji">🔨</div><div><b>Задача ${esc(m.current.num)}. ${esc(m.current.title)}</b><small>статус: в работе (флаг tasks/.current)</small></div></div>`
+    : `<div class="now-card idle upd"><span class="upd-badge">UPD</span><div class="now-emoji">⏸</div><div><b>Простой — ждёт команды</b><small>файл tasks/.current не задан; оркестратор ставит его перед стартом задачи</small></div></div>`;
+
+  const gateCards = GATES.map((g) => {
+    const gate = m.gates[g];
+    const cls = gate.status === 'passed' ? 'g' : gate.status ? 'o' : 'n';
+    return `<div class="gate ${cls}"><b>${g}</b><small>${esc(gateLabel(gate))}</small></div>`;
+  }).join('');
+
+  const matrixRows = m.acRows
+    .map((r) => {
+      const plateCls = r.status === 'covered' ? 'pub' : r.status === 'failed' ? 'fail' : 'wait';
+      const plateTxt = r.status === 'covered' ? '✅ покрыт' : r.status === 'failed' ? '🔴 e2e failed' : '⬜ ожидает';
+      const taskLink = r.taskDate ? `done/${r.task}.md` : `${r.task}.md`;
+      return `<tr>
+      <td><code>${r.id}</code></td>
+      <td>${esc(r.text)}</td>
+      <td><a href="../tasks/${taskLink}">${r.task}.md</a> ${emoji[r.taskStatus]}${r.taskDate ? `<br><small>${r.taskDate}</small>` : ''}</td>
+      <td><span class="tag">${esc(r.c4.container)}</span><br><small>${esc(r.c4.component)}</small></td>
+      <td>${esc(e2eLabel(r))}</td>
+      <td><span class="pill ${plateCls}">${plateTxt}</span></td>
+    </tr>`;
+    })
+    .join('\n');
+
+  const compChips = m.byComponent
+    .map((c) => `<div class="mod"><b>${esc(c.name)}</b><small>AC: ${c.total} · покрыто: ${c.covered}</small></div>`)
+    .join('\n');
+
+  const taskRows = m.tasks
+    .map(
+      (t) =>
+        `<tr><td>${t.num}</td><td>${esc(t.title)}</td><td>${emoji[t.status]}${t.date ? ` ${t.date}` : ''}</td></tr>`,
+    )
+    .join('\n');
+
+  const commitRows = m.commits
+    .map((c) => `<tr><td><code>${esc(c.hash)}</code></td><td>${esc(c.date)}</td><td>${esc(c.subject)}</td></tr>`)
+    .join('\n');
+
+  const questions = m.openQuestions.map((q) => `<li>${esc(q)}</li>`).join('\n');
+
+  return `<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="refresh" content="30">
+<title>platecoll — статус проекта</title>
+<style>
+  :root{
+    --bg:#f4f6fa; --card:#ffffff; --ink:#1a2332; --muted:#64748b;
+    --accent:#2563eb; --accent-soft:#dbeafe; --green:#059669; --green-soft:#d1fae5;
+    --orange:#d97706; --orange-soft:#fef3c7; --purple:#7c3aed; --purple-soft:#ede9fe;
+    --red:#dc2626; --red-soft:#fee2e2; --border:#e2e8f0; --radius:14px;
+    --upd-round:${UPD_COLOR}; /* цвет текущего раунда цветового кодирования (AGENTS.md) */
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--ink);padding:32px 16px;line-height:1.45}
+  .wrap{max-width:1200px;margin:0 auto}
+  h1{font-size:26px;margin-bottom:4px}
+  .sub{color:var(--muted);font-size:14px;margin-bottom:28px}
+  h2{font-size:18px;margin:36px 0 14px;display:flex;align-items:center;gap:8px}
+  h2::before{content:'';width:4px;height:18px;background:var(--accent);border-radius:2px}
+  .node,.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;box-shadow:0 1px 3px rgba(16,24,40,.06)}
+  table{width:100%;border-collapse:collapse;background:var(--card);border-radius:var(--radius);overflow:hidden;box-shadow:0 1px 3px rgba(16,24,40,.06);font-size:13px}
+  th{background:#f1f5f9;text-align:left;padding:9px 12px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+  td{padding:9px 12px;border-top:1px solid var(--border);vertical-align:top}
+  td code{font-family:'SF Mono',Menlo,monospace;font-size:12px;background:#f1f5f9;padding:1px 5px;border-radius:4px}
+  a{color:var(--accent)}
+  small{color:var(--muted)}
+  .pill{display:inline-block;font-size:10.5px;padding:2px 9px;border-radius:20px;font-weight:600;white-space:nowrap}
+  .pub{background:var(--green-soft);color:#065f46}
+  .fail{background:var(--red-soft);color:#991b1b}
+  .wait{background:#f1f5f9;color:#475569}
+  .tag{display:inline-block;font-size:10.5px;padding:2px 8px;border-radius:20px;background:var(--accent-soft);color:#1e40af;white-space:nowrap}
+  .bars{display:flex;flex-direction:column;gap:10px}
+  .bar-row{display:flex;align-items:center;gap:10px;font-size:14px}
+  .bar-label{min-width:170px;color:var(--muted);font-size:13px}
+  .bar{flex:1;height:12px;background:#eef2f7;border-radius:8px;overflow:hidden}
+  .bar-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--green));border-radius:8px}
+  .now-card{display:flex;align-items:center;gap:16px;padding:18px 20px}
+  .now-card b{font-size:18px}
+  .now-emoji{font-size:34px}
+  .now-card.idle{background:#f8fafc}
+  .gates{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+  .gate{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px 14px;border-left:4px solid #94a3b8}
+  .gate b{display:block;font-size:14px;text-transform:uppercase}
+  .gate.g{border-left-color:var(--green)} .gate.o{border-left-color:var(--orange)} .gate.n{border-left-color:#94a3b8}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+  .mod{background:var(--card);border:1px solid var(--border);border-left:4px solid var(--accent);border-radius:10px;padding:10px 14px}
+  .mod b{font-size:13px}
+  .q{background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:10px 14px;font-size:13.5px}
+  .q ol{margin:6px 0 0 20px} .q li{margin:4px 0}
+  footer{margin-top:40px;color:var(--muted);font-size:12px;text-align:center}
+
+  /* — Правило цветового кодирования обновлений (AGENTS.md): бейдж UPD + рамка цвета раунда — */
+  .upd{position:relative;border:2px solid var(--upd-round) !important;border-radius:12px}
+  .upd-badge{position:absolute;top:-9px;right:-6px;font-size:9px;font-weight:800;letter-spacing:.06em;color:#fff;background:var(--upd-round);border-radius:8px;padding:1px 7px;z-index:3;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+  .legend-upd{margin-top:8px;font-size:11.5px;color:#475569;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:8px 12px;display:inline-block}
+  .legend-upd b{color:#15803d}
+  .round-swatch{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--upd-round);vertical-align:middle}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>platecoll — статус проекта и трассировка ТЗ</h1>
+  <div class="sub">Генерируется <code>scripts/status.mjs</code> из фактов репозитория · генерация: ${esc(genIso)} · AC: <code>tz/01-portal-mvp.md</code> §4 · C4: <code>docs/architecture-c4.md</code></div>
+
+  <h2>Прогресс</h2>
+  <div class="card upd"><span class="upd-badge">UPD</span>
+    <div class="bars">
+      ${progressBar('Задачи (done/всего)', m.doneCount, m.totalCount)}
+      ${progressBar('Acceptance criteria (ТЗ §4)', m.acCovered, m.acTotal)}
+      ${progressBar('E2E (passed/спланировано)', m.e2ePassed, m.e2ePlanned)}
+    </div>
+  </div>
+
+  <h2>Сейчас в работе</h2>
+  ${currentBlock}
+
+  <h2>Гейты качества</h2>
+  <div class="gates upd"><span class="upd-badge">UPD</span>${gateCards}</div>
+  <p><small>Источники: <code>scripts/status-state.json</code> (гейты), <code>e2e-results.json</code> (e2e). Нет записи — «не прогонялись». Автообновление страницы: meta refresh 30 с.</small></p>
+
+  <h2>Матрица трассировки: AC → задача → C4 → e2e → статус</h2>
+  <div class="card upd"><span class="upd-badge">UPD</span>
+    <table>
+      <tr><th>AC</th><th>Требование (ТЗ §4)</th><th>Задача</th><th>C4</th><th>E2E</th><th>Статус</th></tr>
+      ${matrixRows}
+    </table>
+  </div>
+  <p><small>Покрытие AC: <b>${m.acCovered}/${m.acTotal}</b> (${Math.round((m.acCovered / Math.max(m.acTotal, 1)) * 100)}%). ✅ = задача done и (e2e не предусмотрен или passed); 🔴 = e2e failed; ⬜ = ожидает.</small></p>
+
+  <h2>AC по модулям C4</h2>
+  <div class="grid upd"><span class="upd-badge">UPD</span>
+    ${compChips}
+  </div>
+
+  <h2>Задачи</h2>
+  <table>
+    <tr><th>#</th><th>Задача</th><th>Статус</th></tr>
+    ${taskRows}
+  </table>
+
+  <h2>Последние коммиты</h2>
+  <table>
+    <tr><th>Хеш</th><th>Дата</th><th>Сообщение</th></tr>
+    ${commitRows}
+  </table>
+
+  <h2>Открытые вопросы (ТЗ §15)</h2>
+  <div class="q"><b>Требуют решения:</b>
+    <ol>
+      ${questions}
+    </ol>
+  </div>
+
+  <div class="legend-upd"><b>Легенда обновлений:</b>
+    <span class="round-swatch"></span> ${esc(updLegendDate)} — задача 18: создан дашборд статуса и TRACER (<code>docs/status.html</code>, <code>docs/status/TRACER.md</code>); все блоки отмечены бейджем UPD цветом этого раунда. Прошлый раунд (architecture.html/c4.html) — зелёный <code>#16a34a</code>.
+  </div>
+
+  <footer>platecoll · статус v1 · автообновление каждые 30 с (meta refresh) · перегенерация: npm run status / status:watch</footer>
+</div>
+</body>
+</html>
+`;
+}
+
+// ── Запись результатов ────────────────────────────────────────────────────────
+
+function generate() {
+  const m = buildModel();
+  mkdirSync(p('docs/status'), { recursive: true });
+  writeFileSync(p('docs/status/TRACER.md'), renderTracer(m), 'utf8');
+  writeFileSync(p('docs/status.html'), renderHtml(m), 'utf8');
+  console.log(
+    `[status] сгенерировано ${new Date().toISOString()} · задачи ${m.doneCount}/${m.totalCount} · AC ${m.acCovered}/${m.acTotal} · e2e ${m.e2ePassed}/${m.e2ePlanned}`,
+  );
+  return m;
+}
+
+// Генерация при прямом запуске (импорт модуля — только ради тестируемых функций-парсеров).
+if (process.argv[1] && path.resolve(process.argv[1]) === p('scripts/status.mjs')) {
+  generate();
+  const watch = process.argv.includes('--watch') || process.argv.includes('-w');
+  if (watch) {
+    console.log('[status] watch-режим: перегенерация каждые 20 с (Ctrl+C для выхода)');
+    setInterval(generate, 20_000);
+  }
+}

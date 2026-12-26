@@ -1,0 +1,142 @@
+{
+  "$comment": "Манифест трассировки задачи 18. Источник AC: tz/01-portal-mvp.md §4 (17 пунктов). Статусы здесь НЕ хранятся — их выводит scripts/status.mjs из фактов (tasks/done, e2e/tests, e2e-results.json). e2eSpec — имя PLANИРУЕМОГО файла в e2e/tests/ (null = e2e не предусмотрен для AC). c4 — контейнер/компонент по docs/architecture-c4.md.",
+  "source": "tz/01-portal-mvp.md §4",
+  "acceptanceCriteria": [
+    {
+      "id": "AC-01",
+      "text": "GET /api/catalog/countries возвращает список стран каталога без авторизации",
+      "tzSection": "§4",
+      "task": "03",
+      "e2eSpec": "catalog-countries.spec.ts",
+      "c4": { "container": "Backend API", "component": "CatalogModule" }
+    },
+    {
+      "id": "AC-02",
+      "text": "Страница типа /plates/:id без входа: атрибуты, фото-эталон и витрина (счётчики/списки)",
+      "tzSection": "§4",
+      "task": "11",
+      "e2eSpec": "plate-page-public.spec.ts",
+      "c4": { "container": "Frontend", "component": "Страницы (публичные): /plates/:slug" }
+    },
+    {
+      "id": "AC-03",
+      "text": "Регистрация: аккаунт неактивен + письмо; переход по ссылке активирует; вход неактивного → 403",
+      "tzSection": "§4",
+      "task": "07",
+      "e2eSpec": "auth-register.spec.ts",
+      "c4": { "container": "Backend API", "component": "AuthModule + MailerModule" }
+    },
+    {
+      "id": "AC-04",
+      "text": "POST /api/collections/instances {plateTypeId,number,photos[1..2],status} → 201; статус вне набора → 400",
+      "tzSection": "§4",
+      "task": "05",
+      "e2eSpec": "collections-instance.spec.ts",
+      "c4": { "container": "Backend API", "component": "CollectionsModule" }
+    },
+    {
+      "id": "AC-05",
+      "text": "Экземпляр без фото → 400; с 3+ фото → 400",
+      "tzSection": "§4",
+      "task": "05",
+      "e2eSpec": "collections-photos.spec.ts",
+      "c4": { "container": "Backend API", "component": "CollectionsModule" }
+    },
+    {
+      "id": "AC-06",
+      "text": "Витрина на странице типа: разделы «в коллекциях», «хочу купить», «продают» с корректными данными из БД",
+      "tzSection": "§4",
+      "task": "06",
+      "e2eSpec": "showcase-sections.spec.ts",
+      "c4": { "container": "Backend API", "component": "CatalogModule (витрина: owners/want/sale)" }
+    },
+    {
+      "id": "AC-07",
+      "text": "Объявление «продам»: цена RUB отображается в USD/EUR по курсу (курс админа | курс ЦБ) × (1 + %), % дефолт 10",
+      "tzSection": "§4",
+      "task": "06",
+      "e2eSpec": "sale-price-conversion.spec.ts",
+      "c4": { "container": "Backend API", "component": "ListingsModule + API ЦБ РФ" }
+    },
+    {
+      "id": "AC-08",
+      "text": "Внутренние сообщения: отправка → получение в ЛК получателя; непрочитанные подсвечиваются",
+      "tzSection": "§4",
+      "task": "08",
+      "e2eSpec": "messages.spec.ts",
+      "c4": { "container": "Backend API", "component": "MessagesModule" }
+    },
+    {
+      "id": "AC-09",
+      "text": "Форма обратной связи только авторизованным (иначе 401/редирект); сообщение в админке + дубль на email админа",
+      "tzSection": "§4",
+      "task": "08",
+      "e2eSpec": "feedback.spec.ts",
+      "c4": { "container": "Backend API", "component": "FeedbackModule + MailerModule" }
+    },
+    {
+      "id": "AC-10",
+      "text": "Редкость: 0 владельцев = 10; при появлении владельцев снижается по шкале 0–10; ручной override админа не перетирается",
+      "tzSection": "§4",
+      "task": "09",
+      "e2eSpec": "rarity.spec.ts",
+      "c4": { "container": "Backend API", "component": "RarityModule" }
+    },
+    {
+      "id": "AC-11",
+      "text": "Импорт-парсер создаёт записи справочника (страна-период-тип) с фото-эталоном; повторный запуск без дубликатов (idempotent)",
+      "tzSection": "§4",
+      "task": "04",
+      "e2eSpec": "import-idempotent.spec.ts",
+      "c4": { "container": "Backend API", "component": "ImportModule" }
+    },
+    {
+      "id": "AC-12",
+      "text": "Админ добавляет источник-референс и отключает существующий; запуск импорта по отключённому источнику → 400",
+      "tzSection": "§4",
+      "task": "04",
+      "e2eSpec": "import-sources.spec.ts",
+      "c4": { "container": "Backend API", "component": "ImportModule" }
+    },
+    {
+      "id": "AC-13",
+      "text": "«Проверить ресурс»: отчёт (доступность, страницы, новые/изменённые записи, ошибки) БЕЗ изменения данных (dry-run)",
+      "tzSection": "§4",
+      "task": "04",
+      "e2eSpec": "import-dryrun.spec.ts",
+      "c4": { "container": "Backend API", "component": "ImportModule" }
+    },
+    {
+      "id": "AC-14",
+      "text": "Автосинхронизаций источников по расписанию нет — импорт только первично и по ручному запросу админа",
+      "tzSection": "§4",
+      "task": "04",
+      "e2eSpec": null,
+      "c4": { "container": "Backend API", "component": "ImportModule" }
+    },
+    {
+      "id": "AC-15",
+      "text": "Интерфейс RU по умолчанию; переключение EN переводит интерфейс; контент справочника на EN через автоматический перевод",
+      "tzSection": "§4",
+      "task": "10",
+      "e2eSpec": "i18n-locale.spec.ts",
+      "c4": { "container": "Backend API", "component": "I18nContentModule" }
+    },
+    {
+      "id": "AC-16",
+      "text": "Поиск/фильтры справочника: страна, период, тип, регион, редкость, форма — корректные результаты",
+      "tzSection": "§4",
+      "task": "03",
+      "e2eSpec": "catalog-filters.spec.ts",
+      "c4": { "container": "Backend API", "component": "CatalogModule" }
+    },
+    {
+      "id": "AC-17",
+      "text": "Деплой: https://platecoll.ru отвечает 200 по HTTPS, /api/health = OK; код опубликован в GitHub eSCOREd1712/platecoll",
+      "tzSection": "§4",
+      "task": "14",
+      "e2eSpec": "deploy-health.spec.ts",
+      "c4": { "container": "edge-nginx", "component": "Деплой: HTTPS + /api/health" }
+    }
+  ]
+}
