@@ -43,7 +43,7 @@
       "text": "POST /api/collections/instances {plateTypeId,number,photos[1..2],status} → 201; статус вне набора → 400",
       "tzSection": "§4",
       "task": "05",
-      "e2eSpec": "collections-instance.spec.ts",
+      "e2eSpec": "collections.spec.ts",
       "c4": {
         "container": "Backend API",
         "component": "CollectionsModule"
@@ -55,7 +55,7 @@
       "text": "Экземпляр без фото → 400; с 3+ фото → 400",
       "tzSection": "§4",
       "task": "05",
-      "e2eSpec": "collections-photos.spec.ts",
+      "e2eSpec": "collections.spec.ts",
       "c4": {
         "container": "Backend API",
         "component": "CollectionsModule"
