@@ -34,17 +34,17 @@
 <body>
 <div class="wrap">
   <h1>platecoll — пункты ТЗ и реальный % выполнения</h1>
-  <div class="sub">Источник: acceptance criteria задач ([x]/[ ]) → каждый пункт ТЗ §4 · обновление: meta refresh 30с · генерация: 2026-12-26T22:09:56.451Z</div>
+  <div class="sub">Источник: acceptance criteria задач ([x]/[ ]) → каждый пункт ТЗ §4 · обновление: meta refresh 30с · генерация: 2026-12-26T22:44:42.502Z</div>
 
   <h2>Общий прогресс проекта (главный показатель)</h2>
   <div class="card">
-    <div class="big"><b>12%</b><small>ИТОГО ПО ПРОЕКТУ = пункты ТЗ §4 закрыто (2 из 17 AC)</small></div>
+    <div class="big"><b>35%</b><small>ИТОГО ПО ПРОЕКТУ = пункты ТЗ §4 закрыто (6 из 17 AC)</small></div>
     <div class="bars" style="margin-top:12px">
-      <div class="bar-row"><span class="bar-label"><b>ИТОГО ПО ПРОЕКТУ (ТЗ §4, AC: 17) — главный показатель</b></span><div class="bar"><div class="bar-fill part" style="width:12%"></div></div><b>12%</b></div>
-      <div class="bar-row"><span class="bar-label">Справочно: все задачи с чекбоксами (18)</span><div class="bar"><div class="bar-fill part" style="width:22%"></div></div><b>22%</b></div>
+      <div class="bar-row"><span class="bar-label"><b>ИТОГО ПО ПРОЕКТУ (ТЗ §4, AC: 17) — главный показатель</b></span><div class="bar"><div class="bar-fill part" style="width:35%"></div></div><b>35%</b></div>
+      <div class="bar-row"><span class="bar-label">Справочно: все задачи с чекбоксами (18)</span><div class="bar"><div class="bar-fill part" style="width:28%"></div></div><b>28%</b></div>
     </div>
     <p style="margin-top:10px"><small>Справочная строка включает подготовительные этапы (3/4 завершено — каркас, БД, гейты, дашборд) и поэтому выше главного: главный показатель — только ТЗ §4.</small></p>
-    <div class="bars" style="margin-top:8px"><div class="bar-row"><span class="bar-label">Итого ТЗ §4 (AC: 17)</span><div class="bar"><div class="bar-fill part" style="width:12%"></div></div><b>12%</b></div></div>
+    <div class="bars" style="margin-top:8px"><div class="bar-row"><span class="bar-label">Итого ТЗ §4 (AC: 17)</span><div class="bar"><div class="bar-fill part" style="width:35%"></div></div><b>35%</b></div></div>
   </div>
 
   <h2>Пункты ТЗ → задачи → C4 → процент</h2>
@@ -133,34 +133,34 @@
 <tr>
       <td><code>AC-11</code></td>
       <td>Справочник наполняется с сайтов-источников с фото-эталонами; без дублей<br><small>Импорт-парсер создаёт записи справочника (страна-период-тип) с фото-эталоном; повторный запуск без дубликатов (idempotent)</small></td>
-      <td><a href="tasks/04.md">04</a> <small>⬜ в очереди</small></td>
+      <td><a href="tasks/done/04.md">04</a> <small>✅ закрыта</small></td>
       <td><span class="tag">Backend API</span><br><small>ImportModule</small></td>
-      <td><small>0/5</small> <b>0%</b></td>
-      <td><div class="bar"><div class="bar-fill none" style="width:0%"></div></div></td>
+      <td><small>5/5</small> <b>100%</b></td>
+      <td><div class="bar"><div class="bar-fill full" style="width:100%"></div></div></td>
     </tr>
 <tr>
       <td><code>AC-12</code></td>
       <td>Админ управляет списком сайтов-источников; отключённый не работает<br><small>Админ добавляет источник-референс и отключает существующий; запуск импорта по отключённому источнику → 400</small></td>
-      <td><a href="tasks/04.md">04</a> <small>⬜ в очереди</small></td>
+      <td><a href="tasks/done/04.md">04</a> <small>✅ закрыта</small></td>
       <td><span class="tag">Backend API</span><br><small>ImportModule</small></td>
-      <td><small>0/5</small> <b>0%</b></td>
-      <td><div class="bar"><div class="bar-fill none" style="width:0%"></div></div></td>
+      <td><small>5/5</small> <b>100%</b></td>
+      <td><div class="bar"><div class="bar-fill full" style="width:100%"></div></div></td>
     </tr>
 <tr>
       <td><code>AC-13</code></td>
       <td>«Проверить ресурс» — отчёт без изменений данных<br><small>«Проверить ресурс»: отчёт (доступность, страницы, новые/изменённые записи, ошибки) БЕЗ изменения данных (dry-run)</small></td>
-      <td><a href="tasks/04.md">04</a> <small>⬜ в очереди</small></td>
+      <td><a href="tasks/done/04.md">04</a> <small>✅ закрыта</small></td>
       <td><span class="tag">Backend API</span><br><small>ImportModule</small></td>
-      <td><small>0/5</small> <b>0%</b></td>
-      <td><div class="bar"><div class="bar-fill none" style="width:0%"></div></div></td>
+      <td><small>5/5</small> <b>100%</b></td>
+      <td><div class="bar"><div class="bar-fill full" style="width:100%"></div></div></td>
     </tr>
 <tr>
       <td><code>AC-14</code></td>
       <td>Автообновления источников нет — только первичное наполнение и запуск админом<br><small>Автосинхронизаций источников по расписанию нет — импорт только первично и по ручному запросу админа</small></td>
-      <td><a href="tasks/04.md">04</a> <small>⬜ в очереди</small></td>
+      <td><a href="tasks/done/04.md">04</a> <small>✅ закрыта</small></td>
       <td><span class="tag">Backend API</span><br><small>ImportModule</small></td>
-      <td><small>0/5</small> <b>0%</b></td>
-      <td><div class="bar"><div class="bar-fill none" style="width:0%"></div></div></td>
+      <td><small>5/5</small> <b>100%</b></td>
+      <td><div class="bar"><div class="bar-fill full" style="width:100%"></div></div></td>
     </tr>
 <tr>
       <td><code>AC-15</code></td>
