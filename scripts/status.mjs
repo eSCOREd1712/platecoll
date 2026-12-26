@@ -413,7 +413,8 @@ function renderC4Matrix(m) {
   <div class="sub">Каждый элемент архитектуры ↔ его задачи ↔ пункты ТЗ §4 с процентом · обновление: meta refresh 30с · генерация: ${esc(m.generatedAt.toISOString())}</div>
 
   <div class="card" style="margin-bottom:18px">
-    <div class="bars">${bars('Весь проект (18 задач)', projectPct, 'По пунктам ТЗ (§4, AC: ' + m.acTotal + ')', overallPct)}</div>
+    <div class="bars">${bars('Прогресс ТЗ (§4, AC: ' + m.acTotal + ') — главный показатель', overallPct, 'Подготовительные этапы (не % продукта): завершено ' + prepDoneLabel(m), 0)}</div>
+    <p><small>Подготовка (каркас/БД/гейты/дашборд) не считается прогрессом продукта — только готовностью к задачам 03+.</small></p>
   </div>
 
   <h2>Контейнеры (L2)</h2>
@@ -426,6 +427,14 @@ function renderC4Matrix(m) {
 </div>
 </body>
 </html>`;
+}
+
+
+function prepDoneLabel(m) {
+  const prep = ['01','02','17','18'];
+  const done = prep.filter((n) => (m.taskProgress[n]?.total ?? 0) > 0 && (m.taskProgress[n]?.done ?? 0) === m.taskProgress[n]?.total && m.tasks.find((t) => t.num === n)?.status === 'done').length;
+  const cur = prep.some((n) => m.tasks.find((t) => t.num === n)?.status === 'current');
+  return `${done}/4 завершено${cur ? ' (дашборд — в работе)' : ''}`;
 }
 
 // ── Рендер дашборда «ТЗ ↔ реальный процент» (tz-progress.html) ─────────────────
@@ -527,14 +536,11 @@ function renderTzProgress(m) {
   <h1>platecoll — пункты ТЗ и реальный % выполнения</h1>
   <div class="sub">Источник: acceptance criteria задач ([x]/[ ]) → каждый пункт ТЗ §4 · обновление: meta refresh 30с · генерация: ${esc(m.generatedAt.toISOString())}</div>
 
-  <h2>Общий прогресс проекта</h2>
+  <h2>Прогресс ТЗ (главный показатель)</h2>
   <div class="card">
-    <div class="big"><b>${projectPct}%</b><small>средний чекбокс-прогресс по всем ${allProg.length} задачам (включая подготовительные)</small></div>
-    <div class="bars" style="margin-top:12px">
-      <div class="bar-row"><span class="bar-label">Весь проект (18 задач)</span><div class="bar"><div class="bar-fill ${projectPct === 100 ? 'full' : projectPct > 0 ? 'part' : ''}" style="width:${projectPct}%"></div></div><b>${projectPct}%</b></div>
-      <div class="bar-row"><span class="bar-label">По пунктам ТЗ (§4, AC: ${rows.length})</span><div class="bar"><div class="bar-fill ${overallPct === 100 ? 'full' : overallPct > 0 ? 'part' : ''}" style="width:${overallPct}%"></div></div><b>${overallPct}%</b></div>
-    </div>
-    <p><small><b>Почему различаются:</b> пункты ТЗ §4 закрываются фичевыми задачами 03–14 (ещё в очереди — 0%). Готовая подготовка (каркас, БД, гейты, дашборд) входит в «весь проект» — см. секцию ниже.</small></p>
+    <div class="big"><b>${overallPct}%</b><small>выполнение пунктов ТЗ §4 (${rows.length} AC) — единственный прогресс продукта</small></div>
+    <div class="bars" style="margin-top:12px">${sectionBars}</div>
+    <p style="margin-top:10px"><small><b>Подготовка (не прогресс ТЗ, а готовность площадки):</b> ${prepDoneLabel(m)} — каркас ✅, БД ✅, гейты качества ✅, дашборд 🔨. Без неё реализация задач 03+ невозможна; в % продукта она не засчитывается.</small></p>
   </div>
 
   <h2>Сводка по разделам ТЗ</h2>
