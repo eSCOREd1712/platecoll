@@ -305,6 +305,111 @@ export function buildModel() {
   };
 }
 
+// ── Матрица C4 ↔ ТЗ (полное соответствие) ─────────────────────────────────────
+
+function buildC4Matrix(m) {
+  const taskPct = (num) => {
+    const tp = m.taskProgress[num];
+    if (!tp || tp.total === 0) return null;
+    return Math.round((tp.done / tp.total) * 100);
+  };
+  const taskInfo = (num) => {
+    const t = m.tasks.find((x) => x.num === num);
+    const acs = m.acRows.filter((r) => r.task === num).map((r) => ({ id: r.id, biz: r.biz ?? r.text, pct: taskPct(num) ?? 0 }));
+    const st = t ? t.status : 'missing';
+    const pct = taskPct(num);
+    return { num, title: t ? t.title : '', status: st, pct, acs };
+  };
+  const C4_CONTAINERS = [
+    { label: 'edge-nginx (LB)', tasks: [] },
+    { label: 'Frontend (Nuxt SSR)', tasks: ['10', '11', '12', '15'] },
+    { label: 'Backend API (Nest)', tasks: ['03', '04', '05', '06', '07', '08', '09', '17'] },
+    { label: 'PostgreSQL 16', tasks: ['02'] },
+    { label: 'MinIO (S3)', tasks: ['14'] },
+    { label: 'SMTP / ЦБ / перевод', tasks: ['14'] },
+  ];
+  const C4_COMPONENTS = m.c4Components.map((c) => ({ label: c.label, tasks: [c.task] }));
+  const buildRow = ({ label, tasks }) => {
+    const infos = tasks.map(taskInfo);
+    const pcts = infos.map((i) => i.pct).filter((p) => p != null);
+    const pct = pcts.length ? Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length) : (label.includes('edge-nginx') ? 100 : null);
+    const acs = infos.flatMap((i) => i.acs);
+    return { label, tasks: infos, acs, pct };
+  };
+  return {
+    containers: C4_CONTAINERS.map(buildRow),
+    components: C4_COMPONENTS.map(buildRow),
+  };
+}
+
+function renderC4Matrix(m) {
+  const rowsHtml = (rows) =>
+    rows
+      .map((r) => {
+        const pctText = r.pct == null ? '—' : `${r.pct}%`;
+        const cls = r.pct === 100 ? 'full' : r.pct > 0 ? 'part' : 'none';
+        const taskChips = r.tasks
+          .map((t) => `<span class="tag">${emoji[t.status] ?? ''} ${esc(t.num)}</span>`)
+          .join(' ');
+        const acList = r.acs.length
+          ? r.acs.map((a) => `<li><code>${esc(a.id)}</code> ${esc(a.biz)} <small><b>${a.pct}%</b></small></li>`).join('')
+          : '<li><small>— нет прямых пунктов ТЗ (инфраструктура)</small></li>';
+        return `<div class="row ${cls}">
+        <div class="rowhead"><b>${esc(r.label)}</b><span class="pill ${cls}">${pctText}</span><div><small>${taskChips || 'каркас'}</small></div></div>
+        <ul>${acList}</ul>
+      </div>`;
+      })
+      .join('\n');
+  const mx = m.c4Matrix;
+  return `<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="refresh" content="30">
+<title>platecoll — матрица C4 ↔ ТЗ</title>
+<style>
+  :root{--bg:#f4f6fa;--card:#fff;--ink:#1a2332;--muted:#64748b;--accent:#2563eb;--green:#059669;--orange:#d97706;--border:#e2e8f0;--radius:14px}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--ink);padding:32px 16px;line-height:1.45}
+  .wrap{max-width:1100px;margin:0 auto}
+  h1{font-size:25px;margin-bottom:4px}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:22px}
+  h2{font-size:17px;margin:28px 0 12px;border-left:4px solid var(--accent);padding-left:10px}
+  .row{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px 16px;margin-bottom:10px}
+  .row.full{border-left:5px solid var(--green);background:#f0fdf4}
+  .row.part{border-left:5px solid var(--accent)}
+  .row.none{border-left:5px solid #cbd5e1;opacity:.85}
+  .rowhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+  .rowhead small{display:inline-flex;gap:6px;flex-wrap:wrap}
+  .pill{font-size:11px;padding:2px 10px;border-radius:20px;font-weight:700}
+  .pill.full{background:#d1fae5;color:#065f46}
+  .pill.part{background:#dbeafe;color:#1e40af}
+  .pill.none{background:#f1f5f9;color:#64748b}
+  ul{margin-left:22px}
+  li{margin:3px 0;font-size:13.5px}
+  .tag{font-size:10.5px;padding:2px 8px;border-radius:20px;background:#f1f5f9;color:#475569;white-space:nowrap}
+  code{font-family:'SF Mono',Menlo,monospace;font-size:11.5px;background:#f1f5f9;padding:1px 5px;border-radius:4px}
+  footer{margin-top:30px;color:var(--muted);font-size:12px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>platecoll — полное соответствие C4 ↔ ТЗ</h1>
+  <div class="sub">Каждый элемент архитектуры ↔ его задачи ↔ пункты ТЗ §4 с процентом · обновление: meta refresh 30с · генерация: ${esc(m.generatedAt.toISOString())}</div>
+
+  <h2>Контейнеры (L2)</h2>
+  ${rowsHtml(mx.containers)}
+
+  <h2>Компоненты backend/frontend (L3)</h2>
+  ${rowsHtml(mx.components)}
+
+  <footer>platecoll · c4-matrix v1 · ключ соединения: номер задачи (traceability.json ↔ C4-карты) · не редактировать вручную</footer>
+</div>
+</body>
+</html>`;
+}
+
 // ── Рендер дашборда «ТЗ ↔ реальный процент» (tz-progress.html) ─────────────────
 
 function renderTzProgress(m) {
@@ -740,9 +845,11 @@ function renderHtml(m) {
 function generate() {
   const m = buildModel();
   mkdirSync(p('docs/status'), { recursive: true });
+  const c4Matrix = buildC4Matrix(m);
   writeFileSync(p('docs/status/TRACER.md'), renderTracer(m), 'utf8');
   writeFileSync(p('docs/status.html'), renderHtml(m), 'utf8');
   writeFileSync(p('docs/tz-progress.html'), renderTzProgress(m), 'utf8');
+  writeFileSync(p('docs/c4-matrix.html'), renderC4Matrix({ ...m, c4Matrix }), 'utf8');
   // Оверлей для docs/c4.html: статусы/проценты по блокам C4 (обновляется watch'ем каждые 20с).
   const byLabel = {};
   for (const c of m.c4Components) byLabel[c.label] = { status: c.status, task: c.task };
