@@ -17,10 +17,10 @@ export class EmailActivationEntity {
   @Column({ type: 'varchar', length: 128, unique: true })
   token: string;
 
-  @Column({ type: 'datetime' })
+  @Column()
   expiresAt: Date;
 
   /** Момент использования;null — токен ещё не активирован. */
-  @Column({ type: 'datetime', nullable: true })
+  @Column({ nullable: true })
   usedAt: Date | null;
 }

@@ -61,7 +61,7 @@ export class PlateTypeEntity {
   sourceRef: string | null;
 
   /** Когда запись создана импортом;null — заведено вручную. */
-  @Column({ type: 'datetime', nullable: true })
+  @Column({ nullable: true })
   importedAt: Date | null;
 
   /**

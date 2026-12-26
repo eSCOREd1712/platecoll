@@ -45,7 +45,7 @@
 | `catalog` | Справочник: страны, периоды, типы, категории типов, доп. атрибуты, фото-эталон | `entities/`, `catalog.service.ts`, `catalog.controller.ts` (публичное чтение), `catalog-admin.controller.ts` (admin) |
 | `import` | Парсер-импорт worldlicenseplates/francoplaque/avtonomer | `import.service.ts` (фоновая задача), `import-jobs` (состояние в БД), `sources/*.ts` (по источнику адаптер); источники — управляемый админом список, первичное наполнение + ручные запуски, «проверить ресурс» = dry-run, без авто-отслеживания |
 | `collections` | Экземпляры пользователей, фото (1–2), статусы, уникальность | `collection-instance.entity.ts`, `collections.service.ts` |
-| `listings` | Объявления «продам» (цена RUB) + конверсия USD/EUR | `cbr.service.ts` (курс ЦБ + кэш), `settings.service.ts` (ручной курс и % админа) |
+| `listings` | Отображение/конверсия объявлений «продам» (сущности listing НЕТ: статус + `priceRub` на CollectionInstance) | `cbr.service.ts` (курс ЦБ + кэш), `settings.service.ts` (ручной курс и % админа) |
 | `messages` | Внутренние сообщения пользователь↔пользователь | `message.entity.ts`, WebSocket не требуется (polling/refresh) |
 | `feedback` | Форма обратной связи (авторизованные) | сохранение в БД + письмо админу |
 | `rarity` | Автопересчёт редкости 0–10 + override админа | `rarity.service.ts` (event-based + ночной full recount) |
@@ -60,8 +60,7 @@
 ```mermaid
 erDiagram
     COUNTRY ||--o{ PERIOD : has
-    COUNTRY ||--o{ PLATE_TYPE : has
-    PERIOD ||--o{ PLATE_TYPE : has
+    PERIOD ||--o{ PLATE_TYPE : has (страна — через период)
     TYPE_CATEGORY ||--o{ PLATE_TYPE : classifies
     PLATE_TYPE ||--o{ COLLECTION_INSTANCE : refers
     PLATE_TYPE ||--o{ FILE : "эталон (via file_id)"
@@ -75,7 +74,7 @@ erDiagram
     COUNTRY ||--o{ TRANSLATION : translated
 ```
 
-Сущности (TypeORM, миграции для prod):
+Сущности (TypeORM, миграции для prod; колонки в БД — camelCase по конвенции каркаса, здесь в бизнес-именах):
 
 - **Country** — `id, slug*, name_ru, name_en, code (ISO-2), flag_file_id, sort, continent (фильтруемая колонка — иерархия каталога), status (current/former/territory), parent_country_id (nullable — дочерние территории)`. Уник. `slug`. Решения 2026-12-26 (пользователь/оркестратор): continent и status — колонками; дочерние сущности — отдельные Country с parent; группы стран — M:N-таблицы.
 - **CountryGroup / CountryGroupMember** — реестр групп («СНГ», «ЕС», …) и членство; привязка определений атрибутов к группам.
@@ -83,9 +82,9 @@ erDiagram
 - **TypeCategory** — `id, slug*, name_ru, name_en, is_system` (системные: гражданский/дипломатический/военный/полиция; админ добавляет свои).
 - **PlateType** — `id, period_id*, type_category_id*, form (rect|square|other, nullable), region (nullable string → в v2 словарь), rarity (0–10, при импорте NULL — решение 2026-12-26), rarity_manual (bool), attrs_jsonb (расширяемые атрибуты по аналитике), эталон_file_id, slug*, source_ref (источник+страница+якорь, для upsert), imported_at, edited_fields (список полей, правленных вручную)`. Страна наследуется от периода (`country_id` дублированием не хранится — см. architecture-review п.4); фильтрация по стране — через join с Period.
 - **PlateTypeAttributeDef** — реестр определений расширяемых атрибутов (таблица, решение пользователя 2026-12-26): ключ, название ru/en, тип значения, обязательность по группе стран (`country_group_id`), порядок отображения; админ расширяет через UI.
-- **CollectionInstance** — `id, user_id*, plate_type_id*, number (varchar 32), status (in_collection|want|for_exchange|for_sale)*, price_rub (nullable, только для for_sale), comment, created_at, updated_at`. Частичный unique-индекс: `(plate_type_id, number)` где `status='in_collection'` — уникальность автоматической модерации.
+- **CollectionInstance** — `id, user_id*, plate_type_id*, number (varchar 32), status (in_collection|want|for_exchange|for_sale)*, price_rub (nullable; CHECK: не-NULL и >0 только при for_sale), comment, created_at, updated_at`. Частичный unique-индекс: `(plate_type_id, number)` где `status='in_collection'`; в PG numeric→string конвертится трансформером entity.
 - **InstancePhoto** — `id, instance_id*, file_id*, sort` (валидация 1–2 на сервисном уровне).
-- **Message** — `id, from_user_id* (всегда из JWT, клиентом не передаётся), to_user_id*, body, plate_type_id (nullable, контекст), instance_id (nullable), read_at, created_at`. Чтение/создание — только участники переписки (см. architecture-review п.9).
+- **Message** — `id, from_user_id* (всегда из JWT, клиентом не передаётся), to_user_id*, body, plate_type_id (nullable, контекст), instance_id (nullable), read_at, created_at`. Чтение/создание — только участники переписки (см. architecture-review п.9). Nullable-контекст — БЕЗ FK (софт-ссылки: контекст-объект может быть удалён; решение дуальной проверки 2026-12-26).
 - **FeedbackMessage** — `id, user_id*, body, status (new|done), emailed_at, created_at`.
 - **EmailActivation** — `id, user_id*, token*, expires_at, used_at`.
 - **Translation** — `id, entity (country|plate_type|...), entity_id, field, lang (en), value, source (auto|manual)` — заполняется авто-переводом, админ может править (source=manual).

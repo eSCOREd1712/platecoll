@@ -52,14 +52,22 @@ async function recreateDatabase() {
   await dataSource.initialize();
   console.log('Connected to database.');
 
-  if (dbType === 'postgres') {
-    // DROP TABLE с CASCADE для PostgreSQL
-    await dataSource.query('DROP TABLE IF EXISTS "user" CASCADE');
-  } else {
-    // SQLite не поддерживает CASCADE
-    await dataSource.query('DROP TABLE IF EXISTS "user"');
+  // Дроп ВСЕХ таблиц (+ таблица миграций) — иначе на существующей БД runMigrations
+  // пропустит применённые и схема останется неполной (находка дуальной проверки 2026-12-26).
+  const tablesRes = await dataSource.query(
+    dbType === 'postgres'
+      ? "SELECT tablename FROM pg_tables WHERE schemaname='public'"
+      : "SELECT name AS tablename FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+  );
+  const names: string[] = tablesRes.map((r: { tablename?: string; name?: string }) => r.tablename ?? r.name ?? '');
+  // Дроп через QueryRunner ORM — без сырого SQL (Cascade:true => DROP ... CASCADE на PG).
+  const q = dataSource.createQueryRunner();
+  for (const t of names) {
+    if (!t) continue;
+    await q.dropTable(t, true);
   }
-  console.log('Schema dropped.');
+  await q.release();
+  console.log(`Schema dropped (${names.length} tables).`);
 
   // Накат миграций с нуля
   const migrations = await dataSource.runMigrations();

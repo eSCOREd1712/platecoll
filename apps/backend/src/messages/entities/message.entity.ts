@@ -31,7 +31,7 @@ export class MessageEntity {
   instanceId: number | null;
 
   /** Момент прочтения;null — не прочитано. */
-  @Column({ type: 'datetime', nullable: true })
+  @Column({ nullable: true })
   readAt: Date | null;
 
   @CreateDateColumn()

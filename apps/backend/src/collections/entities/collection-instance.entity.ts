@@ -32,8 +32,14 @@ export class CollectionInstanceEntity {
   @Column({ type: 'varchar', length: 16, default: 'in_collection' })
   status: 'in_collection' | 'want' | 'for_exchange' | 'for_sale';
 
-  /** Цена ₽ — только осмысленна для status='for_sale'. */
-  @Column({ type: 'numeric', precision: 12, scale: 2, nullable: true })
+  /** Цена ₽ — только для status='for_sale' (CHECK в БД); numeric→string в PG конвертится трансформером. */
+  @Column({
+    type: 'numeric',
+    precision: 12,
+    scale: 2,
+    nullable: true,
+    transformer: { to: (v: number | null) => v, from: (v: string | number | null) => (v == null ? null : Number(v)) },
+  })
   priceRub: number | null;
 
   @Column({ type: 'text', nullable: true })

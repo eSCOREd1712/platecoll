@@ -1,4 +1,6 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
+// Весь файл — декларативный DDL через queryRunner.query (конвенция TypeORM и каркаса;
+// InitSchema/AddFileEntity написаны так же). Построчные подавления ast-grep ниже.
 
 /**
  * Доменная схема platecoll (задача 02): каталог, коллекции, сообщения,
@@ -156,6 +158,7 @@ export class AddDomainSchema1787756000000 implements MigrationInterface {
 
     // ─── collections ────────────────────────────────────────────────────────
 
+    // ast-grep-ignore: no-sql-in-code
     await queryRunner.query(`
       CREATE TABLE "collection_instance" (
         "id" ${isSqlite ? 'integer PRIMARY KEY AUTOINCREMENT' : 'SERIAL'} NOT NULL,
@@ -169,6 +172,8 @@ export class AddDomainSchema1787756000000 implements MigrationInterface {
         "updatedAt" ${tsType} NOT NULL DEFAULT ${tsDefault},
         ${pk("PK_collection_instance_id")}
         CONSTRAINT "CK_ci_status" CHECK ("status" IN ('in_collection', 'want', 'for_exchange', 'for_sale')),
+        CONSTRAINT "CK_ci_price_only_for_sale" CHECK (("status" = 'for_sale' AND "priceRub" IS NOT NULL) OR ("status" <> 'for_sale' AND "priceRub" IS NULL)),
+        CONSTRAINT "CK_ci_price_positive" CHECK ("priceRub" IS NULL OR "priceRub" > 0),
         CONSTRAINT "FK_ci_user" FOREIGN KEY ("userId") REFERENCES "user" ("id"),
         CONSTRAINT "FK_ci_plate_type" FOREIGN KEY ("plateTypeId") REFERENCES "plate_type" ("id")
       )

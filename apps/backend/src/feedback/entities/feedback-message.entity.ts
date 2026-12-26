@@ -20,7 +20,7 @@ export class FeedbackMessageEntity {
   status: 'new' | 'done';
 
   /** Когда отправлено e-mail-уведомление админу;null — ещё не отправлено. */
-  @Column({ type: 'datetime', nullable: true })
+  @Column({ nullable: true })
   emailedAt: Date | null;
 
   @CreateDateColumn()

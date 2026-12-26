@@ -39,10 +39,10 @@ export class ImportJobEntity {
   createdAt: Date;
 
   /** Завершение (успех или провал);null — ещё идёт. */
-  @Column({ type: 'datetime', nullable: true })
+  @Column({ nullable: true })
   finishedAt: Date | null;
 
   /** Последний heartbeat воркера;для детекта зависших джобов. */
-  @Column({ type: 'datetime', nullable: true })
+  @Column({ nullable: true })
   heartbeatAt: Date | null;
 }

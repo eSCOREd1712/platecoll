@@ -23,11 +23,11 @@ export class ImportSourceEntity {
   enabled: boolean;
 
   /** Последняя проверка доступности источника;null — ещё не проверялся. */
-  @Column({ type: 'datetime', nullable: true })
+  @Column({ nullable: true })
   lastCheckAt: Date | null;
 
   /** Последний успешный импорт из источника;null — ещё не импортировался. */
-  @Column({ type: 'datetime', nullable: true })
+  @Column({ nullable: true })
   lastImportAt: Date | null;
 
   @Column({ type: 'text', nullable: true })
