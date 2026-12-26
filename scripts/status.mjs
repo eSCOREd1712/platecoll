@@ -586,12 +586,12 @@ function renderTzProgress(m) {
 
   <h2>Общий прогресс проекта (главный показатель)</h2>
   <div class="card">
-    <div class="big"><b>${projectPct}%</b><small>по чекбоксам всех ${allProg.length} задач — включая подготовительные</small></div>
+    <div class="big"><b>${overallPct}%</b><small>ИТОГО ПО ПРОЕКТУ = пункты ТЗ §4 закрыто (${rows.filter((r) => r.status === 'covered').length} из ${rows.length} AC)</small></div>
     <div class="bars" style="margin-top:12px">
-      <div class="bar-row"><span class="bar-label"><b>ИТОГО ПО ПРОЕКТУ (${allProg.length} задач)</b></span><div class="bar"><div class="bar-fill ${projectPct === 100 ? 'full' : projectPct > 0 ? 'part' : ''}" style="width:${projectPct}%"></div></div><b>${projectPct}%</b></div>
-      <div class="bar-row"><span class="bar-label">Итого по ТЗ §4 (${rows.length} AC)</span><div class="bar"><div class="bar-fill ${overallPct === 100 ? 'full' : overallPct > 0 ? 'part' : ''}" style="width:${overallPct}%"></div></div><b>${overallPct}%</b></div>
+      <div class="bar-row"><span class="bar-label"><b>ИТОГО ПО ПРОЕКТУ (ТЗ §4, AC: ${rows.length}) — главный показатель</b></span><div class="bar"><div class="bar-fill ${overallPct === 100 ? 'full' : overallPct > 0 ? 'part' : ''}" style="width:${overallPct}%"></div></div><b>${overallPct}%</b></div>
+      <div class="bar-row"><span class="bar-label">Справочно: все задачи с чекбоксами (${allProg.length})</span><div class="bar"><div class="bar-fill ${projectPct === 100 ? 'full' : projectPct > 0 ? 'part' : ''}" style="width:${projectPct}%"></div></div><b>${projectPct}%</b></div>
     </div>
-    <p style="margin-top:10px"><small><b>Почему ТЗ-строка 0%:</b> фичевые задачи 03–14 ещё в очереди. Подготовка учтена в общем %: ${prepDoneLabel(m)} — каркас, БД, гейты качества, дашборд.</small></p>
+    <p style="margin-top:10px"><small>Справочная строка включает подготовительные этапы (${prepDoneLabel(m)} — каркас, БД, гейты, дашборд) и поэтому выше главного: главный показатель — только ТЗ §4.</small></p>
     <div class="bars" style="margin-top:8px">${sectionBars}</div>
   </div>
 
