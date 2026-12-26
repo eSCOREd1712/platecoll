@@ -343,6 +343,12 @@ function buildC4Matrix(m) {
 }
 
 function renderC4Matrix(m) {
+  const allProg = Object.entries(m.taskProgress).filter(([, v]) => v && v.total > 0);
+  const projectPct = allProg.length ? Math.round(allProg.reduce((s, [, v]) => s + Math.round((v.done / v.total) * 100), 0) / allProg.length) : 0;
+  const overallPct = m.acRows.length ? Math.round((m.acCovered / Math.max(m.acTotal, 1)) * 100) : 0;
+  const bars = (label1, v1, label2, v2) => `
+    <div class="bar-row"><span class="bar-label">${label1}</span><div class="bar"><div class="bar-fill ${v1 === 100 ? 'full' : v1 > 0 ? 'part' : ''}" style="width:${v1}%"></div></div><b>${v1}%</b></div>
+    <div class="bar-row"><span class="bar-label">${label2}</span><div class="bar"><div class="bar-fill ${v2 === 100 ? 'full' : v2 > 0 ? 'part' : ''}" style="width:${v2}%"></div></div><b>${v2}%</b></div>`;
   const rowsHtml = (rows) =>
     rows
       .map((r) => {
@@ -390,6 +396,14 @@ function renderC4Matrix(m) {
   li{margin:3px 0;font-size:13.5px}
   .tag{font-size:10.5px;padding:2px 8px;border-radius:20px;background:#f1f5f9;color:#475569;white-space:nowrap}
   code{font-family:'SF Mono',Menlo,monospace;font-size:11.5px;background:#f1f5f9;padding:1px 5px;border-radius:4px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 18px;box-shadow:0 1px 3px rgba(16,24,40,.06)}
+  .bars{display:flex;flex-direction:column;gap:9px}
+  .bar-row{display:flex;align-items:center;gap:10px;font-size:13.5px}
+  .bar-label{min-width:210px;color:var(--muted)}
+  .bar{flex:1;height:14px;background:#eef2f7;border-radius:8px;overflow:hidden}
+  .bar-fill{height:100%;border-radius:8px;background:linear-gradient(90deg,var(--accent),var(--green))}
+  .bar-fill.full{background:linear-gradient(90deg,#059669,#10b981)}
+  .bar-fill.part{background:linear-gradient(90deg,#d97706,#f59e0b)}
   footer{margin-top:30px;color:var(--muted);font-size:12px;text-align:center}
 </style>
 </head>
@@ -397,6 +411,10 @@ function renderC4Matrix(m) {
 <div class="wrap">
   <h1>platecoll — полное соответствие C4 ↔ ТЗ</h1>
   <div class="sub">Каждый элемент архитектуры ↔ его задачи ↔ пункты ТЗ §4 с процентом · обновление: meta refresh 30с · генерация: ${esc(m.generatedAt.toISOString())}</div>
+
+  <div class="card" style="margin-bottom:18px">
+    <div class="bars">${bars('Весь проект (18 задач)', projectPct, 'По пунктам ТЗ (§4, AC: ' + m.acTotal + ')', overallPct)}</div>
+  </div>
 
   <h2>Контейнеры (L2)</h2>
   ${rowsHtml(mx.containers)}
