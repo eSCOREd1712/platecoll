@@ -87,7 +87,11 @@ function normalizeGate(entry) {
 function loadGates() {
   const raw = readIfExists('scripts/status-state.json');
   const state = raw ? JSON.parse(raw) : {};
-  return Object.fromEntries(GATES.map((g) => [g, normalizeGate(state[g])]));
+  const src = state.gates ?? state; // совместимость: гейты в корне или в state.gates
+  const gates = Object.fromEntries(GATES.map((g) => [g, normalizeGate(src[g])]));
+  gates.estimatedTotalHours = state.estimatedTotalHours ?? null;
+  gates.estimatedTotalNote = state.estimatedTotalNote ?? '';
+  return gates;
 }
 
 // Ключи спеков нормализуем к basename; поддерживаем map / {results} / массив.
@@ -197,6 +201,54 @@ export function buildModel() {
     };
   });
 
+  // ── Длительность и % выполнения ──────────────────────────────────────────
+  // Начало = первый коммит; оценка полного объёма — estimatedTotalHours в status-state.json.
+  let startedAt = null;
+  try {
+    startedAt = execFileSync('git', ['log', '--reverse', '--format=%cI'], { encoding: 'utf8' }).split('\n')[0] || null;
+  } catch {}
+  const elapsedMs = startedAt ? Date.now() - new Date(startedAt).getTime() : 0;
+  const elapsedHours = Math.round((elapsedMs / 3_600_000) * 10) / 10;
+  const estHours = gates.estimatedTotalHours ?? null;
+  const timelinePct = estHours ? Math.min(100, Math.round((elapsedHours / estHours) * 100)) : null;
+
+  // ── C4-прогресс: блоки заполняются по мере реализации ───────────────────
+  const taskStatusMap = new Map(allTasks.map((t) => [t.num, t.status]));
+  const C4_LAYOUT = [
+    { container: 'edge-nginx (LB)', tasks: [], meta: 'каркас ✅' },
+    { container: 'Frontend (Nuxt SSR)', tasks: ['10', '11', '12', '15'] },
+    { container: 'Backend API (Nest)', tasks: ['03', '04', '05', '06', '07', '08', '09', '17'] },
+    { container: 'PostgreSQL 16', tasks: ['02'] },
+    { container: 'MinIO (S3)', tasks: ['14'] },
+    { container: 'SMTP / ЦБ / перевод', tasks: ['14'] },
+  ];
+  const c4Blocks = C4_LAYOUT.map((b) => {
+    const total = b.tasks.length;
+    const done = b.tasks.filter((n) => taskStatusMap.get(n) === 'done').length;
+    const cur = b.tasks.some((n) => taskStatusMap.get(n) === 'current');
+    const state = total === 0 ? 'done' : done === total ? 'done' : cur ? 'current' : done > 0 ? 'partial' : 'todo';
+    return { label: b.container, done, total, state, meta: b.meta ?? '' };
+  });
+  const C4_COMPONENTS = [
+    { label: 'CatalogModule', task: '03' },
+    { label: 'ImportModule', task: '04' },
+    { label: 'CollectionsModule', task: '05' },
+    { label: 'ListingsModule + Cbr', task: '06' },
+    { label: 'Auth + Mailer', task: '07' },
+    { label: 'Messages + Feedback', task: '08' },
+    { label: 'RarityModule', task: '09' },
+    { label: 'I18nContentModule', task: '10' },
+    { label: 'Frontend: публичные', task: '11' },
+    { label: 'ЛК + админка', task: '12' },
+    { label: 'Visual polish', task: '15' },
+    { label: 'E2E suite', task: '13' },
+    { label: 'Deploy инфра', task: '14' },
+    { label: 'Мониторинг', task: '16' },
+    { label: 'Quality gates', task: '17' },
+    { label: 'Трассировка/дашборд', task: '18' },
+  ];
+  const c4Components = C4_COMPONENTS.map((c) => ({ label: c.label, task: c.task, status: taskStatusMap.get(c.task) ?? 'todo' }));
+
   // Счётчики AC по компонентам C4 (container/component → {total, covered}).
   const byComponent = new Map();
   for (const row of acRows) {
@@ -209,6 +261,12 @@ export function buildModel() {
 
   return {
     generatedAt: new Date(),
+    startedAt,
+    elapsedHours,
+    estHours,
+    timelinePct,
+    c4Blocks,
+    c4Components,
     tasks: allTasks,
     doneCount: allTasks.filter((t) => t.status === 'done').length,
     totalCount: allTasks.length,
@@ -341,6 +399,20 @@ function renderHtml(m) {
     .map((c) => `<div class="mod"><b>${esc(c.name)}</b><small>AC: ${c.total} · покрыто: ${c.covered}</small></div>`)
     .join('\n');
 
+  const c4BlockCards = m.c4Blocks
+    .map((b) => {
+      const cls = b.state === 'done' ? 'done' : b.state === 'current' ? 'cur' : b.state === 'partial' ? 'partial' : 'todo';
+      const fill = b.total ? `<div class="bar"><div class="bar-fill" style="width:${Math.round((b.done / b.total) * 100)}%"></div></div><small>${b.done}/${b.total}</small>` : `<small>${esc(b.meta)}</small>`;
+      return `<div class="c4blk ${cls}"><b>${esc(b.label)}</b>${fill}</div>`;
+    })
+    .join('\n');
+  const c4CompCards = m.c4Components
+    .map((c) => {
+      const st = c.status;
+      return `<div class="c4comp ${st}"><span>${esc(c.label)}</span><small>${st === 'done' ? `✅ ${c.task}` : st === 'current' ? `🔨 ${c.task}` : `⬜ ${c.task}`}</small></div>`;
+    })
+    .join('\n');
+
   const taskRows = m.tasks
     .map(
       (t) =>
@@ -402,6 +474,18 @@ function renderHtml(m) {
   .gate b{display:block;font-size:14px;text-transform:uppercase}
   .gate.g{border-left-color:var(--green)} .gate.o{border-left-color:var(--orange)} .gate.n{border-left-color:#94a3b8}
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+  .c4grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+  .c4blk{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px 14px}
+  .c4blk b{display:block;font-size:13px;margin-bottom:6px}
+  .c4blk.done{border-left:4px solid var(--green);background:#f0fdf4}
+  .c4blk.cur{border-left:4px solid var(--orange)}
+  .c4blk.partial{border-left:4px solid var(--accent)}
+  .c4blk.todo{border-left:4px solid #cbd5e1;opacity:.75}
+  .c4comps{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin-top:10px}
+  .c4comp{display:flex;justify-content:space-between;gap:8px;align-items:center;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:7px 10px;font-size:12.5px}
+  .c4comp.done{border-color:var(--green);background:#f0fdf4}
+  .c4comp.cur{border-color:var(--orange);background:#fffbeb}
+  .c4comp.todo{opacity:.8}
   .mod{background:var(--card);border:1px solid var(--border);border-left:4px solid var(--accent);border-radius:10px;padding:10px 14px}
   .mod b{font-size:13px}
   .q{background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:10px 14px;font-size:13.5px}
@@ -429,6 +513,22 @@ function renderHtml(m) {
       ${progressBar('E2E (passed/спланировано)', m.e2ePassed, m.e2ePlanned)}
     </div>
   </div>
+
+  <h2>Выполнение проекта: длительность и %</h2>
+  <div class="card upd"><span class="upd-badge">UPD</span>
+    <div class="bars">
+      ${progressBar('Задачи (done/всего)', m.doneCount, m.totalCount)}
+      ${progressBar('Acceptance criteria (ТЗ §4)', m.acCovered, m.acTotal)}
+      ${progressBar('E2E (passed/спланировано)', m.e2ePassed, m.e2ePlanned)}
+      ${m.timelinePct != null ? progressBar(`Время (старт ${esc((m.startedAt ?? '').slice(0, 10))} · прошло ${m.elapsedHours}ч из ~${m.estHours}ч)`, m.timelinePct, 100) : ''}
+    </div>
+    <p><small>Оценка полного объёма — <code>estimatedTotalHours</code> в <code>scripts/status-state.json</code>; % времени = прошло/оценка. Остальные % — по фактам (done-файлы, e2e-отчёт).</small></p>
+  </div>
+
+  <h2>C4: прогресс реализации (блоки заполняются по мере задач)</h2>
+  <div class="c4grid upd"><span class="upd-badge">UPD</span>${c4BlockCards}</div>
+  <div class="c4comps upd"><span class="upd-badge">UPD</span>${c4CompCards}</div>
+  <p><small>Зелёный = компонент/контейнер реализован (задачи done) · оранжевый = задача в работе · серый = в очереди. Привязка задачи↔компонент: <code>scripts/traceability.json</code> (C4) и <code>docs/architecture-c4.md</code>.</small></p>
 
   <h2>Сейчас в работе</h2>
   ${currentBlock}

@@ -15,6 +15,12 @@
 - Локально backend/frontend не запускать самому — просить пользователя (`npm run dev:*:log` / `kill:*`), кроме явной просьбы. Читать логи вместо этого.
 - Процессы убивать только точечно по PID, только свои. Пользовательские node-процессы не трогать.
 
+## Дашборд статуса и watch (эксплуатация)
+- `npm run status` — разовая генерация; `npm run status:watch` — перегенерация каждые 20с (PID в logs/status-watch.pid).
+- **Правка scripts/status.mjs требует перезапуска watch** (kill $(cat logs/status-watch.pid) → старт заново) — процесс держит старый код в памяти и перетирает генераты старым шаблоном.
+- Дашборд: docs/status.html (meta refresh 30с), матрица: docs/status/TRACER.md; оба генерируются — не редактировать вручную.
+- Сгенераты в .gitignore; факты: tasks/done/*, tasks/.current (🔨 ставит оркестратор), scripts/status-state.json (гейты + estimatedTotalHours), e2e-results.json.
+
 ## Конвенции UI-приёмки (из практики big-vibe-video)
 - Вёрстка/полировка UI: проверка на ширинах ~400px и ~1200px (скриншоты через browser-checker).
 - Узкий scope в ТЗ UI: явно фиксировать «всё вне зоны правок — без изменений».
