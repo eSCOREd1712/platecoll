@@ -361,14 +361,16 @@ function renderC4Matrix(m) {
           ? r.acs
               .map((a) => {
                 const liCls = a.pct === 100 ? 'full' : a.pct > 0 ? 'part' : 'none';
-                return `<li class="ac-line ${liCls}"><code>${esc(a.id)}</code> ${esc(a.biz)} <small><b>${a.pct}%</b></small><div class="bar bar-ac"><div class="bar-fill ${liCls}" style="width:${a.pct}%"></div></div></li>`;
+                return `<li class="ac-line ${liCls}"><code>${esc(a.id)}</code> <span class="ac-text">${esc(a.biz)}</span><span class="pct-num"><b>${a.pct}%</b></span><div class="bar bar-ac"><div class="bar-fill ${liCls}" style="width:${a.pct}%"></div></div></li>`;
               })
               .join('')
           : '<li><small>— нет прямых пунктов ТЗ (инфраструктура)</small></li>';
         const bar = r.pct == null ? '' : `<div class="bar bar-mini"><div class="bar-fill ${r.pct === 100 ? 'full' : r.pct > 0 ? 'part' : ''}" style="width:${r.pct}%"></div></div>`;
+        const totalRow = r.pct == null ? '' : `<div class="row-total"><b>Итого — ${esc(r.label)}</b><div class="bar bar-ac"><div class="bar-fill ${r.pct === 100 ? 'full' : r.pct > 0 ? 'part' : ''}" style="width:${r.pct}%"></div></div><span class="pct-num"><b>${r.pct}%</b></span></div>`;
         return `<div class="row ${cls}">
         <div class="rowhead"><b>${esc(r.label)}</b><span class="pill ${cls}">${pctText}</span>${bar}<div><small>${taskChips || 'каркас'}</small></div></div>
         <ul>${acList}</ul>
+        ${totalRow}
       </div>`;
       })
       .join('\n');
@@ -403,7 +405,10 @@ function renderC4Matrix(m) {
   .tag{font-size:10.5px;padding:2px 8px;border-radius:20px;background:#f1f5f9;color:#475569;white-space:nowrap}
   .bar-mini{flex:0 0 140px;height:10px;background:#e2e8f0;border-radius:6px;overflow:hidden;margin-left:4px}
   .ac-line{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
-  .ac-line .bar-ac{flex:0 0 110px;height:8px;background:#e2e8f0;border-radius:5px;overflow:hidden}
+  .ac-line .bar-ac,.row-total .bar-ac{flex:1;min-width:160px;height:12px;background:#e2e8f0;border-radius:8px;overflow:hidden}
+  .ac-text{flex:1;min-width:200px}
+  .pct-num{flex:0 0 44px;text-align:right}
+  .row-total{display:flex;align-items:center;gap:10px;margin:8px 0 0 22px;padding-top:8px;border-top:1px dashed var(--border);font-size:13.5px}
   li.full{color:var(--green)}
   li.none{color:#94a3b8}
   code{font-family:'SF Mono',Menlo,monospace;font-size:11.5px;background:#f1f5f9;padding:1px 5px;border-radius:4px}
@@ -461,6 +466,10 @@ function renderC4Matrix(m) {
 
   <h2>Компоненты backend/frontend (L3)</h2>
   ${rowsHtml(mx.components)}
+
+  <div class="card" style="margin-top:22px;border-left:5px solid var(--accent)">
+    <div class="bar-row"><span class="bar-label"><b>ИТОГО ПО ПРОЕКТУ (ТЗ §4, AC: ${m.acTotal})</b></span><div class="bar"><div class="bar-fill ${overallPct === 100 ? 'full' : overallPct > 0 ? 'part' : ''}" style="width:${overallPct}%"></div></div><b>${overallPct}%</b></div>
+  </div>
 
   <footer>platecoll · c4-matrix v1 · ключ соединения: номер задачи (traceability.json ↔ C4-карты) · не редактировать вручную</footer>
 </div>
