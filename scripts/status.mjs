@@ -345,6 +345,8 @@ function buildC4Matrix(m) {
 
 function renderC4Matrix(m) {
   const overallPct = m.acRows.length ? Math.round((m.acCovered / Math.max(m.acTotal, 1)) * 100) : 0;
+  const chkSum = Object.values(m.taskProgress).reduce((s, v) => (v && v.total ? { done: s.done + v.done, total: s.total + v.total } : s), { done: 0, total: 0 });
+  const sumChk = chkSum.total ? `${chkSum.done}/${chkSum.total}` : '—';
   const bars = (pairs) =>
     pairs
       .map(([label, v]) => `<div class="bar-row"><span class="bar-label">${label}</span><div class="bar"><div class="bar-fill ${v === 100 ? 'full' : v > 0 ? 'part' : ''}" style="width:${v}%"></div></div><b>${v}%</b></div>`)
@@ -435,6 +437,10 @@ function renderC4Matrix(m) {
     <table style="width:100%;border-collapse:collapse;font-size:13px">
       <tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border)">
         <th style="padding:8px 12px">Статус</th><th style="padding:8px 6px">№</th><th style="padding:8px 6px">Задача</th><th style="padding:8px 6px">Чек-боксы</th><th style="padding:8px 6px">AC ТЗ</th><th style="padding:8px 6px">E2E-спек</th>
+      </tr>
+      <tr style="background:#f8fafc;font-weight:700;border-bottom:2px solid var(--border)">
+        <td style="padding:7px 12px">Σ</td><td style="padding:7px 6px"></td><td style="padding:7px 6px">ИТОГО (готово ${m.doneCount} из ${m.totalCount})</td>
+        <td style="padding:7px 6px">${sumChk}</td><td style="padding:7px 6px">${m.acCovered}/${m.acTotal}</td><td style="padding:7px 6px">${m.e2ePassed}/${m.e2ePlanned}</td>
       </tr>
       ${m.tasks
         .map((t) => {
