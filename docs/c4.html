@@ -80,8 +80,8 @@
     <div class="node ext" style="left:840px;top:40px">worldlicenseplates.com<small>источник структуры и наполнения (парсинг)</small></div>
     <div class="node ext" style="left:840px;top:150px">francoplaque.fr<small>доп. источник — Европа</small></div>
     <div class="node ext" style="left:840px;top:260px">avtonomer.net<small>источник — советские номера</small></div>
-    <div class="node ext" style="left:840px;top:360px">API ЦБ РФ<small>дневной курс USD/EUR</small></div>
-    <div class="node ext" style="left:840px;top:460px">Сервис перевода<small>машинный перевод ru→en</small></div>
+    <div class="node ext" style="left:840px;top:360px" data-c4="SMTP / ЦБ / перевод">API ЦБ РФ<small>дневной курс USD/EUR</small></div>
+    <div class="node ext" style="left:840px;top:460px" data-c4="SMTP / ЦБ / перевод">Сервис перевода<small>машинный перевод ru→en</small></div>
     <div class="node ext" style="left:840px;top:530px;width:200px">SMTP sm48.hosting.reg.ru<small>письма: активация, фидбек</small></div>
   </div>
   <div class="legend">
@@ -202,13 +202,13 @@
     <div class="node" style="left:690px;top:285px;width:180px" data-c4="I18nContentModule">I18nContentModule<small>автоперевод ru→en, translations, ручная правка</small></div>
     <div class="node upd-2026-12-26" style="left:900px;top:285px;width:180px" data-c4="Auth + Mailer">Auth / Users / Files<small>каркас + helmet, throttler, audit_log, SOPS</small></div>
 
-    <div class="node db" style="left:330px;top:560px;width:240px">🗄 PostgreSQL 16<small>17+ новых таблиц + users/files</small></div>
-    <div class="node db" style="left:640px;top:560px;width:200px">🗄 MinIO (S3)<small>эталоны, фото экземпляров</small></div>
+    <div class="node db" style="left:330px;top:560px;width:240px" data-c4="PostgreSQL 16">🗄 PostgreSQL 16<small>17+ новых таблиц + users/files</small></div>
+    <div class="node db" style="left:640px;top:560px;width:200px" data-c4="MinIO (S3)">🗄 MinIO (S3)<small>эталоны, фото экземпляров</small></div>
 
-    <div class="node ext" style="left:60px;top:700px;width:180px">SMTP<small>sm48.hosting.reg.ru</small></div>
+    <div class="node ext" style="left:60px;top:700px;width:180px" data-c4="SMTP / ЦБ / перевод">SMTP<small>sm48.hosting.reg.ru</small></div>
     <div class="node ext" style="left:270px;top:700px;width:180px">API ЦБ РФ<small>курс</small></div>
     <div class="node ext" style="left:480px;top:700px;width:180px">Сервис перевода<small>ru→en</small></div>
-    <div class="node ext" style="left:690px;top:700px;width:180px">Источники<small>wlp / franco / avtonomer</small></div>
+    <div class="node ext" style="left:690px;top:700px;width:180px" data-c4="SMTP / ЦБ / перевод">Источники<small>wlp / franco / avtonomer</small></div>
   </div>
   <div class="legend">Пересчёт редкости RarityModule → PostgreSQL; Feedback → Mailer; Import → внешние источники + S3 (эталоны) — связи опущены для читаемости, полный список в docs/architecture.md §2.</div>
 
