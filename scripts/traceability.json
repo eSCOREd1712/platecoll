@@ -8,7 +8,11 @@
       "tzSection": "§4",
       "task": "03",
       "e2eSpec": "catalog-countries.spec.ts",
-      "c4": { "container": "Backend API", "component": "CatalogModule" }
+      "c4": {
+        "container": "Backend API",
+        "component": "CatalogModule"
+      },
+      "biz": "Гость видит каталог стран без входа на сайт"
     },
     {
       "id": "AC-02",
@@ -16,7 +20,11 @@
       "tzSection": "§4",
       "task": "11",
       "e2eSpec": "plate-page-public.spec.ts",
-      "c4": { "container": "Frontend", "component": "Страницы (публичные): /plates/:slug" }
+      "c4": {
+        "container": "Frontend",
+        "component": "Страницы (публичные): /plates/:slug"
+      },
+      "biz": "Страница типа открыта без входа: фото-эталон, атрибуты, витрина"
     },
     {
       "id": "AC-03",
@@ -24,7 +32,11 @@
       "tzSection": "§4",
       "task": "07",
       "e2eSpec": "auth-register.spec.ts",
-      "c4": { "container": "Backend API", "component": "AuthModule + MailerModule" }
+      "c4": {
+        "container": "Backend API",
+        "component": "AuthModule + MailerModule"
+      },
+      "biz": "Регистрация с подтверждением email; без активации вход запрещён"
     },
     {
       "id": "AC-04",
@@ -32,7 +44,11 @@
       "tzSection": "§4",
       "task": "05",
       "e2eSpec": "collections-instance.spec.ts",
-      "c4": { "container": "Backend API", "component": "CollectionsModule" }
+      "c4": {
+        "container": "Backend API",
+        "component": "CollectionsModule"
+      },
+      "biz": "Коллекционер добавляет экземпляр: номер, фото, статус"
     },
     {
       "id": "AC-05",
@@ -40,7 +56,11 @@
       "tzSection": "§4",
       "task": "05",
       "e2eSpec": "collections-photos.spec.ts",
-      "c4": { "container": "Backend API", "component": "CollectionsModule" }
+      "c4": {
+        "container": "Backend API",
+        "component": "CollectionsModule"
+      },
+      "biz": "Экземпляр требует 1–2 фото; без фото или 3+ — не принимается"
     },
     {
       "id": "AC-06",
@@ -48,7 +68,11 @@
       "tzSection": "§4",
       "task": "06",
       "e2eSpec": "showcase-sections.spec.ts",
-      "c4": { "container": "Backend API", "component": "CatalogModule (витрина: owners/want/sale)" }
+      "c4": {
+        "container": "Backend API",
+        "component": "CatalogModule (витрина: owners/want/sale)"
+      },
+      "biz": "На странице типа видно: у кого есть, кто хочет купить, кто продаёт"
     },
     {
       "id": "AC-07",
@@ -56,7 +80,11 @@
       "tzSection": "§4",
       "task": "06",
       "e2eSpec": "sale-price-conversion.spec.ts",
-      "c4": { "container": "Backend API", "component": "ListingsModule + API ЦБ РФ" }
+      "c4": {
+        "container": "Backend API",
+        "component": "ListingsModule + API ЦБ РФ"
+      },
+      "biz": "Цена продажи в рублях и автоматически в USD/EUR (курс ЦБ +10%)"
     },
     {
       "id": "AC-08",
@@ -64,7 +92,11 @@
       "tzSection": "§4",
       "task": "08",
       "e2eSpec": "messages.spec.ts",
-      "c4": { "container": "Backend API", "component": "MessagesModule" }
+      "c4": {
+        "container": "Backend API",
+        "component": "MessagesModule"
+      },
+      "biz": "Коллекционеры переписываются внутри портала"
     },
     {
       "id": "AC-09",
@@ -72,7 +104,11 @@
       "tzSection": "§4",
       "task": "08",
       "e2eSpec": "feedback.spec.ts",
-      "c4": { "container": "Backend API", "component": "FeedbackModule + MailerModule" }
+      "c4": {
+        "container": "Backend API",
+        "component": "FeedbackModule + MailerModule"
+      },
+      "biz": "Обратная связь админу — только зарегистрированным; в админку и на почту"
     },
     {
       "id": "AC-10",
@@ -80,7 +116,11 @@
       "tzSection": "§4",
       "task": "09",
       "e2eSpec": "rarity.spec.ts",
-      "c4": { "container": "Backend API", "component": "RarityModule" }
+      "c4": {
+        "container": "Backend API",
+        "component": "RarityModule"
+      },
+      "biz": "Редкость считается автоматически (0 = у всех, 10 = редчайший); админ может задать вручную"
     },
     {
       "id": "AC-11",
@@ -88,7 +128,11 @@
       "tzSection": "§4",
       "task": "04",
       "e2eSpec": "import-idempotent.spec.ts",
-      "c4": { "container": "Backend API", "component": "ImportModule" }
+      "c4": {
+        "container": "Backend API",
+        "component": "ImportModule"
+      },
+      "biz": "Справочник наполняется с сайтов-источников с фото-эталонами; без дублей"
     },
     {
       "id": "AC-12",
@@ -96,7 +140,11 @@
       "tzSection": "§4",
       "task": "04",
       "e2eSpec": "import-sources.spec.ts",
-      "c4": { "container": "Backend API", "component": "ImportModule" }
+      "c4": {
+        "container": "Backend API",
+        "component": "ImportModule"
+      },
+      "biz": "Админ управляет списком сайтов-источников; отключённый не работает"
     },
     {
       "id": "AC-13",
@@ -104,7 +152,11 @@
       "tzSection": "§4",
       "task": "04",
       "e2eSpec": "import-dryrun.spec.ts",
-      "c4": { "container": "Backend API", "component": "ImportModule" }
+      "c4": {
+        "container": "Backend API",
+        "component": "ImportModule"
+      },
+      "biz": "«Проверить ресурс» — отчёт без изменений данных"
     },
     {
       "id": "AC-14",
@@ -112,7 +164,11 @@
       "tzSection": "§4",
       "task": "04",
       "e2eSpec": null,
-      "c4": { "container": "Backend API", "component": "ImportModule" }
+      "c4": {
+        "container": "Backend API",
+        "component": "ImportModule"
+      },
+      "biz": "Автообновления источников нет — только первичное наполнение и запуск админом"
     },
     {
       "id": "AC-15",
@@ -120,7 +176,11 @@
       "tzSection": "§4",
       "task": "10",
       "e2eSpec": "i18n-locale.spec.ts",
-      "c4": { "container": "Backend API", "component": "I18nContentModule" }
+      "c4": {
+        "container": "Backend API",
+        "component": "I18nContentModule"
+      },
+      "biz": "Сайт на русском, переключение на английский; контент переводится автоматически"
     },
     {
       "id": "AC-16",
@@ -128,7 +188,11 @@
       "tzSection": "§4",
       "task": "03",
       "e2eSpec": "catalog-filters.spec.ts",
-      "c4": { "container": "Backend API", "component": "CatalogModule" }
+      "c4": {
+        "container": "Backend API",
+        "component": "CatalogModule"
+      },
+      "biz": "Поиск и фильтры: страна, период, тип, регион, редкость, форма"
     },
     {
       "id": "AC-17",
@@ -136,7 +200,11 @@
       "tzSection": "§4",
       "task": "14",
       "e2eSpec": "deploy-health.spec.ts",
-      "c4": { "container": "edge-nginx", "component": "Деплой: HTTPS + /api/health" }
+      "c4": {
+        "container": "edge-nginx",
+        "component": "Деплой: HTTPS + /api/health"
+      },
+      "biz": "Сайт публично по https://platecoll.ru; код на GitHub"
     }
   ]
 }

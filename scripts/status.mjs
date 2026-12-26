@@ -155,6 +155,23 @@ function openQuestionsFromTZ() {
 
 // ── Сборка модели статуса ─────────────────────────────────────────────────────
 
+/** Прогресс задачи по её чек-боксам Acceptance criteria: {done,total} или null. */
+export function taskChecklistProgress(num) {
+  for (const f of [`tasks/done/${num}.md`, `tasks/${num}.md`]) {
+    const txt = readIfExists(f);
+    if (!txt) continue;
+    const acIdx = txt.indexOf('## Acceptance criteria');
+    if (acIdx === -1) return { done: 0, total: 0 };
+    const rest = txt.slice(acIdx + '## Acceptance criteria'.length);
+    const nextH = rest.indexOf('\n## ');
+    const block = nextH === -1 ? rest : rest.slice(0, nextH);
+    const total = (block.match(/^-\s\[.\]/gm) ?? []).length;
+    const done = (block.match(/^-\s\[x\]/gim) ?? []).length;
+    return { done, total };
+  }
+  return null;
+}
+
 export function buildModel() {
   const indexText = readIfExists('tasks/index.md') ?? '';
   const { todo, done } = parseTasksIndex(indexText);
@@ -188,6 +205,7 @@ export function buildModel() {
     return {
       id: ac.id,
       text: ac.text,
+      biz: ac.biz,
       tzSection: ac.tzSection,
       task: ac.task,
       taskTitle: task ? task.title : '',
@@ -259,6 +277,9 @@ export function buildModel() {
     byComponent.set(key, agg);
   }
 
+  // Прогресс по чек-боксам задачи (для дашборда ТЗ-процентов)
+  const taskProgress = Object.fromEntries(taskNums.map((num) => [num, taskChecklistProgress(num)]));
+
   return {
     generatedAt: new Date(),
     startedAt,
@@ -277,10 +298,143 @@ export function buildModel() {
     e2ePlanned: acRows.filter((r) => r.e2eSpec).length,
     e2ePassed: acRows.filter((r) => r.e2eResult === 'passed').length,
     byComponent: [...byComponent.entries()].map(([name, agg]) => ({ name, ...agg })),
+    taskProgress,
     gates,
     commits: gitLog10(),
     openQuestions: openQuestionsFromTZ(),
   };
+}
+
+// ── Рендер дашборда «ТЗ ↔ реальный процент» (tz-progress.html) ─────────────────
+
+function renderTzProgress(m) {
+  const rows = m.acRows.map((r) => {
+    const tp = m.taskProgress[r.task] ?? { done: 0, total: 0 };
+    const pct = tp.total ? Math.round((tp.done / tp.total) * 100) : 0;
+    const cls = pct === 100 ? 'full' : pct > 0 ? 'part' : 'none';
+    const st = r.taskStatus === 'done' ? '✅ закрыта' : r.taskStatus === 'current' ? '🔨 в работе' : '⬜ в очереди';
+    return { ...r, tp, pct, cls, st };
+  });
+  const overallPct = rows.length ? Math.round(rows.reduce((s, r) => s + r.pct, 0) / rows.length) : 0;
+
+  // Общий прогресс ПРОЕКТА: средний чекбокс-прогресс по ВСЕМ задачам (включая подготовительные)
+  const allProg = Object.entries(m.taskProgress).filter(([, v]) => v && v.total > 0);
+  const projectPct = allProg.length
+    ? Math.round(allProg.reduce((s, [, v]) => s + Math.round((v.done / v.total) * 100), 0) / allProg.length)
+    : 0;
+
+  // Подготовительные задачи (не привязанные к AC §4)
+  const prepTasks = m.tasks.filter(
+    (t) => !rows.some((r) => r.task === t.num) && m.taskProgress[t.num] && m.taskProgress[t.num].total > 0,
+  );
+  const prepRows = prepTasks
+    .map((t) => {
+      const tp = m.taskProgress[t.num];
+      const pct = Math.round((tp.done / tp.total) * 100);
+      const cls = pct === 100 ? 'full' : pct > 0 ? 'part' : 'none';
+      const st = t.status === 'done' ? '✅ закрыта' : t.status === 'current' ? '🔨 в работе' : '⬜ в очереди';
+      return `<tr><td>${esc(t.num)}</td><td>${esc(t.title)} <small>${esc(st)}</small></td><td><small>${tp.done}/${tp.total}</small> <b>${pct}%</b></td><td><div class="bar"><div class="bar-fill ${cls}" style="width:${pct}%"></div></div></td></tr>`;
+    })
+    .join('\n');
+
+  // Сводка по разделам ТЗ (группировка по tzSection, он вида '§5.1'/'§4')
+  const bySection = new Map();
+  for (const r of rows) {
+    const sec = r.tzSection || '§4';
+    const agg = bySection.get(sec) ?? { pctSum: 0, n: 0 };
+    agg.pctSum += r.pct;
+    agg.n += 1;
+    bySection.set(sec, agg);
+  }
+  const sectionBars = [...bySection.entries()]
+    .map(([sec, a]) => {
+      const pct = Math.round(a.pctSum / Math.max(a.n, 1));
+      return `<div class="bar-row"><span class="bar-label">ТЗ ${esc(sec)} (AC: ${a.n})</span><div class="bar"><div class="bar-fill ${pct === 100 ? 'full' : pct > 0 ? 'part' : ''}" style="width:${pct}%"></div></div><b>${pct}%</b></div>`;
+    })
+    .join('\n');
+
+  const tableRows = rows
+    .map(
+      (r) => `<tr>
+      <td><code>${esc(r.id)}</code></td>
+      <td>${esc(r.biz ?? r.text)}${r.biz ? `<br><small>${esc(r.text)}</small>` : ''}</td>
+      <td><a href="tasks/${r.taskDate ? 'done/' : ''}${esc(r.task)}.md">${esc(r.task)}</a> <small>${esc(r.st)}</small></td>
+      <td><span class="tag">${esc(r.c4.container)}</span><br><small>${esc(r.c4.component)}</small></td>
+      <td><small>${r.tp.done}/${r.tp.total}</small> <b>${r.pct}%</b></td>
+      <td><div class="bar"><div class="bar-fill ${r.cls}" style="width:${r.pct}%"></div></div></td>
+    </tr>`,
+    )
+    .join('\n');
+
+  return `<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="refresh" content="30">
+<title>platecoll — пункты ТЗ и % выполнения</title>
+<style>
+  :root{--bg:#f4f6fa;--card:#fff;--ink:#1a2332;--muted:#64748b;--accent:#2563eb;--green:#059669;--green-soft:#d1fae5;--orange:#d97706;--border:#e2e8f0;--radius:14px}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--ink);padding:32px 16px;line-height:1.45}
+  .wrap{max-width:1150px;margin:0 auto}
+  h1{font-size:25px;margin-bottom:4px}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:24px}
+  h2{font-size:17px;margin:30px 0 12px;border-left:4px solid var(--accent);padding-left:10px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px;box-shadow:0 1px 3px rgba(16,24,40,.06)}
+  .big{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+  .big b{font-size:42px;color:var(--accent)}
+  .big small{color:var(--muted)}
+  .bars{display:flex;flex-direction:column;gap:9px}
+  .bar-row{display:flex;align-items:center;gap:10px;font-size:13.5px}
+  .bar-label{min-width:200px;color:var(--muted)}
+  .bar{flex:1;height:14px;background:#eef2f7;border-radius:8px;overflow:hidden}
+  .bar-fill{height:100%;border-radius:8px;background:linear-gradient(90deg,var(--accent),var(--green))}
+  .bar-fill.full{background:linear-gradient(90deg,#059669,#10b981)}
+  .bar-fill.part{background:linear-gradient(90deg,#d97706,#f59e0b)}
+  table{width:100%;border-collapse:collapse;background:var(--card);border-radius:var(--radius);overflow:hidden;box-shadow:0 1px 3px rgba(16,24,40,.06);font-size:13.5px}
+  th{background:#f1f5f9;text-align:left;padding:9px 12px;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+  td{padding:9px 12px;border-top:1px solid var(--border);vertical-align:top}
+  td code{font-family:'SF Mono',Menlo,monospace;font-size:12px;background:#f1f5f9;padding:1px 5px;border-radius:4px}
+  footer{margin-top:36px;color:var(--muted);font-size:12px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>platecoll — пункты ТЗ и реальный % выполнения</h1>
+  <div class="sub">Источник: acceptance criteria задач ([x]/[ ]) → каждый пункт ТЗ §4 · обновление: meta refresh 30с · генерация: ${esc(m.generatedAt.toISOString())}</div>
+
+  <h2>Общий прогресс проекта</h2>
+  <div class="card">
+    <div class="big"><b>${projectPct}%</b><small>средний чекбокс-прогресс по всем ${allProg.length} задачам (включая подготовительные)</small></div>
+    <div class="bars" style="margin-top:12px">
+      <div class="bar-row"><span class="bar-label">Весь проект (18 задач)</span><div class="bar"><div class="bar-fill ${projectPct === 100 ? 'full' : projectPct > 0 ? 'part' : ''}" style="width:${projectPct}%"></div></div><b>${projectPct}%</b></div>
+      <div class="bar-row"><span class="bar-label">По пунктам ТЗ (§4, AC: ${rows.length})</span><div class="bar"><div class="bar-fill ${overallPct === 100 ? 'full' : overallPct > 0 ? 'part' : ''}" style="width:${overallPct}%"></div></div><b>${overallPct}%</b></div>
+    </div>
+    <p><small><b>Почему различаются:</b> пункты ТЗ §4 закрываются фичевыми задачами 03–14 (ещё в очереди — 0%). Готовая подготовка (каркас, БД, гейты, дашборд) входит в «весь проект» — см. секцию ниже.</small></p>
+  </div>
+
+  <h2>Сводка по разделам ТЗ</h2>
+  <div class="card"><div class="bars">${sectionBars}</div></div>
+
+  <p><small><b>Почему 0%:</b> пункты ТЗ §4 закрываются фичевыми задачами 03–14 (ещё в очереди). Готовые подготовительные этапы (01 каркас, 02 БД, 17 гейты, 18 дашборд) в AC §4 не входят — их прогресс см. на дашборде статуса: 3/18 задач.</small></p>
+  <h2>Пункты ТЗ → задачи → C4 → процент</h2>
+  <table>
+    <tr><th>Пункт</th><th>Требование</th><th>Задача</th><th>C4</th><th>Чек-боксы</th><th>Прогресс</th></tr>
+    ${tableRows}
+  </table>
+  <p><small>% пункта = доля отмеченных [x] чек-боксов Acceptance criteria его задачи. Задача закрыта → 100%; в работе → доля проверенных AC; в очереди → 0%. Зелёный бар = 100%, оранжевый = частично.</small></p>
+
+  <h2>Подготовительные этапы (вне AC §4)</h2>
+  <table>
+    <tr><th>Задача</th><th>Этап</th><th>Чек-боксы</th><th>%</th><th>Прогресс</th></tr>
+    ${prepRows}
+  </table>
+
+  <footer>platecoll · tz-progress v1 · генератор scripts/status.mjs · не редактировать вручную</footer>
+</div>
+</body>
+</html>`;
 }
 
 // ── Рендер TRACER.md ──────────────────────────────────────────────────────────
@@ -588,6 +742,7 @@ function generate() {
   mkdirSync(p('docs/status'), { recursive: true });
   writeFileSync(p('docs/status/TRACER.md'), renderTracer(m), 'utf8');
   writeFileSync(p('docs/status.html'), renderHtml(m), 'utf8');
+  writeFileSync(p('docs/tz-progress.html'), renderTzProgress(m), 'utf8');
   // Оверлей для docs/c4.html: статусы/проценты по блокам C4 (обновляется watch'ем каждые 20с).
   const byLabel = {};
   for (const c of m.c4Components) byLabel[c.label] = { status: c.status, task: c.task };
