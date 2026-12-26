@@ -127,13 +127,13 @@
 
     <div class="boundary" style="left:30px;top:180px;width:1080px;height:490px"><span class="zt">platecoll.ru — VDS 157.228.170.91</span></div>
 
-    <div class="node" style="left:60px;top:250px;width:210px">edge-nginx<small>LB: upstream blue+green · healthchecks · сдвиг весов при деплое</small></div>
-    <div class="node" style="left:330px;top:250px;width:210px">Frontend<small>Nuxt 3 SSR (Nitro) :3000 · i18n RU/EN · SWR-кэш витрин</small></div>
-    <div class="node" style="left:600px;top:250px;width:230px">Backend API<small>Nest.js :3001 · REST /api/* · JWT cookie+Bearer</small></div>
-    <div class="node db" style="left:600px;top:420px;width:230px">🗄 База данных<small>PostgreSQL 16 · каталог, экземпляры, переводы, джобы</small></div>
-    <div class="node db" style="left:880px;top:420px;width:200px">🗄 Хранилище фото<small>MinIO (S3) · бакет platecoll · эталоны, экземпляры, аватары</small></div>
-    <div class="node" style="left:60px;top:520px;width:220px">Импорт-парсер<small>@nestjs/schedule · адаптеры источников · идемпотентный upsert</small></div>
-    <div class="node" style="left:330px;top:520px;width:200px">Mailer<small>nodemailer · шаблоны активации/фидбека</small></div>
+    <div class="node" style="left:60px;top:250px;width:210px" data-c4="edge-nginx (LB)">edge-nginx<small>LB: upstream blue+green · healthchecks · сдвиг весов при деплое</small></div>
+    <div class="node" style="left:330px;top:250px;width:210px" data-c4="Frontend (Nuxt SSR)">Frontend<small>Nuxt 3 SSR (Nitro) :3000 · i18n RU/EN · SWR-кэш витрин</small></div>
+    <div class="node" style="left:600px;top:250px;width:230px" data-c4="Backend API (Nest)">Backend API<small>Nest.js :3001 · REST /api/* · JWT cookie+Bearer</small></div>
+    <div class="node db" style="left:600px;top:420px;width:230px" data-c4="PostgreSQL 16">🗄 База данных<small>PostgreSQL 16 · каталог, экземпляры, переводы, джобы</small></div>
+    <div class="node db" style="left:880px;top:420px;width:200px" data-c4="MinIO (S3)">🗄 Хранилище фото<small>MinIO (S3) · бакет platecoll · эталоны, экземпляры, аватары</small></div>
+    <div class="node" style="left:60px;top:520px;width:220px" data-c4="ImportModule">Импорт-парсер<small>@nestjs/schedule · адаптеры источников · идемпотентный upsert</small></div>
+    <div class="node" style="left:330px;top:520px;width:200px" >Mailer<small>nodemailer · шаблоны активации/фидбека</small></div>
 
     <div class="node ext" style="left:40px;top:715px">worldlicenseplates.com<small>+ francoplaque.fr, avtonomer.net</small></div>
     <div class="node ext" style="left:330px;top:715px">API ЦБ РФ<small>курс USD/EUR</small></div>
@@ -190,17 +190,17 @@
 
     <div class="boundary" style="left:30px;top:115px;width:1080px;height:430px"><span class="zt">Nest.js API :3001</span></div>
 
-    <div class="node upd-2026-12-26" style="left:60px;top:135px;width:180px">CatalogModule<small>страны (continent/status) → периоды → типы; attrs_jsonb + реестр defs; страна через период; эталон</small></div>
-    <div class="node" style="left:270px;top:135px;width:180px">ImportModule<small>источники admin-список, dry_run|apply («проверить»/«импортировать»), без авто-отслеживания</small></div>
-    <div class="node upd-2026-12-26" style="left:480px;top:135px;width:180px">CollectionsModule<small>экземпляры: номер, фото 1–2, статус + цена RUB, уникальность</small></div>
-    <div class="node" style="left:690px;top:135px;width:180px">ListingsModule<small>«продам», цена RUB; курс: админ override | ЦБ × (1+%); % дефолт 10</small></div>
-    <div class="node" style="left:900px;top:135px;width:180px">RarityModule<small>автопересчёт 0–10 + override админа, ночной recount</small></div>
+    <div class="node upd-2026-12-26" style="left:60px;top:135px;width:180px" data-c4="CatalogModule">CatalogModule<small>страны (continent/status) → периоды → типы; attrs_jsonb + реестр defs; страна через период; эталон</small></div>
+    <div class="node" style="left:270px;top:135px;width:180px" data-c4="ImportModule">ImportModule<small>источники admin-список, dry_run|apply («проверить»/«импортировать»), без авто-отслеживания</small></div>
+    <div class="node upd-2026-12-26" style="left:480px;top:135px;width:180px" data-c4="CollectionsModule">CollectionsModule<small>экземпляры: номер, фото 1–2, статус + цена RUB, уникальность</small></div>
+    <div class="node" style="left:690px;top:135px;width:180px" data-c4="ListingsModule">ListingsModule<small>«продам», цена RUB; курс: админ override | ЦБ × (1+%); % дефолт 10</small></div>
+    <div class="node" style="left:900px;top:135px;width:180px" data-c4="RarityModule">RarityModule<small>автопересчёт 0–10 + override админа, ночной recount</small></div>
 
-    <div class="node" style="left:60px;top:285px;width:180px">MessagesModule<small>внутренние сообщения, контекст типа/экземпляра</small></div>
-    <div class="node" style="left:270px;top:285px;width:180px">FeedbackModule<small>форма авторизованным → БД + email админу</small></div>
-    <div class="node" style="left:480px;top:285px;width:180px">MailerModule<small>nodemailer → SMTP reg.ru, шаблоны</small></div>
-    <div class="node" style="left:690px;top:285px;width:180px">I18nContentModule<small>автоперевод ru→en, translations, ручная правка</small></div>
-    <div class="node upd-2026-12-26" style="left:900px;top:285px;width:180px">Auth / Users / Files<small>каркас + helmet, throttler, audit_log, SOPS</small></div>
+    <div class="node" style="left:60px;top:285px;width:180px" data-c4="MessagesModule">MessagesModule<small>внутренние сообщения, контекст типа/экземпляра</small></div>
+    <div class="node" style="left:270px;top:285px;width:180px" data-c4="FeedbackModule">FeedbackModule<small>форма авторизованным → БД + email админу</small></div>
+    <div class="node" style="left:480px;top:285px;width:180px" >MailerModule<small>nodemailer → SMTP reg.ru, шаблоны</small></div>
+    <div class="node" style="left:690px;top:285px;width:180px" data-c4="I18nContentModule">I18nContentModule<small>автоперевод ru→en, translations, ручная правка</small></div>
+    <div class="node upd-2026-12-26" style="left:900px;top:285px;width:180px" data-c4="Auth + Mailer">Auth / Users / Files<small>каркас + helmet, throttler, audit_log, SOPS</small></div>
 
     <div class="node db" style="left:330px;top:560px;width:240px">🗄 PostgreSQL 16<small>17+ новых таблиц + users/files</small></div>
     <div class="node db" style="left:640px;top:560px;width:200px">🗄 MinIO (S3)<small>эталоны, фото экземпляров</small></div>
@@ -226,7 +226,7 @@
       <line class="wire" x1="600" y1="425" x2="840" y2="548"/>
       <text class="wlbl" x="292" y="112">образы GHCR</text>
       <text class="wlbl" x="292" y="672">SSH деплой</text>
-      <text class="wlbl" x="545" y="232">upstream (переключение)</text>
+      <text class="wlbl" x="545" y="232">upstream (сдвиг весов)</text>
       <text class="wlbl" x="508" y="350">/api/** proxy</text>
       <text class="wlbl" x="548" y="500">SQL</text>
       <text class="wlbl" x="700" y="500">S3</text>
@@ -258,5 +258,40 @@
   <div class="legend">Деплой: standby-слот → healthcheck /api/health → переключение трафика сдвигом весов → верификация → останов старого; ошибка → rollback. Нотификации — Telegram (опция).</div>
 
 </div>
+
+<script src="c4-status.js"></script>
+<script>
+(function(){
+  var D = window.__C4_STATUS__;
+  var css = document.createElement('style');
+  css.textContent = '.c4chip{position:absolute;top:-9px;right:-4px;z-index:4;font-size:9px;font-weight:800;letter-spacing:.05em;color:#fff;border-radius:8px;padding:1px 7px;box-shadow:0 1px 2px rgba(0,0,0,.25);white-space:nowrap}'
+    + '.c4chip.done{background:#059669}.c4chip.cur{background:#d97706}.c4chip.partial{background:#2563eb}.c4chip.todo{background:#94a3b8}'
+    + '.c4bar{position:absolute;left:8px;right:8px;bottom:4px;height:5px;background:#eef2f7;border-radius:4px;overflow:hidden;z-index:4}'
+    + '.c4bar>i{display:block;height:100%;background:linear-gradient(90deg,#2563eb,#059669)}'
+    + '.c4sum{margin:8px 0 4px;font-size:12px;color:#475569;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:8px 12px;display:flex;gap:18px;flex-wrap:wrap}';
+  document.head.appendChild(css);
+  if (!D) return;
+  var o = D.overall;
+  var sum = document.createElement('div');
+  sum.className = 'c4sum upd';
+  sum.innerHTML = '<b>Прогресс:</b> задачи ' + o.tasksDone + '/' + o.tasksTotal + ' (' + o.tasksPct + '%)'
+    + ' · AC ' + o.acDone + '/' + o.acTotal + ' (' + o.acPct + '%)'
+    + ' · время ' + o.elapsedHours + 'ч из ~' + (o.estHours ?? '—') + 'ч (' + (o.timePct ?? '—') + '%)'
+    + ' · генерация: ' + (D.generatedAt || '').slice(0, 19).replace('T', ' ');
+  var h1 = document.querySelector('h1'); if (h1 && h1.parentNode) h1.parentNode.insertBefore(sum, h1.nextSibling);
+  document.querySelectorAll('[data-c4]').forEach(function(el){
+    var info = D.byLabel[el.getAttribute('data-c4')];
+    if (!info) return;
+    var chip = document.createElement('span');
+    var cls, txt;
+    if (info.state) { cls = info.state; txt = info.state === 'done' ? '✅' : (info.state === 'cur' ? '🔨' : info.done + '/' + info.total); }
+    else { cls = info.status === 'done' ? 'done' : (info.status === 'current' ? 'cur' : 'todo'); txt = (info.status === 'done' ? '✅' : info.status === 'current' ? '🔨' : '') + info.task; }
+    chip.className = 'c4chip ' + cls; chip.textContent = txt; el.appendChild(chip);
+    if (info.state && info.total) { var bar = document.createElement('div'); bar.className='c4bar'; bar.innerHTML='<i style="width:' + Math.round((info.done/info.total)*100) + '%"></i>'; el.appendChild(bar); }
+    else if (info.status === 'done') { var bar2 = document.createElement('div'); bar2.className='c4bar'; bar2.innerHTML='<i style="width:100%"></i>'; el.appendChild(bar2); }
+  });
+})();
+</script>
+
 </body>
 </html>

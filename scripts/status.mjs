@@ -588,6 +588,26 @@ function generate() {
   mkdirSync(p('docs/status'), { recursive: true });
   writeFileSync(p('docs/status/TRACER.md'), renderTracer(m), 'utf8');
   writeFileSync(p('docs/status.html'), renderHtml(m), 'utf8');
+  // Оверлей для docs/c4.html: статусы/проценты по блокам C4 (обновляется watch'ем каждые 20с).
+  const byLabel = {};
+  for (const c of m.c4Components) byLabel[c.label] = { status: c.status, task: c.task };
+  for (const b of m.c4Blocks) byLabel[b.label] = { state: b.state, done: b.done, total: b.total };
+  const c4Status = {
+    generatedAt: m.generatedAt.toISOString(),
+    overall: {
+      tasksDone: m.doneCount,
+      tasksTotal: m.totalCount,
+      tasksPct: m.totalCount ? Math.round((m.doneCount / m.totalCount) * 100) : 0,
+      acDone: m.acCovered,
+      acTotal: m.acTotal,
+      acPct: m.acTotal ? Math.round((m.acCovered / m.acTotal) * 100) : 0,
+      elapsedHours: m.elapsedHours,
+      estHours: m.estHours,
+      timePct: m.timelinePct,
+    },
+    byLabel,
+  };
+  writeFileSync(p('docs/c4-status.js'), `window.__C4_STATUS__ = ${JSON.stringify(c4Status)};`, 'utf8');
   console.log(
     `[status] сгенерировано ${new Date().toISOString()} · задачи ${m.doneCount}/${m.totalCount} · AC ${m.acCovered}/${m.acTotal} · e2e ${m.e2ePassed}/${m.e2ePlanned}`,
   );
