@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  Get,
   Param,
   Patch,
   Post,
@@ -32,7 +33,8 @@ interface AdminRequest {
 
 /**
  * Admin-CRUD каталога (задача 03 п.2): только role='admin' (иначе 403),
- * каждая мутация — запись в audit_log.
+ * каждая мутация — запись в audit_log. GET-справочники (категории/группы/defs)
+ * — только чтение, без аудита.
  *
  * Методы POST/PATCH/DELETE не пересекаются с публичными GET того же пути
  * (/catalog/types/:slug — GET публичный; POST /catalog/types/:id/rarity — admin).
@@ -101,6 +103,16 @@ export class CatalogAdminController {
 
   // ---- Категории типов ----
 
+  @Get('categories')
+  listCategories() {
+    return this.admin.listCategories();
+  }
+
+  @Get('categories/:id')
+  getCategory(@Param('id') id: string) {
+    return this.admin.getCategory(parseInt(id, 10));
+  }
+
   @Post('categories')
   createCategory(@Body() dto: CreateTypeCategoryDto, @Request() req: AdminRequest) {
     return this.admin.createCategory(dto, req.user.id);
@@ -117,6 +129,16 @@ export class CatalogAdminController {
   }
 
   // ---- Группы стран (+членство) ----
+
+  @Get('country-groups')
+  listGroups() {
+    return this.admin.listGroups();
+  }
+
+  @Get('country-groups/:id')
+  getGroup(@Param('id') id: string) {
+    return this.admin.getGroup(parseInt(id, 10));
+  }
 
   @Post('country-groups')
   createGroup(@Body() dto: CreateCountryGroupDto, @Request() req: AdminRequest) {
@@ -148,6 +170,16 @@ export class CatalogAdminController {
   }
 
   // ---- Определения атрибутов ----
+
+  @Get('attribute-defs')
+  listAttributeDefs() {
+    return this.admin.listAttributeDefs();
+  }
+
+  @Get('attribute-defs/:id')
+  getAttributeDef(@Param('id') id: string) {
+    return this.admin.getAttributeDef(parseInt(id, 10));
+  }
 
   @Post('attribute-defs')
   createAttributeDef(@Body() dto: CreateAttributeDefDto, @Request() req: AdminRequest) {

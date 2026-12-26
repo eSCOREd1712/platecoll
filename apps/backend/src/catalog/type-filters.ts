@@ -14,7 +14,7 @@ export interface TypeListFilters {
   region?: string;
   rarityMin?: number;
   rarityMax?: number;
-  /** Текстовый поиск (по slug и region, ILIKE contains). */
+  /** Текстовый поиск (по slug и region, регистронезависимый LIKE contains). */
   q?: string;
 }
 
@@ -73,7 +73,8 @@ export function buildTypeFilters(f: TypeListFilters): BuiltTypeFilters {
     params.rarityMax = f.rarityMax;
   }
   if (isFilled(f.q)) {
-    conditions.push('(t.slug ILIKE :q OR t.region ILIKE :q)');
+    // LOWER+LIKE вместо ILIKE: ILIKE отсутствует в SQLite (dev-БД), LOWER работает везде.
+    conditions.push('(LOWER(t.slug) LIKE LOWER(:q) OR LOWER(t.region) LIKE LOWER(:q))');
     params.q = `%${f.q}%`;
   }
 

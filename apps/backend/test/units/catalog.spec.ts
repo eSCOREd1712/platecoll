@@ -1,6 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { slugify } from '../../src/catalog/slug.util';
 import { buildTypeFilters, TypeListFilters } from '../../src/catalog/type-filters';
+import { CatalogService } from '../../src/catalog/catalog.service';
+import { CatalogAdminService } from '../../src/catalog/catalog-admin.service';
+import { AdminGuard } from '../../src/auth/admin.guard';
+import { CountryGroupMemberEntity } from '../../src/catalog/entities/country-group-member.entity';
+import type { AuditService } from '../../src/audit/audit.service';
+import type { DataSource } from 'typeorm';
 
 /**
  * Unit-тесты чистых функций catalog (задача 03 п.5): slug-генерация
@@ -75,9 +82,9 @@ describe('buildTypeFilters (src/catalog/type-filters.ts)', () => {
     expect(built.params).toEqual({ rarityMin: 3, rarityMax: 8 });
   });
 
-  it('текстовый поиск q → ILIKE по slug и region с обёрткой %', () => {
+  it('текстовый поиск q → регистронезависимый LOWER+LIKE по slug и region с обёрткой %', () => {
     const built = buildTypeFilters({ q: '77' });
-    expect(built.conditions).toEqual(['(t.slug ILIKE :q OR t.region ILIKE :q)']);
+    expect(built.conditions).toEqual(['(LOWER(t.slug) LIKE LOWER(:q) OR LOWER(t.region) LIKE LOWER(:q))']);
     expect(built.params).toEqual({ q: '%77%' });
   });
 
@@ -103,5 +110,227 @@ describe('buildTypeFilters (src/catalog/type-filters.ts)', () => {
     const built = buildTypeFilters({ country: '', region: '', q: '' });
     expect(built.conditions).toEqual([]);
     expect(built.params).toEqual({});
+  });
+});
+
+// ---- Моки репозиториев/QB для unit-тестов сервисов (без БД и сети) ----
+
+/** QB-моп: цепочка методов возвращает сам qb, терминалы — заданные результаты. */
+function mockQb(opts: { rawOne?: Record<string, unknown>; rawMany?: Array<Record<string, unknown>>; count?: number }) {
+  const qb: Record<string, unknown> = {};
+  const chain = () => qb;
+  for (const m of ['select', 'addSelect', 'leftJoin', 'where', 'setParameters', 'orderBy', 'addOrderBy', 'offset', 'limit', 'groupBy']) {
+    qb[m] = chain;
+  }
+  qb.getRawOne = async () => opts.rawOne ?? null;
+  qb.getRawMany = async () => opts.rawMany ?? [];
+  qb.getCount = async () => opts.count ?? 0;
+  return qb;
+}
+
+// Моки репозиториев в unit-тестах — on-the-flyany-объекты без полной типизации TypeORM.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyRepo = any;
+
+function mockRepo(overrides: Record<string, unknown> = {}): AnyRepo {
+  return {
+    findOne: vi.fn(async () => null),
+    find: vi.fn(async () => []),
+    create: vi.fn((x: unknown) => x),
+    save: vi.fn(async (x: unknown) => ({ id: 1, ...(x as object) })),
+    remove: vi.fn(async () => undefined),
+    delete: vi.fn(async () => ({ affected: 1 })),
+    insert: vi.fn(async () => undefined),
+    createQueryBuilder: vi.fn(() => mockQb({})),
+    ...overrides,
+  };
+}
+
+const TYPE_ROW = {
+  id: 5, slug: 't-1', periodId: 1, typeCategoryId: 1, form: 'rect', region: null,
+  rarity: 3, rarityManual: false, attrsJsonb: null, referenceFileId: null, sourceRef: null,
+  categoryId: 1, categorySlug: 'civil', categoryNameRu: 'Гражданские', categoryNameEn: 'Civilian',
+  periodFromYear: 1830, periodToYear: 1991, periodTitleRu: null,
+  countryId: 1, countrySlug: 'russia', countryNameRu: 'Россия', fileId: null, fileKey: null,
+};
+
+describe('CatalogService (mock-репозитории, публичное чтение)', () => {
+  it('getCountry: страна не найдена → 404', async () => {
+    const svc = new CatalogService(mockRepo(), mockRepo(), mockRepo(), mockRepo());
+    await expect(svc.getCountry('nowhere')).rejects.toThrow(NotFoundException);
+  });
+
+  it('getCountry: страна + её периоды', async () => {
+    const country = { id: 1, slug: 'russia' };
+    const periods = [{ id: 10, fromYear: 1830 }];
+    const svc = new CatalogService(
+      mockRepo({ findOne: vi.fn(async () => country) }),
+      mockRepo({ find: vi.fn(async () => periods) }),
+      mockRepo(),
+      mockRepo(),
+    );
+    await expect(svc.getCountry('russia')).resolves.toEqual({ country, periods });
+  });
+
+  it('getType: тип не найден → 404', async () => {
+    const plateTypes = mockRepo({ createQueryBuilder: vi.fn(() => mockQb({})) });
+    const svc = new CatalogService(mockRepo(), mockRepo(), plateTypes, mockRepo());
+    await expect(svc.getType('nowhere')).rejects.toThrow(NotFoundException);
+  });
+
+  it('getType: витрина одним запросом — группировка in_collection/want/for_sale', async () => {
+    const plateTypes = mockRepo({ createQueryBuilder: vi.fn(() => mockQb({ rawOne: TYPE_ROW })) });
+    const instancesQb = mockQb({
+      rawMany: [
+        { instanceId: 1, userId: 10, status: 'in_collection', priceRub: null, login: 'alice' },
+        { instanceId: 2, userId: 11, status: 'want', priceRub: null, login: 'bob' },
+        { instanceId: 3, userId: 10, status: 'for_sale', priceRub: '1500', login: 'alice' },
+      ],
+    });
+    const instances = mockRepo({ createQueryBuilder: vi.fn(() => instancesQb) });
+    const svc = new CatalogService(mockRepo(), mockRepo(), plateTypes, instances);
+
+    const res = await svc.getType('t-1');
+    expect(res.showcase.ownersCount).toBe(1);
+    expect(res.showcase.owners).toEqual([{ userId: 10, login: 'alice' }]);
+    expect(res.showcase.want).toEqual([{ userId: 11, login: 'bob' }]);
+    expect(res.showcase.sale).toEqual([{ instanceId: 3, userId: 10, login: 'alice', priceRub: 1500 }]);
+    // Витрина — ОДИН запрос по всем экземплярам (без N+1).
+    expect(instances.createQueryBuilder).toHaveBeenCalledTimes(1);
+  });
+
+  it('getTypes: список с total и маппингом строк', async () => {
+    const qb = mockQb({
+      count: 1,
+      rawMany: [{ ...TYPE_ROW, attrsJsonb: undefined, sourceRef: undefined }],
+    });
+    const plateTypes = mockRepo({ createQueryBuilder: vi.fn(() => qb) });
+    const svc = new CatalogService(mockRepo(), mockRepo(), plateTypes, mockRepo());
+    const res = await svc.getTypes({});
+    expect(res.total).toBe(1);
+    expect(res.items).toHaveLength(1);
+    expect(res.items[0].slug).toBe('t-1');
+    expect(res.items[0].category.slug).toBe('civil');
+  });
+});
+
+describe('CatalogAdminService (mock-репозитории, мутации + аудит)', () => {
+  function makeAdmin(overrides: {
+    countries?: AnyRepo;
+    plateTypes?: AnyRepo;
+    categories?: AnyRepo;
+    attributeDefs?: AnyRepo;
+    groups?: AnyRepo;
+    dataSource?: DataSource;
+    auditLog?: ReturnType<typeof vi.fn>;
+  } = {}) {
+    const auditLog = overrides.auditLog ?? vi.fn(async () => undefined);
+    const audit = { log: auditLog } as unknown as AuditService;
+    const dataSource = overrides.dataSource ?? ({ transaction: vi.fn() } as unknown as DataSource);
+    const svc = new CatalogAdminService(
+      overrides.countries ?? mockRepo(),
+      mockRepo(),
+      overrides.categories ?? mockRepo(),
+      overrides.plateTypes ?? mockRepo(),
+      overrides.attributeDefs ?? mockRepo(),
+      overrides.groups ?? mockRepo(),
+      mockRepo(),
+      dataSource,
+      audit,
+    );
+    return { svc, audit: { log: auditLog } };
+  }
+
+  it('createCountry: slug явный и свободен → сохранение + audit.log(create)', async () => {
+    const countries = mockRepo({
+      findOne: vi.fn(async () => null),
+      create: vi.fn((x: unknown) => x),
+      save: vi.fn(async (x: object) => ({ id: 42, ...x })),
+    });
+    const { svc, audit } = makeAdmin({ countries });
+    const saved = await svc.createCountry({ slug: 'testland', nameRu: 'Тест' }, 7);
+    expect(saved.id).toBe(42);
+    expect(audit.log).toHaveBeenCalledWith(7, 'create', 'country', 42, { slug: 'testland' });
+  });
+
+  it('createCountry: slug занят → 409, аудит не пишется', async () => {
+    const countries = mockRepo({ findOne: vi.fn(async () => ({ id: 1, slug: 'testland' })) });
+    const { svc, audit } = makeAdmin({ countries });
+    await expect(svc.createCountry({ slug: 'testland' }, 7)).rejects.toThrow(/уже используется/);
+    expect(audit.log).not.toHaveBeenCalled();
+  });
+
+  it('setRarity: rarityManual=true + audit.log(set_rarity)', async () => {
+    const type = { id: 5, slug: 't-1', rarity: 1, rarityManual: false };
+    const plateTypes = mockRepo({ findOne: vi.fn(async () => type), save: vi.fn(async (x: unknown) => x) });
+    const { svc, audit } = makeAdmin({ plateTypes });
+    const saved = await svc.setRarity(5, 9, 7);
+    expect(saved.rarityManual).toBe(true);
+    expect(saved.rarity).toBe(9);
+    expect(audit.log).toHaveBeenCalledWith(7, 'set_rarity', 'plate_type', 5, { rarity: 9 });
+  });
+
+  it('deleteCategory: системная категория → 400, аудит не пишется', async () => {
+    const categories = mockRepo({ findOne: vi.fn(async () => ({ id: 1, slug: 'civil', isSystem: true })) });
+    const { svc, audit } = makeAdmin({ categories });
+    await expect(svc.deleteCategory(1, 7)).rejects.toThrow(BadRequestException);
+    expect(audit.log).not.toHaveBeenCalled();
+  });
+
+  it('deleteGroup: члены+группа одной транзакцией, затем audit.log(delete)', async () => {
+    const group = { id: 3, slug: 'eu' };
+    const groups = mockRepo({ findOne: vi.fn(async () => group) });
+    const manager = {
+      delete: vi.fn(async () => ({ affected: 1 })),
+      remove: vi.fn(async () => undefined),
+    };
+    const dataSource = {
+      transaction: vi.fn(async (fn: (m: typeof manager) => Promise<unknown>) => fn(manager)),
+    } as unknown as DataSource;
+    const { svc, audit } = makeAdmin({ groups, dataSource });
+
+    await expect(svc.deleteGroup(3, 7)).resolves.toEqual({ deleted: true });
+    expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+    expect(manager.delete).toHaveBeenCalledWith(CountryGroupMemberEntity, { groupId: 3 });
+    expect(manager.remove).toHaveBeenCalledWith(group);
+    expect(audit.log).toHaveBeenCalledWith(7, 'delete', 'country_group', 3, { slug: 'eu' });
+  });
+
+  it('deleteGroup: группа не найдена → 404, транзакция не открывается', async () => {
+    const dataSource = { transaction: vi.fn() } as unknown as DataSource;
+    const { svc } = makeAdmin({ dataSource });
+    await expect(svc.deleteGroup(99, 7)).rejects.toThrow(NotFoundException);
+    expect(dataSource.transaction).not.toHaveBeenCalled();
+  });
+
+  it('listCategories/listGroups/listAttributeDefs: отдают find() репозиториев', async () => {
+    const cats = [{ id: 1, slug: 'civil' }];
+    const groups = [{ id: 2, slug: 'eu' }];
+    const defs = [{ id: 3, key: 'year' }];
+    const { svc } = makeAdmin({
+      categories: mockRepo({ find: vi.fn(async () => cats) }),
+      groups: mockRepo({ find: vi.fn(async () => groups) }),
+      attributeDefs: mockRepo({ find: vi.fn(async () => defs) }),
+    });
+    await expect(svc.listCategories()).resolves.toEqual(cats);
+    await expect(svc.listGroups()).resolves.toEqual(groups);
+    await expect(svc.listAttributeDefs()).resolves.toEqual(defs);
+  });
+});
+
+describe('AdminGuard (src/auth/admin.guard.ts)', () => {
+  const ctx = (user?: { role?: string }) =>
+    ({ switchToHttp: () => ({ getRequest: () => ({ user }) }) }) as never;
+
+  it('admin → pass (true)', () => {
+    expect(new AdminGuard().canActivate(ctx({ role: 'admin' }))).toBe(true);
+  });
+
+  it('user → 403 ForbiddenException', () => {
+    expect(() => new AdminGuard().canActivate(ctx({ role: 'user' }))).toThrow(ForbiddenException);
+  });
+
+  it('без req.user → 403 ForbiddenException', () => {
+    expect(() => new AdminGuard().canActivate(ctx(undefined))).toThrow(ForbiddenException);
   });
 });

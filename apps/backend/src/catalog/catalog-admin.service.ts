@@ -4,8 +4,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { FindOptionsWhere, Repository } from 'typeorm';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import { DataSource, FindOptionsWhere, Repository } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { CountryEntity } from './entities/country.entity';
 import { PeriodEntity } from './entities/period.entity';
@@ -44,6 +44,8 @@ export class CatalogAdminService {
     private readonly groups: Repository<CountryGroupEntity>,
     @InjectRepository(CountryGroupMemberEntity)
     private readonly groupMembers: Repository<CountryGroupMemberEntity>,
+    @InjectDataSource()
+    private readonly dataSource: DataSource,
     private readonly audit: AuditService,
   ) {}
 
@@ -123,6 +125,16 @@ export class CatalogAdminService {
   }
 
   // ---- Категории типов ----
+
+  /** GET /api/catalog/categories — список категорий (чтение; аудит не пишется). */
+  async listCategories(): Promise<TypeCategoryEntity[]> {
+    return this.categories.find({ order: { id: 'ASC' } });
+  }
+
+  /** GET /api/catalog/categories/:id */
+  async getCategory(id: number): Promise<TypeCategoryEntity> {
+    return this.mustFind(this.categories, id, 'Категория');
+  }
 
   async createCategory(dto: CreateTypeCategoryDto, actorId: number): Promise<TypeCategoryEntity> {
     const slug = await this.resolveSlug(this.categories, dto.slug, dto.nameRu || dto.nameEn || '');
@@ -223,6 +235,16 @@ export class CatalogAdminService {
 
   // ---- Группы стран ----
 
+  /** GET /api/catalog/country-groups — список групп (чтение; аудит не пишется). */
+  async listGroups(): Promise<CountryGroupEntity[]> {
+    return this.groups.find({ order: { id: 'ASC' } });
+  }
+
+  /** GET /api/catalog/country-groups/:id */
+  async getGroup(id: number): Promise<CountryGroupEntity> {
+    return this.mustFind(this.groups, id, 'Группа');
+  }
+
   async createGroup(dto: CreateCountryGroupDto, actorId: number): Promise<CountryGroupEntity> {
     const slug = await this.resolveSlug(this.groups, dto.slug, dto.name);
     try {
@@ -248,10 +270,17 @@ export class CatalogAdminService {
 
   async deleteGroup(id: number, actorId: number): Promise<{ deleted: true }> {
     const group = await this.mustFind(this.groups, id, 'Группа');
-    await this.groupMembers.delete({ groupId: group.id });
-    await this.groups.remove(group);
-    await this.audit.log(actorId, 'delete', 'country_group', id, { slug: group.slug });
-    return { deleted: true };
+    try {
+      // Членство + группа — одной транзакцией, чтобы не осталось сиротских members.
+      await this.dataSource.transaction(async (manager) => {
+        await manager.delete(CountryGroupMemberEntity, { groupId: group.id });
+        await manager.remove(group);
+      });
+      await this.audit.log(actorId, 'delete', 'country_group', id, { slug: group.slug });
+      return { deleted: true };
+    } catch (e) {
+      this.rethrowDbError(e);
+    }
   }
 
   async addGroupMember(groupId: number, countryId: number, actorId: number): Promise<{ groupId: number; countryId: number }> {
@@ -274,6 +303,16 @@ export class CatalogAdminService {
   }
 
   // ---- Определения атрибутов ----
+
+  /** GET /api/catalog/attribute-defs — список определений атрибутов (чтение; аудит не пишется). */
+  async listAttributeDefs(): Promise<PlateTypeAttributeDefEntity[]> {
+    return this.attributeDefs.find({ order: { id: 'ASC' } });
+  }
+
+  /** GET /api/catalog/attribute-defs/:id */
+  async getAttributeDef(id: number): Promise<PlateTypeAttributeDefEntity> {
+    return this.mustFind(this.attributeDefs, id, 'Определение атрибута');
+  }
 
   async createAttributeDef(dto: CreateAttributeDefDto, actorId: number): Promise<PlateTypeAttributeDefEntity> {
     if (dto.countryGroupId !== undefined) {
