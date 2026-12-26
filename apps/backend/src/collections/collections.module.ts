@@ -5,14 +5,14 @@ import { FileEntity } from '../files/entities/file.entity';
 import { CollectionInstanceEntity } from './entities/collection-instance.entity';
 import { InstancePhotoEntity } from './entities/instance-photo.entity';
 import { CollectionsService } from './collections.service';
-import { CollectionsController } from './collections.controller';
+import { CollectionsController, CollectionsInstancesController } from './collections.controller';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([CollectionInstanceEntity, InstancePhotoEntity, FileEntity]),
     AuditModule,
   ],
-  controllers: [CollectionsController],
+  controllers: [CollectionsController, CollectionsInstancesController],
   providers: [CollectionsService],
 })
 export class CollectionsModule {}

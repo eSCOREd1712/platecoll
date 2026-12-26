@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+import { plainToInstance } from 'class-transformer';
+import { validateSync } from 'class-validator';
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { CollectionsService } from '../../src/collections/collections.service';
-import type { CreateInstanceDto } from '../../src/collections/dto/instance.dto';
+import { CreateInstanceDto, UpdateInstanceDto } from '../../src/collections/dto/instance.dto';
 import type { AuditService } from '../../src/audit/audit.service';
 import type { CollectionInstanceEntity } from '../../src/collections/entities/collection-instance.entity';
 
@@ -134,6 +136,12 @@ describe('CollectionsService.create', () => {
     await expect(svc.create(baseCreateDto({ priceRub: 100 }), 7)).rejects.toThrow(/for_sale/);
   });
 
+  it('дубликаты photoFileIds ([11, 11]) → 400 «дубликаты фото недопустимы»', async () => {
+    const { svc, auditLog } = makeService();
+    await expect(svc.create(baseCreateDto({ photoFileIds: [11, 11] }), 7)).rejects.toThrow(/дубликат/i);
+    expect(auditLog).not.toHaveBeenCalled();
+  });
+
   it('гонка: unique-индекс отклонил save (23505) → 409', async () => {
     const err = Object.assign(new Error('dup'), { code: '23505' });
     const instances = mockRepo({ save: vi.fn(async () => { throw err; }) });
@@ -186,6 +194,27 @@ describe('CollectionsService.update / remove (права)', () => {
     await expect(svc.update(9, { status: 'for_exchange', priceRub: 200 }, 7)).rejects.toThrow(/for_sale/);
   });
 
+  it('дубликаты photoFileIds при update → 400, save не вызывался', async () => {
+    const instances = mockRepo({ findOne: vi.fn(async () => ({ ...OWN, status: 'want', priceRub: null })), save: vi.fn(async (x: object) => x) });
+    const { svc } = makeService({ instances });
+    await expect(svc.update(9, { photoFileIds: [11, 11] }, 7)).rejects.toThrow(/дубликат/i);
+    expect(instances.save).not.toHaveBeenCalled();
+  });
+
+  it('замена фото: невалидные фото → 400 ДО сохранения; поля экземпляра не изменены, save не вызывался', async () => {
+    const inst = { ...OWN, status: 'want', priceRub: null } as CollectionInstanceEntity;
+    const instances = mockRepo({ findOne: vi.fn(async () => inst), save: vi.fn(async (x: object) => x) });
+    const photos = mockRepo();
+    // files.find возвращает [] → «один из файлов фото не найден» → BadRequest до save.
+    const files = filesRepo({ find: vi.fn(async () => []) });
+    const { svc, auditLog } = makeService({ instances, photos, files });
+    await expect(svc.update(9, { photoFileIds: [99], comment: 'сломать' }, 7)).rejects.toThrow(BadRequestException);
+    expect(instances.save).not.toHaveBeenCalled();
+    expect(photos.delete).not.toHaveBeenCalled();
+    expect(inst.comment).toBeNull(); // мутация applyUpdate не прошла
+    expect(auditLog).not.toHaveBeenCalled();
+  });
+
   it('замена фото: валидирует и пересоздаёт строки', async () => {
     const instances = mockRepo({ findOne: vi.fn(async () => ({ ...OWN, status: 'want', priceRub: null })), save: vi.fn(async (x: object) => x) });
     const photos = mockRepo();
@@ -207,6 +236,26 @@ describe('CollectionsService.update / remove (права)', () => {
     expect(photos.delete).toHaveBeenCalledWith({ instanceId: 9 });
     expect(instances.remove).toHaveBeenCalled();
     expect(auditLog).toHaveBeenCalledWith(7, 'delete', 'collection_instance', 9, { number: OWN.number });
+  });
+});
+
+describe('DTO валидации (instance.dto.ts)', () => {
+  it('пустой number → ошибка @IsNotEmpty (400 через ValidationPipe)', () => {
+    const dto = plainToInstance(CreateInstanceDto, { plateTypeId: 5, number: '', photoFileIds: [11] });
+    const errors = validateSync(dto);
+    expect(errors.some((e) => e.property === 'number')).toBe(true);
+  });
+
+  it('валидный номер → ошибок по number нет', () => {
+    const dto = plainToInstance(CreateInstanceDto, { plateTypeId: 5, number: 'А123ВС 77', photoFileIds: [11] });
+    expect(validateSync(dto).some((e) => e.property === 'number')).toBe(false);
+  });
+
+  it('UpdateInstanceDto: пустой number отклоняется; отсутствие поля — ок', () => {
+    const empty = plainToInstance(UpdateInstanceDto, { number: '' });
+    expect(validateSync(empty).some((e) => e.property === 'number')).toBe(true);
+    const absent = plainToInstance(UpdateInstanceDto, { status: 'want' });
+    expect(validateSync(absent).some((e) => e.property === 'number')).toBe(false);
   });
 });
 

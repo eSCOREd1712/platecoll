@@ -80,14 +80,17 @@ export class CollectionsService {
 
   async update(id: number, dto: UpdateInstanceDto, userId: number): Promise<CollectionInstanceEntity & { photoFileIds: number[] }> {
     const instance = await this.mustOwn(id, userId);
+    // Фото валидируем ДО любых мутаций: невалидные фото → 400 без побочных эффектов.
+    if (dto.photoFileIds != null) {
+      await this.assertPhotosValid(dto.photoFileIds);
+    }
     const nextStatus = dto.status ?? instance.status;
     this.assertPriceRules(dto.priceRub, instance.priceRub, nextStatus);
     await this.assertUniqueOnUpdate(instance, dto, id, nextStatus);
     this.applyUpdate(instance, dto, nextStatus);
     const saved = await this.saveInstance(instance);
-    let photoFileIds: number[] | undefined;
+    let photoFileIds: number[];
     if (dto.photoFileIds != null) {
-      await this.assertPhotosValid(dto.photoFileIds);
       await this.replacePhotos(id, dto.photoFileIds);
       photoFileIds = [...dto.photoFileIds];
     } else {
@@ -206,13 +209,16 @@ export class CollectionsService {
     }
   }
 
-  /** Фото 1–2: каждый file.id существует, загружен в хранилище и имеет допустимый MIME. */
+  /** Фото 1–2 без дубликатов: каждый file.id существует, загружен в хранилище и имеет допустимый MIME. */
   private async assertPhotosValid(photoFileIds: number[]): Promise<void> {
     if (photoFileIds.length < 1 || photoFileIds.length > 2) {
       throw new BadRequestException('У экземпляра должно быть 1–2 фото');
     }
+    if (new Set(photoFileIds).size !== photoFileIds.length) {
+      throw new BadRequestException('Дубликаты фото недопустимы');
+    }
     const files = await this.files.find({ where: { id: In(photoFileIds) } });
-    if (files.length !== new Set(photoFileIds).size) {
+    if (files.length !== photoFileIds.length) {
       throw new BadRequestException('Один из файлов фото не найден');
     }
     for (const f of files) {

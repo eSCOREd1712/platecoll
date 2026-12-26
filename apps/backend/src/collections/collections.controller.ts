@@ -21,12 +21,11 @@ interface OwnerRequest {
 }
 
 /**
- * Личные коллекции (задача 05): мутации — только владелец (JWT), чужое → 403;
- * публичное чтение GET /api/collections?userId= (@Public). Витрина по типу
- * остаётся в CatalogService.getType и здесь не дублируется.
+ * Публичное чтение коллекции (задача 05): GET /api/collections?userId= (@Public).
+ * Витрина по типу остаётся в CatalogService.getType и здесь не дублируется.
+ * Мутации — в CollectionsInstancesController (ТЗ §4: /api/collections/instances).
  */
 @Controller('collections')
-@UseGuards(JwtAuthGuard)
 export class CollectionsController {
   constructor(private readonly collections: CollectionsService) {}
 
@@ -35,6 +34,16 @@ export class CollectionsController {
   getCollection(@Query('userId', ParseIntPipe) userId: number) {
     return this.collections.getCollection(userId);
   }
+}
+
+/**
+ * Экземпляры личных коллекций (ТЗ §4): POST /api/collections/instances,
+ * PATCH/DELETE /api/collections/instances/:id — только владелец (JWT), чужое → 403.
+ */
+@Controller('collections/instances')
+@UseGuards(JwtAuthGuard)
+export class CollectionsInstancesController {
+  constructor(private readonly collections: CollectionsService) {}
 
   @Post()
   create(@Body() dto: CreateInstanceDto, @Request() req: OwnerRequest) {

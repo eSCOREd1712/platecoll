@@ -3,7 +3,8 @@ import axios from 'axios';
 import path from 'path';
 import { createRequire } from 'module';
 
-// API-стиль. Задача 05 (модуль collections): CRUD экземпляров личных коллекций,
+// API-стиль. Задача 05 (модуль collections): CRUD экземпляров личных коллекций
+// (POST /api/collections/instances, PATCH/DELETE /api/collections/instances/:id),
 // фото 1–2, уникальность «(type, number) среди in_collection» → 409, правила цены,
 // права владельца (чужое → 403, без токена → 401). Backend: :3001.
 //
@@ -176,7 +177,7 @@ test.describe('collections: экземпляры (задача 05)', () => {
     body: Record<string, unknown>,
   ): Promise<{ status: number; data: Record<string, unknown> }> {
     const res = await axios.post(
-      `${API_URL}/collections`,
+      `${API_URL}/collections/instances`,
       { plateTypeId: typeId, ...body },
       { headers: { Authorization: `Bearer ${owner.token}` }, validateStatus: () => true },
     );
@@ -209,7 +210,7 @@ test.describe('collections: экземпляры (задача 05)', () => {
     } finally {
       if (instanceId) {
         await axios
-          .delete(`${API_URL}/collections/${instanceId}`, {
+          .delete(`${API_URL}/collections/instances/${instanceId}`, {
             headers: { Authorization: `Bearer ${owner.token}` },
           })
           .catch(() => {});
@@ -273,7 +274,7 @@ test.describe('collections: экземпляры (задача 05)', () => {
       expect(
         await statusOf(
           axios.patch(
-            `${API_URL}/collections/${c.data.id}`,
+            `${API_URL}/collections/instances/${c.data.id}`,
             { status: 'in_collection' },
             { headers: { Authorization: `Bearer ${owner.token}` }, validateStatus: () => true },
           ),
@@ -283,7 +284,7 @@ test.describe('collections: экземпляры (задача 05)', () => {
       expect(
         await statusOf(
           axios.patch(
-            `${API_URL}/collections/${a.data.id}`,
+            `${API_URL}/collections/instances/${a.data.id}`,
             { status: 'want' },
             { headers: { Authorization: `Bearer ${owner.token}` }, validateStatus: () => true },
           ),
@@ -292,7 +293,7 @@ test.describe('collections: экземпляры (задача 05)', () => {
       expect(
         await statusOf(
           axios.patch(
-            `${API_URL}/collections/${c.data.id}`,
+            `${API_URL}/collections/instances/${c.data.id}`,
             { status: 'in_collection' },
             { headers: { Authorization: `Bearer ${owner.token}` }, validateStatus: () => true },
           ),
@@ -301,7 +302,7 @@ test.describe('collections: экземпляры (задача 05)', () => {
     } finally {
       for (const id of ids) {
         await axios
-          .delete(`${API_URL}/collections/${id}`, { headers: { Authorization: `Bearer ${owner.token}` } })
+          .delete(`${API_URL}/collections/instances/${id}`, { headers: { Authorization: `Bearer ${owner.token}` } })
           .catch(() => {});
       }
     }
@@ -317,7 +318,7 @@ test.describe('collections: экземпляры (задача 05)', () => {
       });
       instanceId = data.id as number;
       const patch = async (body: Record<string, unknown>, expectStatus: number) => {
-        const r = await axios.patch(`${API_URL}/collections/${instanceId}`, body, {
+        const r = await axios.patch(`${API_URL}/collections/instances/${instanceId}`, body, {
           headers: { Authorization: `Bearer ${owner.token}` },
           validateStatus: () => true,
         });
@@ -334,7 +335,7 @@ test.describe('collections: экземпляры (задача 05)', () => {
     } finally {
       if (instanceId) {
         await axios
-          .delete(`${API_URL}/collections/${instanceId}`, {
+          .delete(`${API_URL}/collections/instances/${instanceId}`, {
             headers: { Authorization: `Bearer ${owner.token}` },
           })
           .catch(() => {});
@@ -357,7 +358,7 @@ test.describe('collections: экземпляры (задача 05)', () => {
       expect(
         await statusOf(
           axios.patch(
-            `${API_URL}/collections/${instanceId}`,
+            `${API_URL}/collections/instances/${instanceId}`,
             { comment: 'взлом' },
             { headers: { Authorization: `Bearer ${other.token}` }, validateStatus: () => true },
           ),
@@ -365,7 +366,7 @@ test.describe('collections: экземпляры (задача 05)', () => {
       ).toBe(403);
       expect(
         await statusOf(
-          axios.delete(`${API_URL}/collections/${instanceId}`, {
+          axios.delete(`${API_URL}/collections/instances/${instanceId}`, {
             headers: { Authorization: `Bearer ${other.token}` },
             validateStatus: () => true,
           }),
@@ -376,7 +377,7 @@ test.describe('collections: экземпляры (задача 05)', () => {
       expect(
         await statusOf(
           axios.patch(
-            `${API_URL}/collections/${instanceId}`,
+            `${API_URL}/collections/instances/${instanceId}`,
             { comment: 'анон' },
             { validateStatus: () => true },
           ),
@@ -384,13 +385,13 @@ test.describe('collections: экземпляры (задача 05)', () => {
       ).toBe(401);
       expect(
         await statusOf(
-          axios.delete(`${API_URL}/collections/${instanceId}`, { validateStatus: () => true }),
+          axios.delete(`${API_URL}/collections/instances/${instanceId}`, { validateStatus: () => true }),
         ),
       ).toBe(401);
       expect(
         await statusOf(
           axios.post(
-            `${API_URL}/collections`,
+            `${API_URL}/collections/instances`,
             { plateTypeId: typeId, number: `X${uniq}`, photoFileIds: photo },
             { validateStatus: () => true },
           ),
@@ -399,7 +400,7 @@ test.describe('collections: экземпляры (задача 05)', () => {
 
       // Владелец редактирует → 200, изменение apply-нулось.
       const patched = await axios.patch(
-        `${API_URL}/collections/${instanceId}`,
+        `${API_URL}/collections/instances/${instanceId}`,
         { comment: 'после' },
         { headers: { Authorization: `Bearer ${owner.token}` } },
       );
@@ -407,7 +408,7 @@ test.describe('collections: экземпляры (задача 05)', () => {
       expect(patched.data.comment).toBe('после');
 
       // Владелец удаляет → 200; экземпляр исчезает из публичного чтения.
-      const removed = await axios.delete(`${API_URL}/collections/${instanceId}`, {
+      const removed = await axios.delete(`${API_URL}/collections/instances/${instanceId}`, {
         headers: { Authorization: `Bearer ${owner.token}` },
       });
       expect(removed.status).toBe(200);
@@ -419,7 +420,7 @@ test.describe('collections: экземпляры (задача 05)', () => {
     } finally {
       if (instanceId) {
         await axios
-          .delete(`${API_URL}/collections/${instanceId}`, {
+          .delete(`${API_URL}/collections/instances/${instanceId}`, {
             headers: { Authorization: `Bearer ${owner.token}` },
           })
           .catch(() => {});

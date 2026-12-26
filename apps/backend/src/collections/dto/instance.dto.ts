@@ -5,6 +5,7 @@ import {
   IsArray,
   IsIn,
   IsInt,
+  IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
@@ -25,6 +26,7 @@ export class CreateInstanceDto {
   plateTypeId: number;
 
   @IsString()
+  @IsNotEmpty()
   @MaxLength(32)
   number: string;
 
@@ -56,6 +58,7 @@ export class CreateInstanceDto {
 export class UpdateInstanceDto {
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
   @MaxLength(32)
   number?: string;
 
