@@ -1,7 +1,7 @@
 # Архитектура platecoll по модели C4
 
 > Статус: v1
-> Дата: 2026-12-26
+> Дата: 2026-12-26 (обновлён под задачу 04 — модуль import, 2026-12-27)
 > Основание: `tz/01-portal-mvp.md`, `docs/architecture.md`
 > Диаграммы — Mermaid C4 (рендерятся на GitHub и в mermaid.live)
 
@@ -59,7 +59,7 @@ C4Container
         Container(api, "Backend API", "Nest.js :3001", "REST /api/*: каталог, коллекции, объявления, сообщения, фидбек, импорт, редкость")
         ContainerDb(db, "База данных", "PostgreSQL 16", "Каталог, экземпляры, сообщения, переводы, джобы")
         ContainerDb(s3, "Хранилище фото", "MinIO (S3)", "Фото-эталоны типов, фото экземпляров (1-2), аватары")
-        Container(mio, "Импорт-парсер", "Nest @nestjs/schedule", "Фоновые джобы импорта с адаптерами источников")
+        Container(mio, "Импорт-воркер", "ImportModule (тот же процесс, что Backend API)", "Джобы импорта: поллинг очереди 2с, claim условным UPDATE, heartbeat 10с, восстановление running→queued при старте слота; SSRF-guard; WLP-парсер (полный), avtonomer/francoplaque — stub")
         Container(mailer, "Mailer", "nodemailer", "Письма через SMTP reg.ru")
     }
 
@@ -94,7 +94,7 @@ C4Component
 
     Container_Boundary(api, "Nest.js API :3001") {
         Component(catalog, "CatalogModule", "Nest module — реализован (задача 03)", "Страны, периоды, типы, категории, группы стран, определения атрибутов, фото-эталон (referenceFileId); catalog.service (публичное чтение + витрина без N+1), catalog-admin.service/controller (CRUD под AdminGuard, audit_log), type-filters, slug.util")
-        Component(import, "ImportModule", "Nest module + schedule", "Джобы импорта: источники — admin-список (import_sources), режимы dry_run|apply («проверить ресурс»/«импортировать»), первичное наполнение + ручные запуски, идемпотентный upsert, без авто-отслеживания")
+        Component(import, "ImportModule", "Nest module — реализован (задача 04)", "Источники: admin-CRUD (import-admin.controller, audit_log) + SSRF-whitelist хостов включённых (import-source.service). Джобы: POST → 202, claim условным UPDATE, heartbeat 10с, running→queued при старте слота (import-job.service + import-runner.service, поллинг 2с). safe-fetch: whitelist/DNS/IP-запрет, redirect manual с перепроверкой hop'ов, 15с, 4/10 МБ, ≥1.5с на хост. Парсеры: wlp-parser (worldlicenseplates полный) + stub-адаптеры avtonomer/francoplaque. apply: upsert страна slug / период (countryId,from,to) / тип sourceRef; edited_fields не перетираются; rarity=NULL; фото dedup sha256")
         Component(collections, "CollectionsModule", "Nest module", "Экземпляры: номер, фото 1-2, статусы; уникальность 'в коллекции'")
         Component(listings, "ListingsModule", "Nest module", "Объявления 'продам': цена RUB; эффективный курс = (курс админа | курс ЦБ) × (1 + %), % дефолт 10; настройки в app_settings")
         Component(rarity, "RarityModule", "Nest service", "Автопересчёт 0-10 по владельцам; override админа; ночной recount")
@@ -129,7 +129,7 @@ C4Component
 - Витрина — один агрегирующий запрос (без N+1).
 - Поиск по типам (`q`) — по slug и region, регистронезависимо: `LOWER+LIKE` (портируемо SQLite/PG, ILIKE не используется); у PlateType нет поля «название» намеренно (названия не переводятся, переводы описаний — задача 10).
 - Админ-CRUD каталога — JwtAuthGuard+AdminGuard, мутации пишутся в audit_log; статусы экземпляров — единый набор `in_collection/want/for_exchange/for_sale`.
-- Импорт — очередь в памяти + `@nestjs/schedule` (BullMQ/Redis не нужен при 100–500 польз./мин).
+- Импорт — очередь = строки `import_job`: claim условным UPDATE (атомарно и на SQLite, и на PG), единственный воркер слота (поллинг 2с), heartbeat 10с, восстановление осиротевших `running`→`queued` при старте слота; BullMQ/Redis не нужны; все HTTP-загрузки — через SSRF-guard (whitelist доменов включённых источников, DNS-проверка приватных сетей, ручной обход редиректов, лимиты/таймауты, пауза ≥1.5с на хост).
 
 ---
 

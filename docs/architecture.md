@@ -1,7 +1,7 @@
 # Архитектура — Портал коллекционеров автомобильных номеров (platecoll)
 
 > Статус: черновик v1 (на подтверждении)
-> Дата: 2026-12-26
+> Дата: 2026-12-26 (обновлён под задачу 04 — модуль import, 2026-12-27)
 > Основание: `tz/01-portal-mvp.md`
 > База: каркас Platecoll (Nest.js + Nuxt 3 SSR + PostgreSQL + S3)
 
@@ -43,7 +43,7 @@
 | Модуль | Назначение | Ключевые компоненты |
 |---|---|---|
 | `catalog` | Справочник: страны, периоды, типы, категории типов, группы стран, определения атрибутов, фото-эталон. **Реализован (задача 03)** | `entities/`, `catalog.service.ts` (публичное чтение, витрина без N+1), `catalog.controller.ts`, `catalog-admin.controller.ts` + `catalog-admin.service.ts` (admin CRUD под JwtAuthGuard+AdminGuard, мутации в audit_log), `type-filters.ts` (сборка фильтров списка типов), `slug.util.ts` (транслит-slug) |
-| `import` | Парсер-импорт worldlicenseplates/francoplaque/avtonomer | `import.service.ts` (фоновая задача), `import-jobs` (состояние в БД), `sources/*.ts` (по источнику адаптер); источники — управляемый админом список, первичное наполнение + ручные запуски, «проверить ресурс» = dry-run, без авто-отслеживания |
+| `import` | Парсер-импорт worldlicenseplates (полный) + avtonomer/francoplaque (заготовки) | **Реализован (задача 04)**: `import-admin.controller.ts` (CRUD источников + запуск/статусы джоб, JwtAuthGuard+AdminGuard, audit_log), `import-source.service.ts` (источники + SSRF-whitelist хостов), `import-job.service.ts` (claim/heartbeat/восстановление), `import-runner.service.ts` (единственный воркер слота), `import-apply.service.ts` (upsert в каталог), `safe-fetch.ts` (SSRF-guard), `wlp-parser.ts` + `adapters/*`; «проверить ресурс» = dry-run, без авто-отслеживания |
 | `collections` | Экземпляры пользователей, фото (1–2), статусы, уникальность | `collection-instance.entity.ts`, `collections.service.ts` |
 | `listings` | Отображение/конверсия объявлений «продам» (сущности listing НЕТ: статус + `priceRub` на CollectionInstance) | `cbr.service.ts` (курс ЦБ + кэш), `settings.service.ts` (ручной курс и % админа) |
 | `messages` | Внутренние сообщения пользователь↔пользователь | `message.entity.ts`, WebSocket не требуется (polling/refresh) |
@@ -89,7 +89,7 @@ erDiagram
 - **EmailActivation** — `id, user_id*, token*, expires_at, used_at`.
 - **Translation** — `id, entity (country|plate_type|...), entity_id, field, lang (en), value, source (auto|manual)` — заполняется авто-переводом, админ может править (source=manual).
 - **AppSettings** — `key (pk), value, updated_by, updated_at` — настройки валюты: `rate_usd_manual`, `rate_eur_manual` (override автокурса), `rate_margin_percent` (дефолт 10). Ручной курс приоритетнее ЦБ; % применяется всегда; меняется в админке без перезапуска.
-- **ImportJob** — `id, source_id*, params_jsonb, mode (dry_run|apply), status (queued|running|done|failed), stats_jsonb, created_by, created_at, finished_at`.
+- **ImportJob** — `id, source_id*, params_jsonb, mode (dry_run|apply), status (queued|running|done|failed), stats_jsonb, created_by, created_at, finished_at, heartbeat_at (последний heartbeat воркера; для детекта зависших running-джоб)`.
 - **ImportSource** — `id, name, url, adapter (worldlicenseplates|francoplaque|avtonomer|custom), enabled, last_check_at, last_import_at, notes` — управляемый админом список референсов (добавить/отключить); авто-отслеживание изменений источников не ведётся.
 
 Наследуется из каркаса: `User` (+ поля `email_verified`, `avatar_file_id`, `about`), `File`.
@@ -106,8 +106,9 @@ erDiagram
 | POST/PATCH/DELETE | `/api/catalog/countries[/:id]`, `/periods[/:id]`, `/types[/:id]`, `/categories[/:id]`, `/country-groups[/:id]` (+ `/country-groups/:id/members`), `/attribute-defs[/:id]` | admin (JwtAuthGuard+AdminGuard) | CRUD справочника; мутации пишутся в audit_log |
 | GET | `/api/catalog/categories[/:id]`, `/country-groups[/:id]`, `/attribute-defs[/:id]` | admin (JwtAuthGuard+AdminGuard) | чтение справочников для админ-UI |
 | POST | `/api/catalog/types/:id/rarity` | admin (JwtAuthGuard+AdminGuard) | ручная редкость (rarity_manual=true) |
-| POST | `/api/import/jobs` | admin | запуск импорта (source, scope) |
-| GET | `/api/import/jobs` | admin | статус/прогресс |
+| GET/POST/PATCH/DELETE | `/api/import/sources[/:id]` | admin (JwtAuthGuard+AdminGuard) | CRUD источников: добавить/правка/вкл-выкл референса (валидация URL: http(s), не IP-литерал); мутации → audit_log |
+| POST | `/api/import/jobs` | admin | запуск импорта (source_id, scope, mode=dry_run\|apply) → **202** (выполнение асинхронное воркером слота) |
+| GET | `/api/import/jobs[/:id]` | admin | статус/статистика джобы (список с limit≤200) |
 | POST | `/api/collections/instances` | user | создать экземпляр (валидация: фото 1–2, статус из набора, дубликат → 409) |
 | PATCH/DELETE | `/api/collections/instances/:id` | owner | правка/удаление |
 | GET | `/api/collections/instances?userId=` | публично | коллекция публичного профиля |
@@ -126,17 +127,17 @@ erDiagram
 ## 5. Ключевые механизмы
 
 ### 5.1 Импорт-парсер
-- Режимы: первичное наполнение (парсинг и копирование референсов на старте) + ручные запуски по запросу админа; авто-отслеживания изменений ресурсов-референсов нет.
-- Источники — управляемый админом список `import_sources` (добавить/отключить).
-- **«Проверить ресурс»** — dry-run: доступность + отчёт (страницы, новые/изменённые записи, ошибки) без записи в БД; применение — отдельный запуск с `mode=apply`.
-- Админ запускает джобу (source, scope: страна/всё) → `ImportJob(queued)` → фоновая обработка (в MVP — очередь в памяти процесса + `@nestjs/schedule`; BullMQ/Redis не нужен при такой частоте).
-- Адаптеры источников: `worldlicenseplates.ts` (обход страниц стран, извлечение периодов/типов/фото), `francoplaque.ts` (Европа), `avtonomer.ts` (советские, доп. поля).
-- Идемпотентность: upsert по натуральному ключу `(country, period, type_title)` + `source_ref` (источник, страница, якорь) для устойчивой связи с записью источника; фото скачиваются в S3, дедуп по контрольной сумме; повторный запуск обновляет, не дублирует.
-- **Политика перезаписи:** поля, правленные админом вручную (`edited_fields`), импортом не перетираются; импорт обновляет только не-правленные поля (см. architecture-review п.8).
-- **Безопасность импорта (SSRF):** белый список доменов источников (только `import_sources`), протокол http(s), запрет IP-литералов/внутренних подсетей, лимиты времени/размера/типов контента, редиректы проверяются повторно; dry-run не пишет в S3 и не меняет БД (см. architecture-review п.1).
-- **Джобы — владение через БД:** очередь в памяти процесса, но claim джобы — атомарный UPDATE строки `ImportJob`; при старте слота джобы в статусе `running` со сбросом heartbeat переоформляются в `queued`; один активный слот обрабатывает, standby не стартует чужие джобы (см. architecture-review п.2).
+- Режимы: ручные запуски по запросу админа (первичное наполнение или перепроверка); авто-отслеживания изменений ресурсов-референсов нет.
+- Источники — управляемый админом список `import_sources` (добавить/отключить; `enabled=false` — запуск запрещён, 400).
+- **«Проверить ресурс»** — dry-run: отчёт без записи (pagesFetched, страны, типов всего, new/existingRecords по `sourceRef`, найденные фото, ошибки); фото при dry-run даже не скачиваются; применение — отдельный запуск с `mode=apply` (по умолчанию dry_run).
+- Запуск: POST `/api/import/jobs` → 202 → `ImportJob(queued)`; единственный воркер слота (`ImportRunnerService`) поллит очередь каждые 2с, claim — условный `UPDATE ... WHERE status='queued'` (атомарно на SQLite и PG), во время выполнения heartbeat каждые 10с; BullMQ/Redis не нужны при такой частоте.
+- Адаптеры (реестр в `ImportRunnerService`): **worldlicenseplates — полный** (`idx.html` алфавитный указатель → страницы стран `world/<CON>_XXX.html`/`usa/*` → секции h2/h3 с якорями = типы; годы-эвристика: первый год 19xx/20xx в тексте секции, после «until» — иначе открытый период; фото `../jpglps/*.jpg`; секции маппятся в системные категории civil/diplomatic/military/police; scope запуска — код континента или имя страницы); **avtonomer и francoplaque — заглушки** (сеть не трогают, пустой результат + note в отчёте; наполнение — ручное).
+- Идемпотентность (upsert): страна — по slug(nameEn) (занятый slug → суффикс), период — по `(countryId, fromYear, toYear)` (NULL-эквивалентность через IsNull), тип — по `source_ref` (`<pageUrl>#<anchor>`); повторный запуск обновляет, не дублирует. Фото — в S3 с ключом `import/<sha256>.<ext>` (dedup по содержимому; гонка загрузок обработана переиспользованием существующего file).
+- **Политика перезаписи:** поля, правленные админом вручную (`edited_fields`), импортом не перетираются; импорт трогает только managed-поля `periodId, typeCategoryId, region, attrsJsonb, referenceFileId, sourceRef` (см. architecture-review п.8).
+- **Безопасность импорта (SSRF):** whitelist хостов включённых `import_sources` (точное совпадение), протокол только http(s), запрет IP-литералов и локальных имён (`.local/.internal`), приватные/резервные сети запрещены в т.ч. при DNS-резолве (IPv4-mapped ::ffff:x.x.x.x тоже), редиректы — `redirect:'manual'` с перепроверкой каждого hop (≤5), таймаут запроса 15с, лимиты размера тела HTML 4 МБ / фото 10 МБ + проверка content-type; dry-run не пишет в S3 и не меняет БД (см. architecture-review п.1).
+- **Джобы — владение через БД:** claim — атомарный условный UPDATE строки `ImportJob` (конкурент не отберёт джобу); при старте слота осиротевшие `running`-джобы переоформляются в `queued` (recoverOnStartup); один активный слот обрабатывает очередь, standby чужие джобы не стартует (см. architecture-review п.2).
 - **Миграции — вне слотов:** в prod миграции запускаются отдельным шагом деплоя до старта нового слота (не `migrationsRun` из каждого экземпляра); изменения схемы — expand/contract, обратно-совместимые (см. architecture-review п.3).
-- Темп: задержка между запросами ~1–2 с, таймауты, обработка ошибок страницы не роняет джобу (ошибки копятся в `stats_jsonb`).
+- Темп и отказоустойчивость: пауза ≥1.5с между запросами к одному хосту; ошибка отдельной страницы не роняет джобу (копится в `result.errors` → `stats_jsonb`); недоступное фото не валяет тип (счётчик photosSkipped). После успешного прогона проставляется `last_check_at` (любой режим), `last_import_at` — только apply.
 - Результат: записи каталога + `Translation`-задачи на авто-перевод en.
 
 ### 5.2 Редкость
@@ -164,7 +165,7 @@ erDiagram
 - **Валидация ввода:** DTO + `class-validator`/whitelist на всех эндпоинтах; ограничение длин/форматов (номер ≤32 симв., тело сообщения ≤2000, фидбек ≤4000).
 - **XSS/CSRF:** экранирование Vue по умолчанию (без `v-html` на пользовательских данных); CSP-заголовки (helmet на Nest + meta/CSP в Nuxt), CSRF-безопасность через SameSite=Lax + отсутствие cookie-запросов на мутирующие с чужих доменов; CORS_ORIGIN — строгий белый список.
 - **Security-заголовки:** helmet (Nest), `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, HSTS на edge-nginx.
-- **SSRF (импорт):** белый список доменов из `import_sources`, запрет IP-литералов/внутренних сетей, лимиты времени/размера, перепроверка редиректов; dry-run без записи (см. §5.1).
+- **SSRF (импорт):** whitelist хостов включённых источников, запрет IP-литералов/приватных сетей (включая DNS-резолв), таймаут 15с, лимиты 4 МБ HTML / 10 МБ фото, перепроверка каждого редиректа, пауза ≥1.5с на хост; dry-run без записи (см. §5.1).
 - **Загрузки файлов:** whitelist MIME (jpeg/png/webp), лимит размера, рандомные ключи S3, фото экземпляров 1–2 на уровне сервиса.
 - **SQL/ORM:** TypeORM (параметризация), без сырых строк; миграции только через CLI/деплой.
 - **Секреты:** SOPS+age (схема каркаса), `.env.local` вне git, JWT_SECRET рандомный в проде; в логи секреты не попадают.
