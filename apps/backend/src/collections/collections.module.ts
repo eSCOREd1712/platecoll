@@ -1,10 +1,18 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AuditModule } from '../audit/audit.module';
+import { FileEntity } from '../files/entities/file.entity';
 import { CollectionInstanceEntity } from './entities/collection-instance.entity';
 import { InstancePhotoEntity } from './entities/instance-photo.entity';
+import { CollectionsService } from './collections.service';
+import { CollectionsController } from './collections.controller';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([CollectionInstanceEntity, InstancePhotoEntity])],
-  exports: [TypeOrmModule],
+  imports: [
+    TypeOrmModule.forFeature([CollectionInstanceEntity, InstancePhotoEntity, FileEntity]),
+    AuditModule,
+  ],
+  controllers: [CollectionsController],
+  providers: [CollectionsService],
 })
 export class CollectionsModule {}
