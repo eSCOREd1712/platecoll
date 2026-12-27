@@ -124,10 +124,56 @@ if (has('--notify')) {
   process.exit(ok ? 0 : 1);
 }
 
+
+// ── Интерактив: ответы на сообщения пользователя ─────────────────────────────
+function moneyOf(project) {
+  try {
+    const d = readJson(join(ROOT, '..', 'pi-hub', 'costs', project + '.json'));
+    if (!d) return null;
+    const total = (d.total ?? 0) + (d.pending ?? 0);
+    const min = a => Math.round((a ?? 0) / 60000);
+    return `$${total.toFixed(3)} (агенты ${min(d.totalAgentMs + d.pendingAgentMs)}м + пользователь ${min(d.totalUserMs + d.pendingUserMs)}м, сессий ${d.sessions})`;
+  } catch { return null; }
+}
+function statusText() {
+  const m = readJson(MODEL_FILE);
+  if (!m) return '⚠️ Статус недоступен (нет свежего status-model.json — watch не работает или OpenRouter недоступен).';
+  const gates = Object.entries(m.gates ?? {}).filter(([, v]) => v && v.status).map(([k, v]) => `${k} ${v.status === 'ok' ? '✅' : v.status === 'warn' ? '⚠️' : '❌'}`).join(' · ');
+  const e2e = m.e2e ? Object.values(m.e2e) : [];
+  const e2ePass = e2e.filter((v) => v === 'passed').length;
+  const money = moneyOf('platecoll');
+  return `📊 platecoll\n🔨 В работе: ${m.current ? `задача ${m.current.num} — ${m.current.title}` : 'нет активной'}\n📈 AC ТЗ: ${m.acCovered}/${m.acTotal}\n🎯 Гейты: ${gates || '—'}\n🧪 e2e: ${e2ePass}/${e2e.length}\n💰 Учёт: ${money ?? 'н/д'}\n⏱ Генерация: ${(m.generatedAt || '').slice(11, 19)}`;
+}
+function tasksText() {
+  const m = readJson(MODEL_FILE);
+  if (!m?.tasks) return '⚠️ Список задач недоступен.';
+  const lines = m.tasks.map((t) => `${t.status === 'done' ? '✅' : t.status === 'current' ? '🔨' : '⬜'} ${t.num}. ${t.title}`);
+  return '📋 Задачи platecoll:\n' + lines.join('\n');
+}
+const UPDATES_OFFSET_FILE = join(ROOT, 'scripts', 'status-telegram-offset.txt');
+async function pollUpdates() {
+  const off = existsSync(UPDATES_OFFSET_FILE) ? readFileSync(UPDATES_OFFSET_FILE, 'utf8').trim() : '0';
+  const r = await fetch(`https://api.telegram.org/bot${TOKEN}/getUpdates?timeout=0&offset=${off}`, { signal: AbortSignal.timeout(10_000) });
+  const d = await r.json();
+  for (const u of d.result ?? []) {
+    const text = (u.message?.text ?? '').trim().toLowerCase();
+    if (text) {
+      let reply = null;
+      if (text.startsWith('статус') || text.includes('current status')) reply = statusText();
+      else if (text.includes('деньг') || text.startsWith('money')) { const m = moneyOf('platecoll'); reply = m ? `💰 platecoll: ${m}` : 'Учёт не привязан.'; }
+      else if (text.startsWith('задачи') || text.startsWith('tasks')) reply = tasksText();
+      else if (text.startsWith('/help') || text === 'help') reply = 'Команды: «статус» · «деньги» · «задачи»';
+      if (reply) await send(reply);
+    }
+    writeFileSync(UPDATES_OFFSET_FILE, String(u.update_id + 1));
+  }
+}
+
 if (has('--watch')) {
   console.log('agent_status: watch каждые 60с, состояние —', STATE_FILE);
   await cycle();
   setInterval(cycle, 60_000);
+  setInterval(() => pollUpdates().catch(() => {}), 60_000);
 } else {
   const ok = await cycle();
   process.exit(ok ? 0 : 1);
