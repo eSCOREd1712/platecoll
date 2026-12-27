@@ -1,0 +1,232 @@
+import { test, expect } from '@playwright/test';
+import axios from 'axios';
+import fs from 'fs';
+import path from 'path';
+import { createRequire } from 'module';
+
+// API-стиль. Задача 07 (регистрация с email-активацией):
+// POST /api/auth/register → user(emailVerified=false) + письмо активации
+// (console-транспорт mailer: JSON в apps/backend/data/outbox/*.json);
+// вход до активации → 403; GET /api/auth/activate/:token → email_verified=true;
+// повторный токен → 409, неизвестный → 404, просроченный → 410;
+// resend-activation отзывает старый токен; дубликат email → 409;
+// публичный профиль GET /api/users/:id без email. Backend: :3001.
+//
+// Токен доставаем из письма: самый свежий JSON-файл outbox с to == наш email,
+// ссылка /activate/<token> из text/html (APP_URL default localhost:3000).
+// Просроченный токен: expiresAt правится НАПРЯМУЮ в dev-SQLite (тот же приём,
+// что прямые записи file/instance в collections.spec.ts).
+const API_URL = process.env.E2E_API_URL || 'http://localhost:3001/api';
+const require = createRequire(import.meta.url);
+const sqlite3 = require('sqlite3') as typeof import('sqlite3');
+const DB_PATH = process.env.DB_SQLITE_PATH
+  ? path.resolve(process.cwd(), process.env.DB_SQLITE_PATH)
+  : path.resolve(process.cwd(), 'apps/backend/data/database.sqlite');
+const OUTBOX_DIR = process.env.MAIL_OUTBOX_DIR
+  ? path.resolve(process.cwd(), process.env.MAIL_OUTBOX_DIR)
+  : path.resolve(process.cwd(), 'apps/backend/data/outbox');
+
+const PASSWORD = 'e2e-Test-Passw0rd'; // RegisterDto требует минимум 8 символов
+const TOKEN_RE = /\/activate\/([0-9a-f]{64})/;
+
+// ──Helpers ─────────────────────────────────────────────────────────
+
+async function statusOf(promise: Promise<unknown>): Promise<number> {
+  try {
+    const res = (await promise) as { status?: number };
+    return res?.status ?? 200;
+  } catch (e: unknown) {
+    return (e as { response?: { status?: number } }).response?.status ?? -1;
+  }
+}
+
+let adminTokenCache: string | null = null;
+async function adminToken(): Promise<string> {
+  if (!adminTokenCache) {
+    const res = await axios.post(`${API_URL}/auth/login`, {
+      login: 'admin',
+      password: 'admin123',
+    });
+    adminTokenCache = res.data.access_token;
+  }
+  return adminTokenCache!;
+}
+
+function dbRun(sql: string, params: unknown[] = []): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const db = new sqlite3.Database(DB_PATH);
+    db.run(sql, params, (err) => {
+      db.close();
+      err ? reject(err) : resolve();
+    });
+  });
+}
+
+/** Зарегистрировать нового пользователя (assert 201) и запомнить для cleanup. */
+const registered: Array<{ id: number; email: string }> = [];
+let seq = 0;
+
+async function registerNew(tag: string): Promise<{ id: number; email: string; data: Record<string, unknown> }> {
+  const email = `e2e-auth-${tag}-${Date.now()}-${seq++}@test.local`;
+  const res = await axios.post(
+    `${API_URL}/auth/register`,
+    { email, password: PASSWORD },
+    { validateStatus: () => true },
+  );
+  expect(res.status, `register ${tag}`).toBe(201);
+  const data = res.data as { user: { id: number; email: string; emailVerified: boolean; login: string } };
+  registered.push({ id: data.user.id, email });
+  return { id: data.user.id, email, data: data as unknown as Record<string, unknown> };
+}
+
+/** Самый свежий激活-токен для email из outbox (console-транспорт mailer). */
+function latestMailToken(email: string): string {
+  let files: string[] = [];
+  try {
+    files = fs.readdirSync(OUTBOX_DIR).filter((f) => f.endsWith('.json'));
+  } catch {
+    throw new Error(`Outbox не найден: ${OUTBOX_DIR}`);
+  }
+  interface Mail { sentAt: string; to: string; text: string; html: string }
+  const mails: Mail[] = [];
+  for (const f of files) {
+    try {
+      const rec = JSON.parse(fs.readFileSync(path.join(OUTBOX_DIR, f), 'utf8')) as Mail;
+      if (rec.to === email) mails.push(rec);
+    } catch {
+      // чужие/битые файлы пропускаем
+    }
+  }
+  expect(mails.length, `письмо для ${email}`).toBeGreaterThan(0);
+  mails.sort((a, b) => (a.sentAt < b.sentAt ? 1 : -1));
+  const m = (mails[0].text + '\n' + mails[0].html).match(TOKEN_RE);
+  expect(m, `ссылка /activate/<token> в письме для ${email}`).not.toBeNull();
+  return m![1];
+}
+
+const getActivate = (token: string) =>
+  axios.get(`${API_URL}/auth/activate/${token}`, { validateStatus: () => true });
+
+const loginTry = (email: string) =>
+  axios.post(`${API_URL}/auth/login`, { login: email, password: PASSWORD }, { validateStatus: () => true });
+
+const resend = (email: string) =>
+  axios.post(`${API_URL}/auth/resend-activation`, { email }, { validateStatus: () => true });
+
+// ──Спек ────────────────────────────────────────────────────────────
+
+test.describe('auth register: регистрация с активацией email (задача 07)', () => {
+  test.afterAll(async () => {
+    // Cleanup: токены активации → SQL; юзеры → admin DELETE /users/:id
+    // (JwtAuthGuard, есть в UsersController), при недоступности API — прямой SQL.
+    for (const u of registered) {
+      await dbRun('DELETE FROM email_activation WHERE userId = ?', [u.id]).catch(() => {});
+    }
+    try {
+      const h = { headers: { Authorization: `Bearer ${await adminToken()}` } };
+      for (const u of registered) {
+        await axios.delete(`${API_URL}/users/${u.id}`, h).catch(() => {});
+      }
+    } catch {
+      // backend недоступен — чистим ниже напрямую
+    }
+    if (registered.length) {
+      const ids = registered.map((u) => u.id);
+      await dbRun(
+        `DELETE FROM email_activation WHERE userId IN (${ids.join(',')})`,
+      ).catch(() => {});
+      await dbRun(`DELETE FROM "user" WHERE id IN (${ids.join(',')})`).catch(() => {});
+    }
+  });
+
+  test('AC1 полный цикл: register → письмо → вход 403 → activate → вход OK (JWT)', async () => {
+    const { email, data } = await registerNew('full');
+    // Ответ регистрации: user не подтверждён, логин по умолчанию = email.
+    const user = data.user as { id: number; login: string; email: string; emailVerified: boolean };
+    expect(user.emailVerified).toBe(false);
+    expect(user.login).toBe(email);
+    expect(data.message).toContain('email');
+
+    const token = latestMailToken(email);
+    // До активации вход запрещён (403 с подсказкой).
+    expect(await statusOf(loginTry(email))).toBe(403);
+    // Активация по ссылке из письма.
+    const act = await getActivate(token);
+    expect(act.status).toBe(200);
+    expect(act.data.message).toBeTruthy();
+    // После активации вход работает, возвращает JWT.
+    const login = await loginTry(email);
+    expect(login.status).toBe(200);
+    expect(typeof login.data.access_token).toBe('string');
+    expect((login.data.access_token as string).split('.')).toHaveLength(3);
+  });
+
+  test('AC2 одноразовость: повторный activate того же токена → 409; неизвестный токен → 404', async () => {
+    const { email } = await registerNew('once');
+    const token = latestMailToken(email);
+    expect((await getActivate(token)).status).toBe(200);
+    // Повторное использование уже израсходованного токена → 409.
+    expect(await statusOf(getActivate(token))).toBe(409);
+    // Неизвестный токен → 404.
+    expect(await statusOf(getActivate('deadbeef'.repeat(8)))).toBe(404);
+  });
+
+  test('AC3 истечение: просроченный токен → 410 (expiresAt ставим напрямую в SQLite)', async () => {
+    const { email } = await registerNew('expired');
+    const token = latestMailToken(email);
+    // Сервисного механизма «создать старый токен» нет — как прямые записи в
+    // collections.spec.ts, уводим expiresAt в прошлое через dev-БД.
+    await dbRun(
+      "UPDATE email_activation SET expiresAt = datetime('now', '-1 day') WHERE token = ?",
+      [token],
+    );
+    expect(await statusOf(getActivate(token))).toBe(410);
+    // Токен не израсходован — пользователь остался неактивен.
+    expect(await statusOf(loginTry(email))).toBe(403);
+  });
+
+  test('Resend: новый токен отзывает старый (старый → 404, удалён); уже активированный → 409', async () => {
+    const { email } = await registerNew('resend');
+    const oldToken = latestMailToken(email);
+    const r1 = await resend(email);
+    expect(r1.status).toBe(200); // @HttpCode(HttpStatus.OK)
+    const newToken = latestMailToken(email);
+    expect(newToken).not.toBe(oldToken);
+    // Старый токен отозван: issueAndSendActivation удаляет неиспользованные
+    // строки → активация старого даёт 404 (не 409/410 — сверено с auth.service).
+    expect(await statusOf(getActivate(oldToken))).toBe(404);
+    expect((await getActivate(newToken)).status).toBe(200);
+    // Уже активированный → 409.
+    expect(await statusOf(resend(email))).toBe(409);
+  });
+
+  test('AC4 публичный профиль GET /users/:id без email (и без passwordHash)', async () => {
+    const { id, email } = await registerNew('profile');
+    const res = await axios.get(`${API_URL}/users/${id}`, { validateStatus: () => true });
+    expect(res.status).toBe(200);
+    const profile = res.data as Record<string, unknown>;
+    expect(profile.id).toBe(id);
+    expect(profile.login).toBe(email); // логин по умолчанию = email
+    expect(Object.keys(profile)).not.toContain('email');
+    expect(Object.keys(profile)).not.toContain('passwordHash');
+    expect(profile.avatarFileId ?? null).toBeNull();
+    expect(profile.about ?? null).toBeNull();
+  });
+
+  test('AC5 throttler в e2e не проверяется', async () => {
+    test.skip(
+      true,
+      'троттлер выключен в e2e-окружении THROTTLE_DISABLED=true (ThrottleGuard пропускает всё); лимит 5/мин покрыт unit-тестом RequestThrottleService',
+    );
+  });
+
+  test('Дубликат email при register → 409', async () => {
+    const { email } = await registerNew('dup');
+    const dup = await axios.post(
+      `${API_URL}/auth/register`,
+      { email, password: PASSWORD },
+      { validateStatus: () => true },
+    );
+    expect(dup.status).toBe(409);
+  });
+});
