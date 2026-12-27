@@ -49,7 +49,7 @@ export interface AdapterFetchContext {
   sourceUrl: string;
   /** Фильтр объёма запуска: null/'all' — всё, иначе код континента или имя страницы. */
   scope: string | null;
-  /** GET HTML-страницы (текст); бросает при ошибке/отказе SSRF-guard. */
+  /** GET HTML/JSON-страницы (текст); бросает при ошибке/отказе SSRF-guard. */
   fetchPage(url: string): Promise<string>;
   /** GET картинки (буфер) или null при ошибке; только для mode=apply. */
   fetchImage(url: string): Promise<Buffer | null>;

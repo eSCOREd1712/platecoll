@@ -10,9 +10,16 @@ import {
 
 /**
  * Адаптеры из реестра (задача 04): WLP — основной, avtonomer/francoplaque —
- * заготовки, fixture — локальный HTML (AC-11, без HTTP).
+ * заготовки, fixture — локальный HTML (AC-11, без HTTP); wikipedia —
+ * кросс-чек стран/систем (задача 21).
  */
-export const IMPORT_ADAPTERS = ['worldlicenseplates', 'francoplaque', 'avtonomer', 'fixture'] as const;
+export const IMPORT_ADAPTERS = [
+  'worldlicenseplates',
+  'francoplaque',
+  'avtonomer',
+  'fixture',
+  'wikipedia',
+] as const;
 
 /** POST /api/import/sources — добавить референс-источник. */
 export class CreateImportSourceDto {

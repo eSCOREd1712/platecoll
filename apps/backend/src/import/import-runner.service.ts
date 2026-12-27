@@ -21,6 +21,7 @@ import {
 import { isS3Configured, loadS3ConfigFromEnv } from '../files/s3.config';
 import { safeFetch } from './safe-fetch';
 import { WorldLicensePlatesAdapter } from './adapters/worldlicenseplates.adapter';
+import { WikipediaAdapter } from './adapters/wikipedia.adapter';
 import { FixtureAdapter } from './adapters/fixture.adapter';
 import { makeAvtonomerAdapter, makeFrancoplaqueAdapter } from './adapters/stub.adapter';
 import type { AdapterFetchContext, ImportAdapter } from './adapters/adapter.interface';
@@ -60,6 +61,8 @@ export class ImportRunnerService implements OnApplicationBootstrap, OnModuleDest
   ) {
     this.adapters = new Map<string, ImportAdapter>([
       ['worldlicenseplates', new WorldLicensePlatesAdapter()],
+      // Задача 21: Wikipedia — кросс-чек стран/систем (API JSON + HTML страницы).
+      ['wikipedia', new WikipediaAdapter()],
       ['avtonomer', makeAvtonomerAdapter()],
       ['francoplaque', makeFrancoplaqueAdapter()],
       // Fixture — локальный HTML без HTTP: детерминированная проверка AC-11 (идемпотентность).
@@ -137,7 +140,8 @@ export class ImportRunnerService implements OnApplicationBootstrap, OnModuleDest
       fetchPage: async (url: string) => {
         const res = await safeFetch(url, {
           allowedHosts,
-          contentType: /text\/html|application\/xhtml/i,
+          // JSON — для API-источников (wikipedia list=categorymembers, задача 21).
+          contentType: /text\/html|application\/xhtml|application\/json/i,
           maxBytes: HTML_MAX_BYTES,
         });
         return res.body.toString('utf8');

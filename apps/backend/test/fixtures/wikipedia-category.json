@@ -1,0 +1,37 @@
+{
+ "batchcomplete": "",
+ "query": {
+  "categorymembers": [
+   {
+    "pageid": 17640863,
+    "ns": 0,
+    "title": "Vehicle registration plates of Abkhazia"
+   },
+   {
+    "pageid": 17580189,
+    "ns": 0,
+    "title": "Vehicle registration plates of Georgia (country)"
+   },
+   {
+    "pageid": 1038873,
+    "ns": 0,
+    "title": "Vehicle registration plates of Germany"
+   },
+   {
+    "pageid": 393420,
+    "ns": 0,
+    "title": "Vehicle registration plates of the Republic of Ireland"
+   },
+   {
+    "pageid": 2014307,
+    "ns": 0,
+    "title": "Vehicle license plates of the United States"
+   },
+   {
+    "pageid": 57813778,
+    "ns": 14,
+    "title": "Category:Vehicle registration plates of Australia"
+   }
+  ]
+ }
+}
