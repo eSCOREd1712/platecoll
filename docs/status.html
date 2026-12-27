@@ -75,7 +75,7 @@
 <body>
 <div class="wrap">
   <h1>platecoll — статус проекта и трассировка ТЗ</h1>
-  <div class="sub">Генерируется <code>scripts/status.mjs</code> из фактов репозитория · генерация: 2026-12-27T11:45:33.420Z · AC: <code>tz/01-portal-mvp.md</code> §4 · C4: <code>docs/architecture-c4.md</code></div>
+  <div class="sub">Генерируется <code>scripts/status.mjs</code> из фактов репозитория · генерация: 2026-12-27T12:02:52.041Z · AC: <code>tz/01-portal-mvp.md</code> §4 · C4: <code>docs/architecture-c4.md</code></div>
 
   <h2>Прогресс</h2>
   <div class="card upd"><span class="upd-badge">UPD</span>
@@ -92,7 +92,7 @@
       <div class="bar-row"><span class="bar-label">Задачи (done/всего)</span><div class="bar"><div class="bar-fill" style="width:60%"></div></div><b>12/20</b> <small>(60%)</small></div>
       <div class="bar-row"><span class="bar-label">Acceptance criteria (ТЗ §4)</span><div class="bar"><div class="bar-fill" style="width:82%"></div></div><b>14/17</b> <small>(82%)</small></div>
       <div class="bar-row"><span class="bar-label">E2E (passed/спланировано)</span><div class="bar"><div class="bar-fill" style="width:81%"></div></div><b>13/16</b> <small>(81%)</small></div>
-      <div class="bar-row"><span class="bar-label">Время (старт 2026-12-26 · прошло 18.4ч из ~14ч)</span><div class="bar"><div class="bar-fill" style="width:100%"></div></div><b>100/100</b> <small>(100%)</small></div>
+      <div class="bar-row"><span class="bar-label">Время (старт 2026-12-26 · прошло 18.7ч из ~14ч)</span><div class="bar"><div class="bar-fill" style="width:100%"></div></div><b>100/100</b> <small>(100%)</small></div>
     </div>
     <p><small>Оценка полного объёма — <code>estimatedTotalHours</code> в <code>scripts/status-state.json</code>; % времени = прошло/оценка. Остальные % — по фактам (done-файлы, e2e-отчёт).</small></p>
   </div>
@@ -123,7 +123,7 @@
   <p><small>Зелёный = компонент/контейнер реализован (задачи done) · оранжевый = задача в работе · серый = в очереди. Привязка задачи↔компонент: <code>scripts/traceability.json</code> (C4) и <code>docs/architecture-c4.md</code>.</small></p>
 
   <h2>Сейчас в работе</h2>
-  <div class="now-card idle upd"><span class="upd-badge">UPD</span><div class="now-emoji">⏸</div><div><b>Простой — ждёт команды</b><small>файл tasks/.current не задан; оркестратор ставит его перед стартом задачи</small></div></div>
+  <div class="now-card upd"><span class="upd-badge">UPD</span><div class="now-emoji">🔨</div><div><b>Задача 20. Admin bulk-операции (редкость и др.) + локальные тестовые учётки (admin+2 юзера, seed-скрипт)</b><small>статус: в работе (флаг tasks/.current)</small></div></div>
 
   <h2>Гейты качества</h2>
   <div class="gates upd"><span class="upd-badge">UPD</span><div class="gate o"><b>lint</b><small>ok (2026-12-26)</small></div><div class="gate o"><b>unit</b><small>ok (2026-12-26)</small></div><div class="gate o"><b>audit</b><small>warn (2026-12-26)</small></div></div>
@@ -311,22 +311,22 @@
 <tr><td>17</td><td>Инфраструктура качества: ESLint, Vitest, gitleaks, lefthook</td><td>✅ 2026-12-26</td></tr>
 <tr><td>18</td><td>Трассировка и дашборд прогресса</td><td>✅ 2026-12-27</td></tr>
 <tr><td>19</td><td>Безопасность app-уровня (HTTPS/инфра → задача 14)</td><td>✅ 2026-12-27</td></tr>
-<tr><td>20</td><td>Admin bulk-операции (редкость и др.) + локальные тестовые учётки (admin+2 юзера, seed-скрипт)</td><td>⬜</td></tr>
+<tr><td>20</td><td>Admin bulk-операции (редкость и др.) + локальные тестовые учётки (admin+2 юзера, seed-скрипт)</td><td>🔨</td></tr>
   </table>
 
   <h2>Последние коммиты</h2>
   <table>
     <tr><th>Хеш</th><th>Дата</th><th>Сообщение</th></tr>
-    <tr><td><code>feb584d</code></td><td>2026-12-27</td><td>chore(task19): закрытие app-уровня — security e2e 32/32, 267 unit; исключения задокументированы (login 403, активация GET, нейтральный 201 вместо 409); HTTPS/UFW → задача 14</td></tr>
+    <tr><td><code>3955473</code></td><td>2026-12-27</td><td>docs(task20): architecture.md + c4 md под bulk-операции и seed (задача 20)</td></tr>
+<tr><td><code>ce5a0d0</code></td><td>2026-12-27</td><td>feat(task20): admin bulk-операции (rarity/delete) + seed тестовых учёток</td></tr>
+<tr><td><code>73bedcb</code></td><td>2026-12-27</td><td>fix: AC-чекбоксы задачи 19 проставлены фактически (исключения задокументированы)</td></tr>
+<tr><td><code>c093075</code></td><td>2026-12-27</td><td>chore: сгенераты дашборда после закрытия задачи 19</td></tr>
+<tr><td><code>feb584d</code></td><td>2026-12-27</td><td>chore(task19): закрытие app-уровня — security e2e 32/32, 267 unit; исключения задокументированы (login 403, активация GET, нейтральный 201 вместо 409); HTTPS/UFW → задача 14</td></tr>
 <tr><td><code>5381894</code></td><td>2026-12-27</td><td>fix(task19): дуальная проверка — register без утечки user при конфликте, presigned MIME+size обязательны, attachment для не-image в stream/presigned, CSP base-uri/form-action + Permissions-Policy, пароль ≤72 в change/create/update DTO, активация в одной транзакции; e2e/unit обновлены</td></tr>
 <tr><td><code>21cca2c</code></td><td>2026-12-27</td><td>agent_status: команды «стоимость», «детали по NN» (чекбоксы AC из файла задачи)</td></tr>
 <tr><td><code>7fe4aa2</code></td><td>2026-12-27</td><td>status: писать docs/status/status-model.json (источник фактов для agent_status)</td></tr>
 <tr><td><code>840f30e</code></td><td>2026-12-27</td><td>agent_status: интерактив — бот отвечает на «статус»/«деньги»/«задачи» (getUpdates, offset, безопасные ошибки)</td></tr>
 <tr><td><code>b6ca0dc</code></td><td>2026-12-27</td><td>docs(task19): архитектура — безопасность app-уровня под факт-код 495fb5f</td></tr>
-<tr><td><code>007d5ed</code></td><td>2026-12-27</td><td>agent_status: fix watch lifetime (unref), старт-скрипт с env-файлом (токен вне git)</td></tr>
-<tr><td><code>495fb5f</code></td><td>2026-12-27</td><td>feat(task19): app-уровень безопасности — файлы/JWT/upload/enumeration/throttle/заголовки</td></tr>
-<tr><td><code>56694d5</code></td><td>2026-12-27</td><td>chore(task18): закрытие — трассировка/дашборд работают (17 AC в матрице, watch, board, forecast)</td></tr>
-<tr><td><code>d5d797a</code></td><td>2026-12-27</td><td>chore: сгенераты дашборда после закрытия задачи 09</td></tr>
   </table>
 
   <h2>Открытые вопросы (ТЗ §15)</h2>
