@@ -1,7 +1,7 @@
 # Архитектура — Портал коллекционеров автомобильных номеров (platecoll)
 
 > Статус: черновик v1 (на подтверждении)
-> Дата: 2026-12-26 (обновлён под задачи 03–09: каталог, импорт, коллекции, курсы валют, auth+mailer, внутренние сообщения и обратная связь, авто-редкость; 2026-12-27; задача 19 — безопасность app-уровня, 2026-12-27; задача 20 — admin bulk-операции + seed тестовых учёток, 2026-12-27)
+> Дата: 2026-12-26 (обновлён под задачи 03–09: каталог, импорт, коллекции, курсы валют, auth+mailer, внутренние сообщения и обратная связь, авто-редкость; 2026-12-27; задача 19 — безопасность app-уровня, 2026-12-27; задача 20 — admin bulk-операции + seed тестовых учёток; задача 10 — локализация RU/EN + автоперевод контента, 2026-12-27)
 > Основание: `tz/01-portal-mvp.md`
 > База: каркас Platecoll (Nest.js + Nuxt 3 SSR + PostgreSQL + S3)
 
@@ -50,7 +50,7 @@
 | `feedback` | Форма обратной связи (авторизованные). **Реализован (задача 08)** | `feedback.controller.ts` (POST — user с троттлером 5/мин; GET/PATCH — admin JwtAuthGuard+AdminGuard; alias `/api/admin/feedback*` через двойной префикс контроллера), `feedback.service.ts` (запись БД status=new + письмо админу через MailerService; сбой почты не откатывает запись), `dto/feedback.dto.ts` (body ≤4000) |
 | `rarity` | Автопересчёт редкости 0–10 + override админа. **Реализован (задача 09)** | `rarity.module.ts`, `rarity.service.ts` (формула из `RARITY_CONFIG`; триггер `scheduleRecount` из collections + ночной `fullRecount` 03:00; см. §5.2) |
 | `mailer` | SMTP `sm48.hosting.reg.ru`. **Реализован (задача 07)** | `mailer.service.ts` (nodemailer; env SMTP_HOST/PORT/USER/PASS, MAIL_FROM noreply@platecoll.ru; MAIL_TRANSPORT=console|smtp), `templates.ts` (активация RU/EN). Console-режим (dev/test/e2e без SMTP): письмо JSON в `data/outbox/*.json` + строка в `data/mail.log` |
-| `i18n-content` | Автоперевод контента справочника (ru→en). **Реализован (задача 10)** | `translation.service.ts` (очередь setImmediate как rarity; manual не перетирается auto), `translation.provider.ts` (LibreTranslate-адаптер, env `LIBRETRANSLATE_URL`, без env — disabled), GET `/api/i18n/content` (публичное пакетное чтение, карта «entity:id:field»), admin PUT `/api/i18n/content` (JwtAuthGuard+AdminGuard); хуки создания записей в catalog-admin + import-apply; таблица `translation` (миграция задачи 02) |
+| `i18n-content` | Автоперевод контента справочника (ru→en). **Реализован (задача 10)** | `translation.service.ts` (очередь setImmediate как rarity; дедуп `entity:id:field`; manual не перетирается auto), `translation.provider.ts` (интерфейс `TranslationProvider` + `LibreTranslateProvider`; env `LIBRETRANSLATE_URL`, без env — disabled с логом), GET `/api/i18n/content` (публичное пакетное чтение, карта «entity:id:field»), admin PUT `/api/i18n/content` (JwtAuthGuard+AdminGuard); хуки создания записей в catalog-admin + import-apply; таблица `translation` (миграция задачи 02) |
 | `users`, `auth` | Каркасные login/me + **регистрация с подтверждением email (задача 07)**: User расширен (email, emailVerified, avatarFileId, about), токен активации 24ч одноразовый (`email_activation`), вход неактивированного → 403, resend throttled, in-memory троттлер 5/мин (IP+email/login, ThrottleGuard; login — отдельный бакет 5/мин/IP через `@ThrottleIpOnly`, задача 19), публичный профиль GET /api/users/:id без email; **задача 19**: нейтральные ответы register/resend (анти-enumeration), атомарная активация, политика JWT_SECRET в prod | `auth.service.ts` (register/activate/resendActivation), `throttle.ts`, `dto/register.dto.ts`, `env.ts` (`assertJwtSecretPolicy`); `files` — владение и лимиты загрузки (задача 19, §5.6); `health` — без изменений |
 
 Общие правила: все новые эндпоинты под `/api/*`; чтение каталога — публичное; запись — по ролям (`admin` — каталог/импорт/фидбек, `user` — коллекции/объявления/сообщения).
@@ -127,6 +127,8 @@ erDiagram
 | PATCH | `/api/feedback/:id` | admin | `{status:'done'}` (идемпотентно), мутация → audit_log |
 | GET | `/api/rates/current` | публично | эффективные курсы `{usd, eur, updatedAt, marginPercent}` (null — курс недоступен) |
 | GET/PUT | `/api/admin/settings/rates` | admin (JwtAuthGuard+AdminGuard) | чтение настроек+эффективных курсов / правка ручного курса и % (DTO camelCase: rateUsdManual/rateEurManual/rateMarginPercent; null = сброс override → строка удаляется); мутация → audit_log |
+| GET | `/api/i18n/content?entity=&lang=en[&ids]` | публично (@Public) | пакетная карта переводов `{lang, count, translations}`, ключи «entity:entityId:field»; lang только `en` (ru — исходник, не хранится); ids ≤500 через запятую, битое значение → 400; нет перевода → нет ключа (RU-fallback на фронте) (задача 10) |
+| PUT | `/api/i18n/content` | admin (JwtAuthGuard+AdminGuard) | ручная правка перевода: upsert source='manual' (`{entity, entityId, field, value ≤2000}`; entity — из белого списка country\|period\|plate_type\|type_category); автоперевод manual не перетирает (задача 10) |
 
 Витрина по типу (`CatalogService.getType`) НЕ дублируется в модуле collections. Публичные агрегаты пользователя (`GET /api/collections?userId=`) собираются за два запроса (instances + photos одним `IN`), без N+1.
 
@@ -172,10 +174,14 @@ erDiagram
 - **Сброс override**: PUT со значением `null` → строка `app_setting` **удаляется** (колонка `value NOT NULL`; отсутствие строки = автокурс ЦБ). Нечисловое/неположительное значение при чтении тоже трактуется как сброшенный override.
 - Покрытие: unit `apps/backend/test/units/rates.spec.ts` (19 тестов, мок fetch ЦБ); e2e `e2e/tests/sale-price-conversion.spec.ts` (курсы/приоритет/округление, API-стиль) и `e2e/tests/showcase-sections.spec.ts` (витрина owners/want/sale, уникальность владельцев, цена в sale[] через API задачи 05).
 
-### 5.4 i18n
-- Интерфейс: `@nuxtjs/i18n`, дефолт `ru` без префикса, EN — префикс `/en`. Словари в репозитории.
-- Контент (страны, типы): поля `*_ru` в основных таблицах, переводы в `translations` (en). На страницах SSR подставляется язык запроса; отсутствие перевода → русский.
-- Авто-перевод: фоновая задача после импорта/правки админом; провайдер — LibreTranslate-адаптер (env `LIBRETRANSLATE_URL`, без env — disabled с логом; см. §10.1, решено задачей 10); кэш результата = таблица translations, ручная правка админом (source=manual) не перетирается автопереводом.
+### 5.4 i18n (задача 10 — реализовано)
+- **Фронт:** `@nuxtjs/i18n` v8.5.6; strategy `prefix_except_default` — ru дефолт БЕЗ префикса, en с `/en`; словари `i18n/locales/ru.json|en.json` (навигация, кнопки, статусы экземпляров, «не оценён»); vueI18n `fallbackLocale: ru` — нет ключа в en → русский, а не путь ключа. Cookie/Accept-Language детектор отключён осознанно (`detectBrowserLanguage: false` — ломает deeplink-и и ботов); переключение явное через URL — компонент `LanguageSwitch.vue` (готов; размещение на страницах — задача 11). `$t` применён в layout и index.
+- **API чтения/правил:** GET `/api/i18n/content?entity=&lang=en[&ids]` (@Public) → `{lang, count, translations}` — карта «entity:entityId:field → value» одним запросом для SSR-страниц; ids ≤500 (зеркалит BULK_BATCH_LIMIT), битый ids → 400. Отсутствие перевода = отсутствие ключа → RU-fallback на фронте. Admin PUT `/api/i18n/content` (JwtAuthGuard+AdminGuard) — ручная правка перевода админом (upsert с source='manual', значение ≤2000; повторная ручная правка перезаписывает предыдущую).
+- **Белый список переводимого** (`TRANSLATABLE_ENTITIES`): `country|period|plate_type|type_category`; поля name/title/description.
+- **Фоновый автоперевод:** очередь через `setImmediate` (паттерн RarityService задачи 09), дедуп ключом `entity:entityId:field` внутри тика event loop; fire-and-forget — импорт/CRUD не ждут перевод, ошибки только в Logger. `saveAuto`: существующую manual-строку НЕ перетирает (приоритет ручной правки); auto перезаписывается только рукой админа.
+- **Триггеры — только СОЗДАНИЕ записей:** хуки в catalog-admin create* (страна→nameRu, период→titleRu, категория→nameRu, тип→description из `attrsJsonb.description`) и import-apply (название периода, описание типа). У страны при импорте хука НЕТ: WLP-парсер даёт nameEn без nameRu (EN-источник) — RU-названия стран заводит админ, его создание перехвачено в CatalogAdminService. Повторный Update сущность не ставит в очередь (shortcut: расширить при необходимости).
+- **Провайдер:** интерфейс `TranslationProvider` (`enabled`, `translate(text, from, to)`) внедряется токеном `TRANSLATION_PROVIDER` — замена реализации без правок сервиса (§10.1). По умолчанию `LibreTranslateProvider`: POST `{base}/translate` (q/source/target/format=text), таймаут 15с; base URL из env `LIBRETRANSLATE_URL` (напр. http://localhost:5000); env не задан → `enabled=false`, очередь пропускается ОДИН лог «Автоперевод отключён». Кэш результата = таблица `translation` (source auto|manual).
+- **Покрытие:** unit `apps/backend/test/units/i18n.spec.ts` (11 кейсов: дедуп очереди, manual-приоритет, disabled-провайдер, ошибка провайдера не блокирует очередь, fallback-карта) + e2e `e2e/tests/i18n.spec.ts` (API + SSR /en).
 
 ### 5.5 Коллекции (задача 05)
 - Права: два контроллера — `CollectionsInstancesController` (мутации POST/PATCH/DELETE `/api/collections/instances[/:id]`, JwtAuthGuard — чужой экземпляр → **403**, не 404) и `CollectionsController` (публичный GET `/api/collections?userId=`, `@Public`).
@@ -252,7 +258,7 @@ erDiagram
 - **S3-бакет — префиксы доступа:** `public/` (эталоны, фото экземпляров, аватары — публичное чтение по продукту) и `private/` (только presigned); SWR-кэш SSR — только публичные данные, персональное состояние (ЛК, сообщения) не кэшируется (см. architecture-review п.6).
 - **Резервное копирование (до запуска на пользователей):** off-host бэкап PostgreSQL (`pg_dump` по cron на другой хост) + зеркалирование MinIO; RPO/RTO определить на этапе инфры; регулярная проверка восстановления (см. architecture-review п.5).
 - Курс ЦБ: официальный API ЦБ РФ (бесплатный, без ключа).
-- Перевод: LibreTranslate self-host (тот же сервер, без внешних ключей) — предпочтительно; альтернатива — внешний API. **Требует подтверждения** (см. открытые вопросы).
+- Перевод: интерфейс `TranslationProvider` + провайдер LibreTranslate по умолчанию — self-host на том же сервере, без внешних ключей; включение — env `LIBRETRANSLATE_URL`, не задан → автоперевод отключён (§10.1 решено задачей 10); замена провайдера — токен `TRANSLATION_PROVIDER`.
 - S3: MinIO в compose на том же сервере (бакет `platecoll`), public-доступ на чтение фото через presigned/публичный bucket-policy.
 
 ## 8. Нагрузка и ёмкость (100–500 польз./мин)

@@ -25,7 +25,7 @@ C4Context
     System_Ext(fp, "francoplaque.fr", "Доп. источник по странам Европы")
     System_Ext(an, "avtonomer.net", "Источник по советским номерам")
     System_Ext(cbr, "cbr-xml-daily.ru", "Дневной курс USD/EUR (daily_json.js)")
-    System_Ext(tr, "Сервис перевода", "Машинный перевод ru→en (self-host или внешний — открытый вопрос)")
+    System_Ext(tr, "Сервис перевода", "Машинный перевод ru→en (LibreTranslate self-host, env LIBRETRANSLATE_URL; без env автоперевод отключён — решено задачей 10)")
     System_Ext(mail, "SMTP sm48.hosting.reg.ru", "Письма: активация email, обратная связь")
 
     Rel(visitor, platecoll, "Просмотр каталога и витрин", "HTTPS")
@@ -101,7 +101,7 @@ C4Component
         Component(messages, "MessagesModule", "Nest module — реализован (задача 08)", "Внутренняя переписка: POST {toUserId, body ≤2000} — from только из JWT (подмена невозможна), себе → 400, получатель не найден → 404, троттлер 10/мин; списки incoming/outgoing с пагинацией → {items,total}; unread-count; thread/:userId (оба направления, чужая/пустая → 403, неизвестный пользователь → 404, входящие помечаются прочитанными при чтении); контекст типа/экземпляра — софт-ссылки без FK")
         Component(feedback, "FeedbackModule", "Nest module — реализован (задача 08)", "Форма авторизованным (body ≤4000, 5/мин): запись БД status=new + письмо админу через MailerService (env ADMIN_EMAIL или первый admin с email; console-транспорт → data/outbox); сбой почты не откатывает запись (emailedAt null); admin GET /api/feedback и PATCH :id {status:done} (JwtAuthGuard+AdminGuard, аудит), alias /api/admin/feedback*")
         Component(mailer, "MailerModule", "nodemailer — реализован (задача 07)", "SMTP sm48.hosting.reg.ru; MAIL_TRANSPORT=console|smtp (креды только из env); шаблоны активации RU/EN; console-режим (dev/test/e2e без SMTP): JSON в data/outbox/*.json + data/mail.log")
-        Component(i18n, "I18nContentModule", "Nest service", "Автоперевод ru→en в translations; ручная правка не перетирается")
+        Component(i18n, "I18nContentModule", "Nest module — реализован (задача 10)", "Интерфейс TranslationProvider + LibreTranslateProvider (env LIBRETRANSLATE_URL; нет env → disabled, очередь пропускается с логом); фоновая очередь setImmediate (паттерн rarity), дедуп entity:id:field; admin PUT /api/i18n/content (source=manual) не перетирается auto; публичный GET /api/i18n/content → карта «entity:id:field» → value (нет перевода → нет ключа → RU-fallback)")
         Component(authUsers, "Auth / Users / Files", "реализован (задачи 07, 19)", "JWT cookie+Bearer, роли admin/user, S3 files; регистрация с подтверждением email: одноразовый токен 24ч (email_activation), вход неактивированного → 403, resend 5/мин; ThrottleGuard in-memory (роут+IP+email/login; пер-маршрутный лимит через @ThrottleLimit(n) — задача 08); публичный профиль GET /api/users/:id без email; задача 19: нейтральные register/resend (анти-enumeration), атомарная активация (условный UPDATE), login — отдельный бакет 5/мин/IP (@ThrottleIpOnly), файлы: 10 МБ + MIME-whitelist → 400, DELETE/update-meta — admin/владелец (403/404), helmet CSP + trust proxy")
     }
 
@@ -191,4 +191,4 @@ C4Deployment
 - ТЗ: `tz/01-portal-mvp.md`
 - Общая архитектура (детали механизмов): `docs/architecture.md`
 - Визуализация: `docs/architecture.html`
-- Открытые вопросы — `docs/architecture.md` §10 (переводчик, MinIO, DNS).
+- Открытые вопросы — `docs/architecture.md` §10 (MinIO, способ деплоя; переводчик решён задачей 10).
