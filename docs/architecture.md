@@ -159,7 +159,7 @@ erDiagram
 - `rarity_manual=true` — автопересчёт пропускается (ручной балл сохраняется; override задаётся POST /api/catalog/types/:id/rarity).
 - Без N+1: `recountTypes(ids)` — 1 SELECT типов + 1 GROUP BY COUNT(DISTINCT user_id) по `in_collection`; `fullRecount()` — один агрегирующий запрос по всем типам, включая 0 владельцев (LEFT JOIN); запись — только не-manual типы, у которых rarity отличается от текущего.
 - Сериализация: raw-SELECT SQLite отдаёт boolean-колонку `rarityManual` как 0/1 — catalog.service (getType/getTypes/getPeriod) и rarity.service нормализуют `Boolean(row.rarityManual)` (фикс 0386468); `rarity: null` не затрагивается.
-- Покрытие: unit `apps/backend/test/units/rarity.spec.ts` (11 тестов: формула/clamp, батч recountTypes, fullRecount, очередь scheduleRecount) + мок-триггеры в `test/units/collections.spec.ts`; e2e `e2e/tests/rarity.spec.ts` (AC-10a–d: NULL-старт, первый владелец → 8, второй → 7, override админа не перетирается; асинхронность — poll GET /catalog/types/:slug).
+- Покрытие: unit `apps/backend/test/units/rarity.spec.ts` (21 тест (11 блоков, it.each): формула/clamp, батч recountTypes, fullRecount, очередь scheduleRecount) + мок-триггеры в `test/units/collections.spec.ts`; e2e `e2e/tests/rarity.spec.ts` (AC-10a–d: NULL-старт, первый владелец → 8, второй → 7, override админа не перетирается; асинхронность — poll GET /catalog/types/:slug).
 
 ### 5.3 Валюты (задача 06 — реализовано)
 

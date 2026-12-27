@@ -4,6 +4,7 @@ import { slugify } from '../../src/catalog/slug.util';
 import { buildTypeFilters, TypeListFilters } from '../../src/catalog/type-filters';
 import { CatalogService } from '../../src/catalog/catalog.service';
 import { CatalogAdminService } from '../../src/catalog/catalog-admin.service';
+import { RarityService } from '../../src/rarity/rarity.service';
 import { applyImportUpdate } from '../../src/import/import-apply.service';
 import { AdminGuard } from '../../src/auth/admin.guard';
 import { CountryGroupMemberEntity } from '../../src/catalog/entities/country-group-member.entity';
@@ -218,6 +219,7 @@ describe('CatalogService (mock-репозитории, публичное чте
 describe('CatalogAdminService (mock-репозитории, мутации + аудит)', () => {
   function makeAdmin(overrides: {
     countries?: AnyRepo;
+    periods?: AnyRepo;
     plateTypes?: AnyRepo;
     categories?: AnyRepo;
     attributeDefs?: AnyRepo;
@@ -230,7 +232,7 @@ describe('CatalogAdminService (mock-репозитории, мутации + а�
     const dataSource = overrides.dataSource ?? ({ transaction: vi.fn() } as unknown as DataSource);
     const svc = new CatalogAdminService(
       overrides.countries ?? mockRepo(),
-      mockRepo(),
+      overrides.periods ?? mockRepo(),
       overrides.categories ?? mockRepo(),
       overrides.plateTypes ?? mockRepo(),
       overrides.attributeDefs ?? mockRepo(),
@@ -313,6 +315,45 @@ describe('CatalogAdminService (mock-репозитории, мутации + а�
     const { svc } = makeAdmin({ plateTypes });
     const saved = await svc.updatePlateType(5, { region: 'Москва', form: 'square' }, 7);
     expect(saved.editedFields).toBeNull();
+  });
+
+  it('createPlateType: явная rarity → rarityManual=true (автопересчёт не перетрёт)', async () => {
+    const periods = mockRepo({ findOne: vi.fn(async () => ({ id: 1, countryId: 1 })) });
+    const categories = mockRepo({ findOne: vi.fn(async () => ({ id: 2, slug: 'civil' })) });
+    const plateTypes = mockRepo({
+      findOne: vi.fn(async () => null), // slug свободен
+      create: vi.fn((x: unknown) => x),
+      save: vi.fn(async (x: unknown) => ({ id: 9, ...(x as object) })),
+    });
+    const { svc } = makeAdmin({ periods, categories, plateTypes });
+    const saved = await svc.createPlateType({ periodId: 1, typeCategoryId: 2, slug: 't-new', rarity: 5 }, 7);
+    expect(saved.rarityManual).toBe(true);
+    expect(saved.rarity).toBe(5);
+  });
+
+  it('updatePlateType {rarity:5} → rarityManual=true; повторный пересчёт ручной тип НЕ трогает', async () => {
+    const type = { id: 5, slug: 't-1', rarity: null, rarityManual: false };
+    const plateTypes = mockRepo({ findOne: vi.fn(async () => type), save: vi.fn(async (x: unknown) => x) });
+    const { svc } = makeAdmin({ plateTypes });
+    const saved = await svc.updatePlateType(5, { rarity: 5 }, 7);
+    expect(saved.rarityManual).toBe(true);
+    expect(saved.rarity).toBe(5);
+
+    // Эмуляция повторного пересчёта: manual-тип RarityService пропускает до любых UPDATE.
+    const execute = vi.fn(async () => ({ affected: 0 }));
+    const updateChain: Record<string, unknown> = {};
+    for (const m of ['update', 'set', 'where', 'andWhere']) updateChain[m] = () => updateChain;
+    updateChain.execute = execute;
+    const selectChain: Record<string, unknown> = {};
+    for (const m of ['select', 'addSelect', 'where', 'andWhere', 'groupBy']) selectChain[m] = () => selectChain;
+    selectChain.getRawMany = async () => [];
+    const raritySvc = new RarityService(
+      // createQueryBuilder подключён: если manual-фильтр когда-то сломается, UPDATE дойдёт до execute.
+      { find: vi.fn(async () => [saved]), createQueryBuilder: vi.fn(() => updateChain) } as never,
+      { createQueryBuilder: vi.fn(() => selectChain) } as never,
+    );
+    await raritySvc.recountTypes([5]);
+    expect(execute).not.toHaveBeenCalled();
   });
 
   it('deleteCategory: системная категория → 400, аудит не пишется', async () => {

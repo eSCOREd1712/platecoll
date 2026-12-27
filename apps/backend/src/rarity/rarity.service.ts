@@ -44,9 +44,9 @@ interface RecountRow {
 /**
  * Автопересчёт редкости (задача 09): форма clamp(10 - floor(log2(owners+1)*2), 0, 10).
  *
- * - Триггеры: scheduleRecount(typeId) из collections.service (создание/апдейт/удаление
- *   экземпляра) — микро-очередь через setImmediate, fire-and-forget (HTTP не блокирует);
- *   ночной full recount в 03:00.
+ * - Триггеры: scheduleRecount(typeId) из collections.service при мутациях экземпляров,
+ *   затрагивающих in_collection (состав владельцев) — микро-очередь через setImmediate,
+ *   fire-and-forget (HTTP не блокирует); ночной full recount в 03:00.
  * - rarity_manual=true — тип пропускается (ручной балл сохраняется, setRarity задачи 03).
  * - rarity=NULL до первого пересчёта («не оценён», решение 2026-12-26); «0 владельцев → 10»
  *   применяется только при пересчёте.
@@ -162,13 +162,23 @@ export class RarityService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
-  /** Применяет баллы: manual пропускается, UPDATE только при расхождении с текущим rarity. */
+  /**
+   * Применяет баллы: manual пропускается, запись — условным UPDATE только для
+   * не-manual типов (защита гонки override×пересчёт: между SELECT и записью
+   * setRarity мог включить rarityManual — guard в WHERE не даёт затереть ручной балл).
+   */
   private async applyRecounts(rows: RecountRow[]): Promise<void> {
     for (const row of rows) {
       if (row.rarityManual) continue;
       const rarity = computeRarity(row.owners);
       if (row.rarity === rarity) continue;
-      await this.types.save(this.types.create({ id: row.plateTypeId, rarity }));
+      await this.types
+        .createQueryBuilder()
+        .update(PlateTypeEntity)
+        .set({ rarity })
+        .where('id = :id', { id: row.plateTypeId })
+        .andWhere('"rarityManual" = FALSE') // SQLite: FALSE=0; PG: boolean-литерал.
+        .execute();
     }
   }
 }

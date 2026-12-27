@@ -58,6 +58,8 @@ e2e/videos/
 logs/
 node_modules/
 test-results/*
+# HTML-отчёт playwright по умолчанию в корне репо (конфиг: reporter html)
+playwright-report/
 
 # Локальные бинарники sops/yq для deploy_local.sh (Windows)
 .tools/

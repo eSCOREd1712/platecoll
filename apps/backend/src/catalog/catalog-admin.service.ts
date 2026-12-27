@@ -196,7 +196,11 @@ export class CatalogAdminService {
     }
 
     try {
-      const saved = await this.plateTypes.save(this.plateTypes.create({ ...dto, slug }));
+      const created = this.plateTypes.create({ ...dto, slug });
+      // Явная rarity через generic CRUD → помечаем manual (решение ревью задачи 09):
+      // автопересчёт не перетрёт вручную заданный балл.
+      if (dto.rarity !== undefined) created.rarityManual = true;
+      const saved = await this.plateTypes.save(created);
       await this.audit.log(actorId, 'create', 'plate_type', saved.id, { slug });
       return saved;
     } catch (e) {
@@ -210,6 +214,8 @@ export class CatalogAdminService {
     // повторный импорт не перетрёт их (applyImportUpdate пропускает такие поля).
     const edited = this.changedManagedFields(type, dto);
     Object.assign(type, dto);
+    // Manual-override: явная rarity в dto приоритетнее автопересчёта (задача 09).
+    if (dto.rarity !== undefined) type.rarityManual = true;
     if (edited.length > 0) {
       type.editedFields = [...new Set([...(type.editedFields ?? []), ...edited])];
     }

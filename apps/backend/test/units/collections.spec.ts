@@ -270,6 +270,40 @@ describe('Пересчёт редкости (задача 09): триггеры 
     expect(scheduleRecount).toHaveBeenCalledWith(5);
   });
 
+  it('create(status=want) → пересчёт НЕ запускается (состав владельцев in_collection не менялся)', async () => {
+    const instances = mockRepo({ save: vi.fn(async (x: object) => ({ id: 42, ...x })) });
+    const { svc, scheduleRecount } = makeService({ instances });
+    await svc.create(baseCreateDto({ status: 'want' }), 7);
+    expect(scheduleRecount).not.toHaveBeenCalled();
+  });
+
+  it('create(status=in_collection) → scheduleRecount(plateTypeId) триггерит', async () => {
+    const instances = mockRepo({ save: vi.fn(async (x: object) => ({ id: 42, ...x })) });
+    const { svc, scheduleRecount } = makeService({ instances });
+    await svc.create(baseCreateDto({ status: 'in_collection' }), 7);
+    expect(scheduleRecount).toHaveBeenCalledWith(5);
+  });
+
+  it('update want→in_collection → scheduleRecount(plateTypeId) триггерит', async () => {
+    const instances = mockRepo({
+      findOne: vi.fn(async () => ({ ...INST, status: 'want' })),
+      save: vi.fn(async (x: object) => x),
+    });
+    const { svc, scheduleRecount } = makeService({ instances });
+    await svc.update(9, { status: 'in_collection' }, 7);
+    expect(scheduleRecount).toHaveBeenCalledWith(5);
+  });
+
+  it('update in_collection→for_sale → scheduleRecount(plateTypeId) триггерит', async () => {
+    const instances = mockRepo({
+      findOne: vi.fn(async () => ({ ...INST })),
+      save: vi.fn(async (x: object) => x),
+    });
+    const { svc, scheduleRecount } = makeService({ instances });
+    await svc.update(9, { status: 'for_sale', priceRub: 100 }, 7);
+    expect(scheduleRecount).toHaveBeenCalledWith(5);
+  });
+
   it('ошибка валидации до мутации → пересчёт НЕ запускается', async () => {
     const { svc, scheduleRecount } = makeService();
     await expect(svc.create(baseCreateDto({ photoFileIds: [] }), 7)).rejects.toThrow(BadRequestException);

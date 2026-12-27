@@ -77,8 +77,8 @@ export class CollectionsService {
       number: dto.number,
       status,
     });
-    // Задача 09: асинхронный пересчёт редкости типа (fire-and-forget).
-    this.rarity.scheduleRecount(dto.plateTypeId);
+    // Задача 09: пересчёт только если затронут состав владельцев in_collection.
+    if (status === 'in_collection') this.rarity.scheduleRecount(dto.plateTypeId);
     return Object.assign(saved, { photoFileIds: [...dto.photoFileIds] });
   }
 
@@ -89,6 +89,7 @@ export class CollectionsService {
       await this.assertPhotosValid(dto.photoFileIds);
     }
     const nextStatus = dto.status ?? instance.status;
+    const prevStatus = instance.status; // до applyUpdate: статус ещё прежний
     this.assertPriceRules(dto.priceRub, instance.priceRub, nextStatus);
     await this.assertUniqueOnUpdate(instance, dto, id, nextStatus);
     this.applyUpdate(instance, dto, nextStatus);
@@ -102,8 +103,10 @@ export class CollectionsService {
       photoFileIds = existing.map((p) => p.fileId);
     }
     await this.audit.log(userId, 'update', 'collection_instance', id, { fields: Object.keys(dto) });
-    // Смена статуса меняет состав владельцев in_collection → пересчёт редкости.
-    this.rarity.scheduleRecount(instance.plateTypeId);
+    // Пересчёт, если старый или новый статус был/стал in_collection (состав владельцев).
+    if (prevStatus === 'in_collection' || nextStatus === 'in_collection') {
+      this.rarity.scheduleRecount(instance.plateTypeId);
+    }
     return Object.assign(saved, { photoFileIds });
   }
 
@@ -112,8 +115,8 @@ export class CollectionsService {
     await this.photos.delete({ instanceId: id });
     await this.instances.remove(instance);
     await this.audit.log(userId, 'delete', 'collection_instance', id, { number: instance.number });
-    // Удаление экземпляра меняет ownersCount типа → пересчёт редкости.
-    this.rarity.scheduleRecount(instance.plateTypeId);
+    // Пересчёт, если удалённый экземпляр был in_collection (менялся ownersCount).
+    if (instance.status === 'in_collection') this.rarity.scheduleRecount(instance.plateTypeId);
     return { deleted: true };
   }
 
