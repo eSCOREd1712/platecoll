@@ -28,6 +28,10 @@ function settingsRepo(initial: Record<string, unknown> = {}): AnyRepo {
       store.set(row.key, row.value);
       return row;
     }),
+    remove: vi.fn(async (row: { key: string }) => {
+      store.delete(row.key);
+      return row;
+    }),
   };
 }
 

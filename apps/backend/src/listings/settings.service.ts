@@ -63,6 +63,12 @@ export class SettingsService {
 
   /** Upsert настройки. */
   private async upsertSetting(key: string, value: unknown, updatedBy: number): Promise<void> {
+    // value NOT NULL в БД; null = сброс override → строка настройки удаляется (отсутствие = автокурс)
+    if (value == null) {
+      const row = await this.settingsRepo.findOne({ where: { key } });
+      if (row) await this.settingsRepo.remove(row);
+      return;
+    }
     let row = await this.settingsRepo.findOne({ where: { key } });
     if (!row) {
       row = this.settingsRepo.create({ key, value, updatedBy });
