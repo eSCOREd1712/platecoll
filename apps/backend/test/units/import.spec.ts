@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import {
@@ -24,6 +25,11 @@ import {
   detectImageContentType,
   photoFileKey,
 } from '../../src/import/import-apply.service';
+import {
+  resolvePhotoMode,
+  writePhotoManifest,
+  type PhotoManifestEntry,
+} from '../../src/import/photo-manifest';
 import { ImportJobService } from '../../src/import/import-job.service';
 import { ImportSourceService } from '../../src/import/import-source.service';
 import { WorldLicensePlatesAdapter } from '../../src/import/adapters/worldlicenseplates.adapter';
@@ -675,5 +681,135 @@ describe('ImportSourceService (admin-CRUD источников)', () => {
       'www.worldlicenseplates.com',
       'avtonomer.example',
     ]);
+  });
+});
+// ─────────────────── режим фото и манифест (задача 21) ───────────────────
+
+describe('resolvePhotoMode (IMPORT_PHOTO_MODE)', () => {
+  it('auto: S3 сконфигурирован → s3; не сконфигурирован → skip', () => {
+    expect(resolvePhotoMode(undefined, true)).toBe('s3');
+    expect(resolvePhotoMode('auto', true)).toBe('s3');
+    expect(resolvePhotoMode(undefined, false)).toBe('skip');
+    expect(resolvePhotoMode('auto', false)).toBe('skip');
+  });
+
+  it('явный skip/s3 перекрывает конфигурацию S3', () => {
+    expect(resolvePhotoMode('skip', true)).toBe('skip');
+    expect(resolvePhotoMode('s3', false)).toBe('s3');
+  });
+
+  it('невалидное значение → поведение auto', () => {
+    expect(resolvePhotoMode('banana', true)).toBe('s3');
+    expect(resolvePhotoMode('', false)).toBe('skip');
+  });
+});
+
+describe('writePhotoManifest (merge по typeRef)', () => {
+  let dir: string;
+  const tmpFile = () => path.join(dir, 'photo-availability.json');
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'photo-manifest-'));
+  });
+  afterEach(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('повторный typeRef перекрывается, порядок — по первому появлению', () => {
+    writePhotoManifest(tmpFile(), [
+      { typeRef: 'a#1', photoUrl: 'https://wlp/a1.jpg' },
+      { typeRef: 'b#2', photoUrl: 'https://wlp/b2.jpg' },
+    ]);
+    const manifest = writePhotoManifest(tmpFile(), [{ typeRef: 'a#1', photoUrl: 'https://wlp/a1-new.jpg' }]);
+    expect(manifest.entries).toEqual([
+      { typeRef: 'a#1', photoUrl: 'https://wlp/a1-new.jpg' },
+      { typeRef: 'b#2', photoUrl: 'https://wlp/b2.jpg' },
+    ]);
+    expect(manifest.generatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    // Файл на диске совпадает с возвращённым манифестом.
+    expect(JSON.parse(fs.readFileSync(tmpFile(), 'utf8'))).toEqual(manifest);
+  });
+
+  it('битый JSON / отсутствующий файл → перезапись с нуля без падения', () => {
+    fs.writeFileSync(tmpFile(), '{ not json');
+    const manifest = writePhotoManifest(tmpFile(), [{ typeRef: 'c#3', photoUrl: 'https://wlp/c3.jpg' }]);
+    expect(manifest.entries).toEqual([{ typeRef: 'c#3', photoUrl: 'https://wlp/c3.jpg' }]);
+  });
+});
+
+describe('apply без сконфигурированного S3 (skip+манифест, задача 21)', () => {
+  it('записи созданы, URL уходят в манифест, ошибок нет; fetch/upload НЕ вызываются', async () => {
+    // Страна/период/категория уже существуют → создаётся только тип (ветка create).
+    const countries = { findOne: vi.fn(async () => ({ id: 1, nameEn: 'TESTLAND', continent: 'eu', status: 'current' })) };
+    const periods = { findOne: vi.fn(async () => ({ id: 5 })) };
+    const typeCategories = { findOne: vi.fn(async () => ({ id: 9 })) };
+    const plateTypes = {
+      findOne: vi.fn(async () => null),
+      create: vi.fn((x: unknown) => x),
+      save: vi.fn(async (x: Record<string, unknown>) => ({ ...x, id: 77 })),
+    };
+    const filesRepo = { findOne: vi.fn() };
+    const fileService = { uploadFile: vi.fn() };
+    const svc = new ImportApplyService(
+      countries as never,
+      periods as never,
+      typeCategories as never,
+      plateTypes as never,
+      filesRepo as never,
+      fileService as never,
+      { scheduleTranslate: vi.fn() } as never,
+    );
+    // Скачивание/загрузка в S3 при skip-режиме запрещены вовсе.
+    const fetchPhoto = vi.fn(async () => {
+      throw new Error('fetchPhoto не должен вызываться при skip-режиме');
+    });
+    const entries: PhotoManifestEntry[] = [];
+
+    const res = await svc.applyCountry(
+      {
+        nameEn: 'TESTLAND',
+        continent: 'eu',
+        status: 'current',
+        pageUrl: 'https://wlp/world/EU_TEST.html',
+        info: {},
+        types: [
+          {
+            anchor: '#GI',
+            title: 'Private',
+            categorySlug: 'civil',
+            fromYear: 1993,
+            toYear: null,
+            description: null,
+            photoUrl: 'https://wlp/jpglps/EU_TEST_GI.jpg',
+            sourceRef: 'https://wlp/world/EU_TEST.html#GI',
+          },
+        ],
+      },
+      fetchPhoto,
+      (entry) => entries.push(entry),
+    );
+
+    expect(res.created).toBe(1);
+    expect(res.updated).toBe(0);
+    expect(res.errors).toHaveLength(0);
+    expect(res.photosUploaded).toBe(0);
+    // Фото не скачано и не залито — вместо этого URL в манифесте.
+    expect(fetchPhoto).not.toHaveBeenCalled();
+    expect(fileService.uploadFile).not.toHaveBeenCalled();
+    expect(entries).toEqual([
+      { typeRef: 'https://wlp/world/EU_TEST.html#GI', photoUrl: 'https://wlp/jpglps/EU_TEST_GI.jpg' },
+    ]);
+
+    // Манифест дописан и читается обратно (полный путь apply→файл).
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'photo-manifest-'));
+    try {
+      const file = path.join(dir, 'photo-availability.json');
+      writePhotoManifest(file, entries);
+      const onDisk = JSON.parse(fs.readFileSync(file, 'utf8')) as { generatedAt: string; entries: PhotoManifestEntry[] };
+      expect(onDisk.entries).toEqual(entries);
+      expect(onDisk.generatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

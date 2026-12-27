@@ -17,6 +17,14 @@ export interface S3Config {
 
 export const S3_CONFIG = Symbol('S3_CONFIG');
 
+/**
+ * S3 сконфигурирован (непустой S3_BUCKET)? Задача 21: без этого импорт НЕ качает
+ * фото и не пишет в S3 — URL-ы копятся в манифесте data/photo-availability.json.
+ */
+export function isS3Configured(config: S3Config): boolean {
+  return Boolean(config.bucket && config.bucket.trim());
+}
+
 function parseBooleanEnv(value: string | undefined, defaultValue: boolean): boolean {
   if (value === undefined || value === '') return defaultValue;
   return value.toLowerCase() === 'true' || value === '1' || value.toLowerCase() === 'yes';

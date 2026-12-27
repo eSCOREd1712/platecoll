@@ -12,6 +12,13 @@ import { PlateTypeEntity } from '../catalog/entities/plate-type.entity';
 import { ImportJobService } from './import-job.service';
 import { ImportSourceService } from './import-source.service';
 import { ImportApplyService } from './import-apply.service';
+import {
+  photoManifestPath,
+  resolvePhotoMode,
+  writePhotoManifest,
+  type PhotoManifestEntry,
+} from './photo-manifest';
+import { isS3Configured, loadS3ConfigFromEnv } from '../files/s3.config';
 import { safeFetch } from './safe-fetch';
 import { WorldLicensePlatesAdapter } from './adapters/worldlicenseplates.adapter';
 import { FixtureAdapter } from './adapters/fixture.adapter';
@@ -186,6 +193,16 @@ export class ImportRunnerService implements OnApplicationBootstrap, OnModuleDest
       };
     }
 
+    // Задача 21: режим фото. auto → s3 если S3 сконфигурирован, иначе skip+манифест;
+    // явный IMPORT_PHOTO_MODE=skip|s3 перекрывает конфиг. dry-run фото не трогает вовсе.
+    const photoMode = resolvePhotoMode(
+      process.env.IMPORT_PHOTO_MODE,
+      isS3Configured(loadS3ConfigFromEnv()),
+    );
+    const photoEntries: PhotoManifestEntry[] = [];
+    const collectPhoto =
+      photoMode === 'skip' ? (entry: PhotoManifestEntry) => void photoEntries.push(entry) : undefined;
+
     const totals = {
       created: 0,
       updated: 0,
@@ -195,7 +212,7 @@ export class ImportRunnerService implements OnApplicationBootstrap, OnModuleDest
       errors: [...result.errors],
     };
     for (const country of result.countries) {
-      const r = await this.apply.applyCountry(country, ctx.fetchImage);
+      const r = await this.apply.applyCountry(country, ctx.fetchImage, collectPhoto);
       totals.created += r.created;
       totals.updated += r.updated;
       totals.unchanged += r.unchanged;
@@ -203,8 +220,20 @@ export class ImportRunnerService implements OnApplicationBootstrap, OnModuleDest
       totals.photosSkipped += r.photosSkipped;
       totals.errors.push(...r.errors);
     }
+    if (collectPhoto) {
+      try {
+        const manifest = writePhotoManifest(photoManifestPath(), photoEntries);
+        this.logger.log(
+          `фото-манифест: +${photoEntries.length} записей (всего ${manifest.entries.length}) → ${photoManifestPath()}`,
+        );
+      } catch (e) {
+        // Манифест — справочный артефакт: его потеря не валит уже записанный apply.
+        this.logger.error(`фото-манифест не записан: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
     return {
       mode: 'apply',
+      photoMode,
       pagesFetched: result.pagesFetched,
       countries: result.countries.length,
       typesTotal,

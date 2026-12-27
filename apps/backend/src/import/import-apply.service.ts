@@ -9,6 +9,7 @@ import { TypeCategoryEntity } from '../catalog/entities/type-category.entity';
 import { FileEntity } from '../files/entities/file.entity';
 import { FileService } from '../files/file.service';
 import { TranslationService } from '../i18n/translation.service';
+import type { PhotoManifestEntry } from './photo-manifest';
 import { slugify } from '../catalog/slug.util';
 import type { ParsedCountryRecord, ParsedTypeRecord } from './adapters/adapter.interface';
 
@@ -134,10 +135,15 @@ export class ImportApplyService {
     }
   }
 
-  /** Применить одну страну (страна → периоды → типы + фото). */
+  /**
+   * Применить одну страну (страна → периоды → типы + фото).
+   * collect (задача 21) задан ⇒ S3 не сконфигурирован: фото НЕ скачиваются,
+   * а URL эталона передаётся коллектору (манифест data/photo-availability.json).
+   */
   async applyCountry(
     rec: ParsedCountryRecord,
     fetchPhoto: (url: string) => Promise<Buffer | null>,
+    collect?: (entry: PhotoManifestEntry) => void,
   ): Promise<ApplyCountryResult> {
     const result: ApplyCountryResult = {
       created: 0,
@@ -151,7 +157,7 @@ export class ImportApplyService {
     const country = await this.upsertCountry(rec);
     for (const type of rec.types) {
       try {
-        const outcome = await this.applyType(country, type, fetchPhoto, result);
+        const outcome = await this.applyType(country, type, fetchPhoto, result, collect);
         result[outcome]++;
       } catch (e) {
         result.errors.push(`${rec.nameEn}/${type.title}: ${e instanceof Error ? e.message : String(e)}`);
@@ -216,6 +222,7 @@ export class ImportApplyService {
     type: ParsedTypeRecord,
     fetchPhoto: (url: string) => Promise<Buffer | null>,
     result: ApplyCountryResult,
+    collect?: (entry: PhotoManifestEntry) => void,
   ): Promise<'created' | 'updated' | 'unchanged'> {
     const category = await this.typeCategories.findOne({ where: { slug: type.categorySlug } });
     if (!category) {
@@ -225,7 +232,11 @@ export class ImportApplyService {
 
     // Фото-эталон: скачать → dedup sha256 → file.id (ошибка фото не валяет тип).
     let referenceFileId: number | null = null;
-    if (type.photoUrl) {
+    if (type.photoUrl && collect) {
+      // Задача 21: S3 не сконфигурирован — не качаем, кладём URL в манифест.
+      collect({ typeRef: type.sourceRef, photoUrl: type.photoUrl });
+      result.photosSkipped++;
+    } else if (type.photoUrl) {
       try {
         const buf = await fetchPhoto(type.photoUrl);
         if (buf) {
