@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  BadRequestException,
   NotFoundException,
   Post,
   Query,
@@ -21,7 +22,11 @@ import { PresignedUploadRequestDto } from './dto/presigned-upload-request.dto';
 import { PresignedDownloadQueryDto } from './dto/presigned-download-query.dto';
 import { UpdateFileMetaRequestDto } from './dto/update-file-meta-request.dto';
 import { ListFilesQueryDto } from './dto/list-files-query.dto';
-import { buildContentDisposition } from './file.utils';
+import {
+  buildContentDisposition,
+  isAllowedUploadMime,
+  UPLOAD_MAX_FILE_SIZE_BYTES,
+} from './file.utils';
 
 /**
  * Контроллер файлов. Префикс `files` → итоговый путь `/api/files/...`.
@@ -44,13 +49,24 @@ export class FilesController {
 
   constructor(private readonly fileService: FileService) {}
 
-  /** Прямая загрузка через multipart. */
+  /**
+   * Прямая загрузка через multipart.
+   * Задача 19 (M3/S1): лимит 10 МБ (multer → 400 через MulterLimitFilter) +
+   * MIME-whitelist фото (jpeg/png/webp) → иначе 400.
+   */
   @Post()
   @UseGuards(JwtAuthGuard)
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: UPLOAD_MAX_FILE_SIZE_BYTES } }),
+  )
   async uploadFile(@UploadedFile() file: Express.Multer.File, @Req() req: ExpressRequest) {
     if (!file) {
       throw new NotFoundException('No file uploaded (field "file" expected)');
+    }
+    if (!isAllowedUploadMime(file.mimetype)) {
+      throw new BadRequestException(
+        `Недопустимый формат файла (${file.mimetype || 'unknown'}); разрешены только JPEG/PNG/WEBP`,
+      );
     }
     return this.fileService.uploadFileWithRandomName(file.buffer, {
       contentType: file.mimetype,
@@ -80,11 +96,17 @@ export class FilesController {
     );
   }
 
-  /** Обновить мета после presigned-загрузки (size/contentType/inStorage=true). */
+  /**
+   * Обновить мета после presigned-загрузки (size/contentType/inStorage=true).
+   * Задача 19 (S9): только владелец файла или admin (caller → FileService).
+   */
   @Post('update-meta')
   @UseGuards(JwtAuthGuard)
-  async updateMeta(@Body() body: UpdateFileMetaRequestDto) {
-    await this.fileService.updateFileMeta(body.fileKey);
+  async updateMeta(@Body() body: UpdateFileMetaRequestDto, @Req() req: ExpressRequest) {
+    await this.fileService.updateFileMeta(body.fileKey, {
+      id: Number(req.user?.['id']),
+      role: req.user?.['role'],
+    });
     return { ok: true };
   }
 
@@ -116,12 +138,18 @@ export class FilesController {
     await this.pipeFile(fileKey, res, 'attachment');
   }
 
-  /** Удаление файла (объект в S3 + запись в БД). */
+  /**
+   * Удаление файла (объект в S3 + запись в БД).
+   * Задача 19 (M1): только admin или владелец файла (caller → FileService).
+   */
   @Delete()
   @UseGuards(JwtAuthGuard)
-  async deleteFile(@Query('fileKey') fileKey: string) {
+  async deleteFile(@Query('fileKey') fileKey: string, @Req() req: ExpressRequest) {
     if (!fileKey) throw new NotFoundException('fileKey is required');
-    return this.fileService.deleteFile(fileKey);
+    return this.fileService.deleteFile(fileKey, {
+      id: Number(req.user?.['id']),
+      role: req.user?.['role'],
+    });
   }
 
   // ───────────────────────── helpers ─────────────────────────

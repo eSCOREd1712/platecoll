@@ -18,7 +18,7 @@ import { RegisterDto } from './dto/register.dto';
 import { ResendActivationDto } from './dto/resend-activation.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { JwtAuthGuard } from './jwt-auth.guard';
-import { ThrottleGuard } from './throttle';
+import { ThrottleGuard, ThrottleIpOnly } from './throttle';
 import { Public } from './public.decorator';
 
 /**
@@ -85,6 +85,7 @@ export class AuthController {
    */
   @Public()
   @UseGuards(ThrottleGuard)
+  @ThrottleIpOnly() // задача 19: отдельный бакет login 5/мин/IP (анти-spray)
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(

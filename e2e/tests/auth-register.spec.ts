@@ -9,7 +9,10 @@ import { createRequire } from 'module';
 // (console-транспорт mailer: JSON в apps/backend/data/outbox/*.json);
 // вход до активации → 403; GET /api/auth/activate/:token → email_verified=true;
 // повторный токен → 409, неизвестный → 404, просроченный → 410;
-// resend-activation отзывает старый токен; дубликат email → 409;
+// resend-activation отзывает старый токен;
+// Задача 19 (S4 — user enumeration): дубликат email при register и resend для
+// неизвестного/уже подтверждённого email → НЕЙТРАЛЬНЫЙ ответ (тот же 201/200,
+// что и при успехе), без создания дубликата и без письма.
 // публичный профиль GET /api/users/:id без email.
 // Фиксы task07: приватность — login===email не отдаётся в публичном профиле;
 // привилегии — POST/DELETE /users только admin (AdminGuard), PATCH чужого → 403,
@@ -64,6 +67,36 @@ function dbRun(sql: string, params: unknown[] = []): Promise<void> {
       err ? reject(err) : resolve();
     });
   });
+}
+
+function dbAll(sql: string, params: unknown[] = []): Promise<Array<Record<string, unknown>>> {
+  return new Promise((resolve, reject) => {
+    const db = new sqlite3.Database(DB_PATH);
+    db.all(sql, params, (err, rows) => {
+      db.close();
+      err ? reject(err) : resolve(rows as Array<Record<string, unknown>>);
+    });
+  });
+}
+
+/** Сколько писем (outbox JSON) отправлено на данный email. */
+function countMails(email: string): number {
+  let files: string[] = [];
+  try {
+    files = fs.readdirSync(OUTBOX_DIR).filter((f) => f.endsWith('.json'));
+  } catch {
+    return 0;
+  }
+  let n = 0;
+  for (const f of files) {
+    try {
+      const rec = JSON.parse(fs.readFileSync(path.join(OUTBOX_DIR, f), 'utf8')) as { to?: string };
+      if (rec.to === email) n += 1;
+    } catch {
+      // чужие/битые файлы пропускаем
+    }
+  }
+  return n;
 }
 
 /** Зарегистрировать нового пользователя (assert 201) и запомнить для cleanup. */
@@ -189,7 +222,7 @@ test.describe('auth register: регистрация с активацией ema
     expect(await statusOf(loginTry(email))).toBe(403);
   });
 
-  test('Resend: новый токен отзывает старый (старый → 404, удалён); уже активированный → 409', async () => {
+  test('Resend: новый токен отзывает старый (старый → 404, удалён); уже активированный → нейтральный 200 без письма (задача 19)', async () => {
     const { email } = await registerNew('resend');
     const oldToken = latestMailToken(email);
     const r1 = await resend(email);
@@ -200,8 +233,12 @@ test.describe('auth register: регистрация с активацией ema
     // строки → активация старого даёт 404 (не 409/410 — сверено с auth.service).
     expect(await statusOf(getActivate(oldToken))).toBe(404);
     expect((await getActivate(newToken)).status).toBe(200);
-    // Уже активированный → 409.
-    expect(await statusOf(resend(email))).toBe(409);
+    // Задача 19 (S4): уже активированный → тот же нейтральный 200, что и при
+    // реальной отправке; письмо НЕ отправляется (счётчик писем не растёт).
+    const mailsBefore = countMails(email);
+    const r2 = await resend(email);
+    expect(r2.status).toBe(200);
+    expect(countMails(email)).toBe(mailsBefore);
   });
 
   test('AC4 публичный профиль GET /users/:id без email (и без passwordHash, и без login=email)', async () => {
@@ -262,13 +299,24 @@ test.describe('auth register: регистрация с активацией ema
     );
   });
 
-  test('Дубликат email при register → 409', async () => {
-    const { email } = await registerNew('dup');
+  test('Задача 19 (S4): дубликат email при register → нейтральный 201 (без дубликата и письма)', async () => {
+    const { email, data: first } = await registerNew('dup');
+    const mailsAfterFirst = countMails(email);
+
     const dup = await axios.post(
       `${API_URL}/auth/register`,
       { email, password: PASSWORD },
       { validateStatus: () => true },
     );
-    expect(dup.status).toBe(409);
+    // Ответ неотличим от успешной регистрации: тот же статус и message.
+    expect(dup.status).toBe(201);
+    expect((dup.data as { message?: string }).message).toBe(
+      (first as { message?: string }).message,
+    );
+    // Дубликат в БД не создан.
+    const rows = await dbAll('SELECT id FROM "user" WHERE email = ?', [email]);
+    expect(rows).toHaveLength(1);
+    // Письмо повторно не отправлялось.
+    expect(countMails(email)).toBe(mailsAfterFirst);
   });
 });

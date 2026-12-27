@@ -61,6 +61,8 @@ function makeAuth(o: {
   const activationRepo: AnyRepo = {
     findOne: vi.fn(async () => null),
     save: vi.fn(async (x: unknown) => x),
+    // Задача 19 (S3): активация — условный UPDATE; по умолчанию «никто не опохнен».
+    update: vi.fn(async () => ({ affected: 0 })),
     delete: vi.fn(async () => ({ affected: 0 })),
     create: vi.fn((x: unknown) => x),
     ...o.activation,
@@ -116,19 +118,29 @@ describe('POST /auth/register', () => {
     expect(url).toContain(`/activate/${saved.token}`);
   });
 
-  it('повторная регистрация того же email → 409', async () => {
+  it('задача 19 (S4): повторная регистрация того же email → нейтральный ответ как у успеха, без письма и дубликата', async () => {
     const { ConflictException } = await import('@nestjs/common');
-    const { svc, usersService } = makeAuth({
+    const { svc, usersService, mailer, activationRepo } = makeAuth({
       users: {
         createRegistered: vi.fn(async () => {
           throw new ConflictException('Пользователь с таким email уже зарегистрирован');
         }),
+        findByEmail: vi.fn(async () =>
+          fakeUser({ id: 42, login: 'dup@test.local', email: 'dup@test.local' }),
+        ),
       },
     });
-    await expect(
-      svc.register({ email: 'dup@test.local', password: PASSWORD }),
-    ).rejects.toThrow(ConflictException);
-    expect(usersService.createRegistered).toHaveBeenCalled();
+
+    const res = await svc.register({ email: 'dup@test.local', password: PASSWORD });
+
+    // Ответ неотличим от успешной регистрации (тот же message и форма user).
+    expect(res.message).toContain('Регистрация завершена');
+    expect(res.user).toMatchObject({ id: 42, email: 'dup@test.local' });
+    // Дубликат не создаётся, токен не выпускается, письмо НЕ отправляется.
+    expect(usersService.createRegistered).toHaveBeenCalledOnce();
+    expect(mailer.sendActivation).not.toHaveBeenCalled();
+    expect(activationRepo.delete).not.toHaveBeenCalled();
+    expect(activationRepo.save).not.toHaveBeenCalled();
   });
 });
 
@@ -143,24 +155,28 @@ describe('GET /auth/activate/:token', () => {
     usedAt: null,
   });
 
-  it('валидный токен → emailVerified=true, токен помечается использованным (одноразовый)', async () => {
+  it('валидный токен → атомарный UPDATE consumed, emailVerified=true (read-then-write save НЕ используется)', async () => {
     const row = freshToken();
     const { svc, usersService, activationRepo } = makeAuth({
-      activation: { findOne: vi.fn(async () => row) },
+      activation: {
+        update: vi.fn(async () => ({ affected: 1 })),
+        findOne: vi.fn(async () => row),
+      },
     });
 
     const res = await svc.activate('tok');
 
     expect(res.message).toContain('подтверждён');
-    expect(row.usedAt).toBeInstanceOf(Date); // одноразовость: usedAt проставлен
-    expect(activationRepo.save).toHaveBeenCalledWith(row);
+    // Задача 19 (S3): пометка usedAt — условный UPDATE (WHERE token AND usedAt IS NULL AND expiresAt>now).
+    expect(activationRepo.update).toHaveBeenCalledOnce();
+    expect(activationRepo.save).not.toHaveBeenCalled();
     expect(usersService.setEmailVerified).toHaveBeenCalledWith(7);
   });
 
-  it('повторное использование → 409', async () => {
+  it('повторное использование (UPDATE не зацепил строку, usedAt проставлен) → 409, повторной активации нет', async () => {
     const { ConflictException } = await import('@nestjs/common');
     const row = { ...freshToken(), usedAt: new Date() };
-    const { svc } = makeAuth({ activation: { findOne: vi.fn(async () => row) } });
+    const { svc, usersService } = makeAuth({ activation: { findOne: vi.fn(async () => row) } });
 
     await expect(svc.activate('tok')).rejects.toThrow(ConflictException);
     try {
@@ -168,6 +184,7 @@ describe('GET /auth/activate/:token', () => {
     } catch (e) {
       expect((e as HttpException).getStatus()).toBe(409);
     }
+    expect(usersService.setEmailVerified).not.toHaveBeenCalled();
   });
 
   it('просроченный токен → 410', async () => {
@@ -256,20 +273,21 @@ describe('POST /auth/resend-activation', () => {
     expect(url).toMatch(/\/activate\/[0-9a-f]{64}/);
   });
 
-  it('email уже подтверждён → 409; неизвестный email → 404', async () => {
-    const { ConflictException, NotFoundException } = await import('@nestjs/common');
+  it('задача 19 (S4): email уже подтверждён и неизвестный email → тот же нейтральный 200-ответ, без письма', async () => {
+    const OK_MESSAGE = 'Письмо с ссылкой активации отправлено';
 
     const verified = makeAuth({
       users: { findByEmail: vi.fn(async () => fakeUser({ emailVerified: true })) },
     });
-    await expect(verified.svc.resendActivation('user@test.local')).rejects.toThrow(
-      ConflictException,
-    );
+    const resVerified = await verified.svc.resendActivation('user@test.local');
+    expect(resVerified.message).toBe(OK_MESSAGE);
+    expect(verified.mailer.sendActivation).not.toHaveBeenCalled();
 
     const missing = makeAuth(); // findByEmail → null
-    await expect(missing.svc.resendActivation('ghost@test.local')).rejects.toThrow(
-      NotFoundException,
-    );
+    const resMissing = await missing.svc.resendActivation('ghost@test.local');
+    // Нейтральность: ответ байт-в-байт как при реальной отправке.
+    expect(resMissing.message).toBe(OK_MESSAGE);
+    expect(missing.mailer.sendActivation).not.toHaveBeenCalled();
   });
 });
 

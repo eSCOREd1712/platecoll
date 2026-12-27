@@ -58,6 +58,9 @@ export default defineNuxtConfig({
   routeRules: {
     // Прокси /api/** → backend (Nitro проксирует на сервере; клиент идёт через свой же origin).
     '/api/**': { proxy: `${SERVER_API_BASE.replace(/\/$/, '')}/**` },
+    // TODO(task14/11): security-заголовки на SSR-Nuxt (CSP/XFO/Referrer-Policy —
+    // через nitro routeRules headers или server middleware). На backend API уже
+    // стоят (helmet, задача 19); на фронте — осознанно отложено (inline-стили Nuxt).
   },
 
   runtimeConfig: {

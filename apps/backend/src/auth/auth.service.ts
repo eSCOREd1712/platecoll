@@ -3,11 +3,12 @@ import {
   ForbiddenException,
   GoneException,
   Injectable,
+  Logger,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Repository } from 'typeorm';
+import { IsNull, MoreThan, Repository } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { randomBytes } from 'crypto';
@@ -23,8 +24,20 @@ import { ChangePasswordDto } from './dto/change-password.dto';
 /** TTL токена активации — 24 часа (задача 07). */
 const ACTIVATION_TTL_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * Нейтральные ответы (задача 19, S4 — защита от user enumeration):
+ * register при существующих email/login и resend при неизвестном/подтверждённом
+ * email дают ТЕ ЖЕ ответы, что и успешный сценарий (создание дубликата/
+ * письма нет; причина фиксируется только во внутреннем логе).
+ */
+const REGISTER_OK_MESSAGE =
+  'Регистрация завершена. Подтвердите email — ссылка отправлена на ваш почтовый ящик.';
+const RESEND_OK_MESSAGE = 'Письмо с ссылкой активации отправлено';
+
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly usersService: UsersService,
     private readonly jwtService: JwtService,
@@ -36,22 +49,48 @@ export class AuthService {
   /**
    * Регистрация (задача 07): user с emailVerified=false + токен активации (24ч)
    * + письмо (шаблон RU/EN по Accept-Language). Логин по умолчанию = email.
+   * Задача 19 (S4): конфликт email/login → нейтральный ответ, идентичный успеху
+   * (без создания дубликата и без письма); причина — только во внутреннем логе.
    */
   async register(
     dto: RegisterDto,
     acceptLanguage?: string,
   ): Promise<{ message: string; user: { id: number; login: string; email: string; emailVerified: boolean } }> {
     const login = dto.login?.trim() || dto.email;
-    // Уникальность email/логина проверяет usersService.createRegistered (409).
-    const user = await this.usersService.createRegistered({
-      login,
-      email: dto.email,
-      password: dto.password,
-    });
+    // Уникальность email/логина проверяет usersService.createRegistered (Conflict).
+    let user: UserEntity;
+    try {
+      user = await this.usersService.createRegistered({
+        login,
+        email: dto.email,
+        password: dto.password,
+      });
+    } catch (err) {
+      if (err instanceof ConflictException) {
+        this.logger.warn(
+          `register: email/login уже заняты (${dto.email}) — выдан нейтральный ответ, письмо не отправлено`,
+        );
+        // Форма ответа как у успеха; данные существующего юзера (если найден),
+        // чтобы ответ был неотличим от успешной регистрации.
+        const existing = await this.usersService.findByEmail(dto.email);
+        return {
+          message: REGISTER_OK_MESSAGE,
+          user: existing
+            ? {
+                id: existing.id,
+                login: existing.login,
+                email: existing.email,
+                emailVerified: existing.emailVerified,
+              }
+            : { id: 0, login, email: dto.email, emailVerified: false },
+        };
+      }
+      throw err;
+    }
     await this.issueAndSendActivation(user, resolveLang(acceptLanguage));
 
     return {
-      message: 'Регистрация завершена. Подтвердите email — ссылка отправлена на ваш почтовый ящик.',
+      message: REGISTER_OK_MESSAGE,
       user: {
         id: user.id,
         login: user.login,
@@ -65,8 +104,28 @@ export class AuthService {
    * Активация по токену (GET /api/auth/activate/:token):
    * одноразовый (usedAt), истечение 24ч → 410; повторное использование → 409;
    * неизвестный токен → 404.
+   *
+   * Задача 19 (S3): атомарный условный UPDATE ... SET usedAt WHERE token=?
+   * AND usedAt IS NULL AND expiresAt > now — вместо read-then-write:
+   * параллельные двойные вызовы ссылки не активируют аккаунт дважды и не
+   * гонят state; повторный вызов просто получает 409 (метод GET оставлен —
+   * ссылка из письма).
    */
   async activate(token: string): Promise<{ message: string }> {
+    const res = await this.activationRepo.update(
+      { token, usedAt: IsNull(), expiresAt: MoreThan(new Date()) },
+      { usedAt: new Date() },
+    );
+    if (res.affected === 1) {
+      // userId нужен для emailVerified; пометка usedAt уже проставлена атомарно.
+      const row = await this.activationRepo.findOne({ where: { token } });
+      if (row) {
+        await this.usersService.setEmailVerified(row.userId);
+      }
+      return { message: 'Email успешно подтверждён' };
+    }
+
+    // affected = 0 — классифицируем причину (read-only, на гонку не влияет).
     const row = await this.activationRepo.findOne({ where: { token } });
     if (!row) {
       throw new NotFoundException('Ссылка активации не найдена');
@@ -74,27 +133,26 @@ export class AuthService {
     if (row.usedAt) {
       throw new ConflictException('Ссылка активации уже использована');
     }
-    if (new Date(row.expiresAt).getTime() <= Date.now()) {
-      throw new GoneException('Срок действия ссылки активации истёк (24 часа)');
-    }
-
-    row.usedAt = new Date();
-    await this.activationRepo.save(row);
-    await this.usersService.setEmailVerified(row.userId);
-    return { message: 'Email успешно подтверждён' };
+    throw new GoneException('Срок действия ссылки активации истёк (24 часа)');
   }
 
-  /** Повторная отправка письма активации (throttled на контроллере). */
+  /**
+   * Повторная отправка письма активации (throttled на контроллере).
+   * Задача 19 (S4): неизвестный email и уже подтверждённый → тот же нейтральный
+   * 200-ответ, что и при реальной отправке (письмо не слать); причины — в лог.
+   */
   async resendActivation(email: string, acceptLanguage?: string): Promise<{ message: string }> {
     const user = await this.usersService.findByEmail(email);
     if (!user) {
-      throw new NotFoundException('Пользователь с таким email не найден');
+      this.logger.warn(`resend: неизвестный email (${email}) — нейтральный ответ`);
+      return { message: RESEND_OK_MESSAGE };
     }
     if (user.emailVerified) {
-      throw new ConflictException('Email уже подтверждён');
+      this.logger.warn(`resend: email (${email}) уже подтверждён — нейтральный ответ без письма`);
+      return { message: RESEND_OK_MESSAGE };
     }
     await this.issueAndSendActivation(user, resolveLang(acceptLanguage));
-    return { message: 'Письмо с ссылкой активации отправлено' };
+    return { message: RESEND_OK_MESSAGE };
   }
 
   /**

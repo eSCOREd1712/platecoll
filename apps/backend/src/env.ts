@@ -42,3 +42,26 @@ for (const dir of candidates) {
 if (!baseLoaded) {
   dotenv.config();
 }
+
+/**
+ * Задача 19 (M2): JWT_SECRET без fallback в проде.
+ * NODE_ENV=production без явного секрета из env → процесс НЕ стартует (exit 1);
+ * в dev сохраняется прежний дефолт ('dev-secret-change-me' в JwtModule/JwtStrategy),
+ * но печатается предупреждение. Вызывается на импорте (env.ts — первый импорт main.ts).
+ */
+export function assertJwtSecretPolicy(): void {
+  if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
+    console.error(
+      'FATAL: JWT_SECRET не задан. В production (NODE_ENV=production) секрет обязан '
+        + 'приходить из окружения (.env.local / env контейнера); отказ запуска с dev-дефолтом.',
+    );
+    process.exit(1);
+  }
+  if (!process.env.JWT_SECRET) {
+    console.warn(
+      '[env] JWT_SECRET не задан — используется dev-дефолт. Не делать так в production!',
+    );
+  }
+}
+
+assertJwtSecretPolicy();

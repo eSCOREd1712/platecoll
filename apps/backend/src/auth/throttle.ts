@@ -28,6 +28,15 @@ export const THROTTLE_LIMIT_METADATA = 'throttleLimit';
  *  Без декоратора действует общий лимит 5/мин (задача 07). */
 export const ThrottleLimit = (limit: number) => SetMetadata(THROTTLE_LIMIT_METADATA, limit);
 
+/** Ключ метаданных «бакет только по IP» (задача 19). */
+export const THROTTLE_IP_ONLY_METADATA = 'throttleIpOnly';
+
+/** Бакет только по IP без email/login из тела: @ThrottleIpOnly() на POST /auth/login.
+ *  Защита от credential-spray: перебор разных логинов с одного IP упирается в
+ *  общий лимит (5/мин/IP), а не получает по счётчику на каждый логин.
+ *  Реальный IP берётся из req.ip (trust proxy за nginx, задача 19 S5). */
+export const ThrottleIpOnly = () => SetMetadata(THROTTLE_IP_ONLY_METADATA, true);
+
 @Injectable()
 export class RequestThrottleService {
   private readonly hits = new Map<string, { count: number; resetAt: number }>();
@@ -69,8 +78,11 @@ export class ThrottleGuard implements CanActivate {
     // Идентификатор: для авторизованного запроса — ТОЛЬКО id из JWT (иначе
     // подмена email/login в теле обходила бы лимит новым счётчиком); email/login
     // из тела — только на публичных auth-маршрутах, где req.user нет (задача 07).
-    const ident =
-      req?.user?.id != null
+    // @ThrottleIpOnly (задача 19): ident игнорируется — бакет чистый по IP.
+    const ipOnly = Reflect.getMetadata(THROTTLE_IP_ONLY_METADATA, context.getHandler()) === true;
+    const ident = ipOnly
+      ? ''
+      : req?.user?.id != null
         ? `u:${req.user.id}`
         : String(req?.body?.email ?? req?.body?.login ?? '');
     const limitRaw = Reflect.getMetadata(THROTTLE_LIMIT_METADATA, context.getHandler());

@@ -1,5 +1,7 @@
 import {
+  BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   InternalServerErrorException,
@@ -15,7 +17,6 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
-  NoSuchKey,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -25,6 +26,7 @@ import * as detectContentType from 'detect-content-type';
 import { FileEntity } from './entities/file.entity';
 import { S3_CONFIG, S3Config } from './s3.config';
 import { PresignedUploadRequestDto } from './dto/presigned-upload-request.dto';
+import { isAllowedUploadMime } from './file.utils';
 
 export interface UploadResult {
   fileKey: string;
@@ -39,6 +41,15 @@ export interface SignedDownloadUrlOptions {
   disposition?: 'inline' | 'attachment';
   filename?: string;
   expiresIn?: number;
+}
+
+/**
+ * Вызывающий для проверки владения файлом (задача 19, M1/S9): admin или
+ * владелец (file.userId). Внутренние вызовы (без caller) не проверяются.
+ */
+export interface FileCaller {
+  id: number;
+  role?: string | null;
 }
 
 @Injectable()
@@ -151,9 +162,22 @@ export class FileService {
     }
   }
 
-  /** Удалить объект и запись в БД. */
-  async deleteFile(fileKey: string): Promise<{ deleted: boolean }> {
+  /**
+   * Удалить объект и запись в БД.
+   * Задача 19 (M1): при переданном caller — только admin или владелец файла
+   * (файл не найден → 404; чужой → 403). Caller-less вызовы (внутренние) — как раньше.
+   */
+  async deleteFile(fileKey: string, caller?: FileCaller | null): Promise<{ deleted: boolean }> {
     const key = this.normalizeKey(fileKey);
+    if (caller) {
+      const entity = await this.files.findOne({ where: { fileKey: key } });
+      if (!entity) {
+        throw new NotFoundException(`File "${key}" not found`);
+      }
+      if (caller.role !== 'admin' && entity.userId !== caller.id) {
+        throw new ForbiddenException('Файл может удалить только владелец или admin');
+      }
+    }
     try {
       await this.s3.send(new DeleteObjectCommand({ Bucket: this.config.bucket, Key: key }));
     } catch (err) {
@@ -195,8 +219,15 @@ export class FileService {
     user: { id: number } | null,
     body: PresignedUploadRequestDto,
   ): Promise<PresignedUploadResult> {
+    // Задача 19 (M3): MIME-whitelist и для presigned-загрузки (иначе белый список
+    // обходился бы прямым PUT в S3 с любым ContentType).
+    if (body.contentType && !isAllowedUploadMime(body.contentType)) {
+      throw new BadRequestException(
+        `Недопустимый формат файла (${body.contentType}); разрешены только JPEG/PNG/WEBP`,
+      );
+    }
     const ext = this.resolveExtension(body.originalFileName, body.contentType);
-    let key = body.fileKey
+    const key = body.fileKey
       ? this.normalizeKey(body.fileKey)
       : this.withPrefix(
           `${Date.now().toString(16)}_${crypto.randomBytes(16).toString('hex')}${ext ? `.${ext}` : ''}`,
@@ -280,12 +311,18 @@ export class FileService {
     return { items, total };
   }
 
-  /** Подтянуть size/contentType из headObject, проставить inStorage=true. */
-  async updateFileMeta(fileKey: string): Promise<void> {
+  /**
+   * Подтянуть size/contentType из headObject, проставить inStorage=true.
+   * Задача 19 (S9): при переданном caller — только admin или владелец файла.
+   */
+  async updateFileMeta(fileKey: string, caller?: FileCaller | null): Promise<void> {
     const key = this.normalizeKey(fileKey);
     const entity = await this.files.findOne({ where: { fileKey: key } });
     if (!entity) {
       throw new NotFoundException(`File "${key}" not found`);
+    }
+    if (caller && caller.role !== 'admin' && entity.userId !== caller.id) {
+      throw new ForbiddenException('Метаданные файла может обновить только владелец или admin');
     }
     try {
       const head = await this.s3.send(

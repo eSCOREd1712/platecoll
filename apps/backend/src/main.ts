@@ -3,8 +3,11 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import * as cookieParser from 'cookie-parser';
+import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { ensureDatabaseExists } from './database/ensure-database';
+import { buildHelmetOptions } from './security-headers';
+import { MulterLimitFilter } from './files/multer-error.filter';
 
 /**
  * Точка входа Nest.js (API на /api).
@@ -40,6 +43,15 @@ async function bootstrap() {
 
   // Cookie-parser — нужен для чтения httpOnly auth_token в JwtAuthGuard.
   app.use(cookieParser());
+
+  // Задача 19 (S5 + заголовки): реальный IP клиента за nginx (троттлер),
+  // скрыть X-Powered-By, security-заголовки CSP/helmet на API.
+  // Фронт (Nuxt SSR) — заголовки в задаче 14/11 (см. TODO в nuxt.config.ts).
+  app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+  app.use(helmet(buildHelmetOptions()));
+  // Ошибки multer (лимит 10 МБ и т.п.) → 400, а не 500 (задача 19, M3).
+  app.useGlobalFilters(new MulterLimitFilter());
 
   app.setGlobalPrefix('api');
 

@@ -66,7 +66,18 @@ export class UsersService {
       role: 'user',
       emailVerified: false,
     });
-    return this.usersRepo.save(user);
+    try {
+      return await this.usersRepo.save(user);
+    } catch (err: any) {
+      // Задача 19 (S2): гонка двух параллельных регистраций — pre-check выше
+      // пропустил обоих, UNIQUE-констрейнт БД отклонил второго (pg 23505 /
+      // sqlite SQLITE_CONSTRAINT «UNIQUE constraint failed») → тот же 409,
+      //что и при предпроверке (раньше сюда приходил 500).
+      if (err?.code === '23505' || /UNIQUE constraint/i.test(String(err?.message ?? ''))) {
+        throw new ConflictException('Пользователь с таким email уже зарегистрирован');
+      }
+      throw err;
+    }
   }
 
   /** Отметить email подтверждённым (после успешной активации). */
