@@ -38,10 +38,12 @@
     "audit": "npm audit --audit-level=high",
     "status": "node scripts/status.mjs",
     "status:watch": "node scripts/status.mjs --watch",
-    "test": "playwright test --config=playwright.config.mts --workers=1"
+    "test": "playwright test --config=playwright.config.mts --workers=1",
+    "load:test": "node scripts/load-test.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "autocannon": "^9.0.0",
     "concurrently": "^9.1.0",
     "eslint": "^9.39.5",
     "eslint-plugin-n": "^17.24.0",
