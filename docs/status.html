@@ -75,31 +75,31 @@
 <body>
 <div class="wrap">
   <h1>platecoll — статус проекта и трассировка ТЗ</h1>
-  <div class="sub">Генерируется <code>scripts/status.mjs</code> из фактов репозитория · генерация: 2026-12-27T12:02:52.041Z · AC: <code>tz/01-portal-mvp.md</code> §4 · C4: <code>docs/architecture-c4.md</code></div>
+  <div class="sub">Генерируется <code>scripts/status.mjs</code> из фактов репозитория · генерация: 2026-12-27T12:31:52.438Z · AC: <code>tz/01-portal-mvp.md</code> §4 · C4: <code>docs/architecture-c4.md</code></div>
 
   <h2>Прогресс</h2>
   <div class="card upd"><span class="upd-badge">UPD</span>
     <div class="bars">
-      <div class="bar-row"><span class="bar-label">Задачи (done/всего)</span><div class="bar"><div class="bar-fill" style="width:60%"></div></div><b>12/20</b> <small>(60%)</small></div>
-      <div class="bar-row"><span class="bar-label">Acceptance criteria (ТЗ §4)</span><div class="bar"><div class="bar-fill" style="width:82%"></div></div><b>14/17</b> <small>(82%)</small></div>
-      <div class="bar-row"><span class="bar-label">E2E (passed/спланировано)</span><div class="bar"><div class="bar-fill" style="width:81%"></div></div><b>13/16</b> <small>(81%)</small></div>
+      <div class="bar-row"><span class="bar-label">Задачи (done/всего)</span><div class="bar"><div class="bar-fill" style="width:70%"></div></div><b>14/20</b> <small>(70%)</small></div>
+      <div class="bar-row"><span class="bar-label">Acceptance criteria (ТЗ §4)</span><div class="bar"><div class="bar-fill" style="width:88%"></div></div><b>15/17</b> <small>(88%)</small></div>
+      <div class="bar-row"><span class="bar-label">E2E (passed/спланировано)</span><div class="bar"><div class="bar-fill" style="width:88%"></div></div><b>14/16</b> <small>(88%)</small></div>
     </div>
   </div>
 
   <h2>Выполнение проекта: длительность и %</h2>
   <div class="card upd"><span class="upd-badge">UPD</span>
     <div class="bars">
-      <div class="bar-row"><span class="bar-label">Задачи (done/всего)</span><div class="bar"><div class="bar-fill" style="width:60%"></div></div><b>12/20</b> <small>(60%)</small></div>
-      <div class="bar-row"><span class="bar-label">Acceptance criteria (ТЗ §4)</span><div class="bar"><div class="bar-fill" style="width:82%"></div></div><b>14/17</b> <small>(82%)</small></div>
-      <div class="bar-row"><span class="bar-label">E2E (passed/спланировано)</span><div class="bar"><div class="bar-fill" style="width:81%"></div></div><b>13/16</b> <small>(81%)</small></div>
-      <div class="bar-row"><span class="bar-label">Время (старт 2026-12-26 · прошло 18.7ч из ~14ч)</span><div class="bar"><div class="bar-fill" style="width:100%"></div></div><b>100/100</b> <small>(100%)</small></div>
+      <div class="bar-row"><span class="bar-label">Задачи (done/всего)</span><div class="bar"><div class="bar-fill" style="width:70%"></div></div><b>14/20</b> <small>(70%)</small></div>
+      <div class="bar-row"><span class="bar-label">Acceptance criteria (ТЗ §4)</span><div class="bar"><div class="bar-fill" style="width:88%"></div></div><b>15/17</b> <small>(88%)</small></div>
+      <div class="bar-row"><span class="bar-label">E2E (passed/спланировано)</span><div class="bar"><div class="bar-fill" style="width:88%"></div></div><b>14/16</b> <small>(88%)</small></div>
+      <div class="bar-row"><span class="bar-label">Время (старт 2026-12-26 · прошло 19.1ч из ~14ч)</span><div class="bar"><div class="bar-fill" style="width:100%"></div></div><b>100/100</b> <small>(100%)</small></div>
     </div>
     <p><small>Оценка полного объёма — <code>estimatedTotalHours</code> в <code>scripts/status-state.json</code>; % времени = прошло/оценка. Остальные % — по фактам (done-файлы, e2e-отчёт).</small></p>
   </div>
 
   <h2>C4: прогресс реализации (блоки заполняются по мере задач)</h2>
   <div class="c4grid upd"><span class="upd-badge">UPD</span><div class="c4blk done"><b>edge-nginx (LB)</b><small>каркас ✅</small></div>
-<div class="c4blk todo"><b>Frontend (Nuxt SSR)</b><div class="bar"><div class="bar-fill" style="width:0%"></div></div><small>0/4</small></div>
+<div class="c4blk partial"><b>Frontend (Nuxt SSR)</b><div class="bar"><div class="bar-fill" style="width:25%"></div></div><small>1/4</small></div>
 <div class="c4blk done"><b>Backend API (Nest)</b><div class="bar"><div class="bar-fill" style="width:100%"></div></div><small>8/8</small></div>
 <div class="c4blk done"><b>PostgreSQL 16</b><div class="bar"><div class="bar-fill" style="width:100%"></div></div><small>1/1</small></div>
 <div class="c4blk todo"><b>MinIO (S3)</b><div class="bar"><div class="bar-fill" style="width:0%"></div></div><small>0/1</small></div>
@@ -111,7 +111,7 @@
 <div class="c4comp done"><span>Auth + Mailer</span><small>✅ 07</small></div>
 <div class="c4comp done"><span>Messages + Feedback</span><small>✅ 08</small></div>
 <div class="c4comp done"><span>RarityModule</span><small>✅ 09</small></div>
-<div class="c4comp todo"><span>I18nContentModule</span><small>⬜ 10</small></div>
+<div class="c4comp done"><span>I18nContentModule</span><small>✅ 10</small></div>
 <div class="c4comp todo"><span>Frontend: публичные</span><small>⬜ 11</small></div>
 <div class="c4comp todo"><span>ЛК + админка</span><small>⬜ 12</small></div>
 <div class="c4comp todo"><span>Visual polish</span><small>⬜ 15</small></div>
@@ -123,7 +123,7 @@
   <p><small>Зелёный = компонент/контейнер реализован (задачи done) · оранжевый = задача в работе · серый = в очереди. Привязка задачи↔компонент: <code>scripts/traceability.json</code> (C4) и <code>docs/architecture-c4.md</code>.</small></p>
 
   <h2>Сейчас в работе</h2>
-  <div class="now-card upd"><span class="upd-badge">UPD</span><div class="now-emoji">🔨</div><div><b>Задача 20. Admin bulk-операции (редкость и др.) + локальные тестовые учётки (admin+2 юзера, seed-скрипт)</b><small>статус: в работе (флаг tasks/.current)</small></div></div>
+  <div class="now-card idle upd"><span class="upd-badge">UPD</span><div class="now-emoji">⏸</div><div><b>Простой — ждёт команды</b><small>файл tasks/.current не задан; оркестратор ставит его перед стартом задачи</small></div></div>
 
   <h2>Гейты качества</h2>
   <div class="gates upd"><span class="upd-badge">UPD</span><div class="gate o"><b>lint</b><small>ok (2026-12-26)</small></div><div class="gate o"><b>unit</b><small>ok (2026-12-26)</small></div><div class="gate o"><b>audit</b><small>warn (2026-12-26)</small></div></div>
@@ -248,10 +248,10 @@
 <tr>
       <td><code>AC-15</code></td>
       <td>Интерфейс RU по умолчанию; переключение EN переводит интерфейс; контент справочника на EN через автоматический перевод</td>
-      <td><a href="../tasks/10.md">10.md</a> ⬜</td>
+      <td><a href="../tasks/done/10.md">10.md</a> ✅<br><small>2026-12-27</small></td>
       <td><span class="tag">Backend API</span><br><small>I18nContentModule</small></td>
-      <td>⬜ i18n-locale.spec.ts (файла нет)</td>
-      <td><span class="pill wait">⬜ ожидает</span></td>
+      <td>✅ i18n.spec.ts</td>
+      <td><span class="pill pub">✅ покрыт</span></td>
     </tr>
 <tr>
       <td><code>AC-16</code></td>
@@ -271,7 +271,7 @@
     </tr>
     </table>
   </div>
-  <p><small>Покрытие AC: <b>14/17</b> (82%). ✅ = задача done и (e2e не предусмотрен или passed); 🔴 = e2e failed; ⬜ = ожидает.</small></p>
+  <p><small>Покрытие AC: <b>15/17</b> (88%). ✅ = задача done и (e2e не предусмотрен или passed); 🔴 = e2e failed; ⬜ = ожидает.</small></p>
 
   <h2>AC по модулям C4</h2>
   <div class="grid upd"><span class="upd-badge">UPD</span>
@@ -285,7 +285,7 @@
 <div class="mod"><b>Backend API / FeedbackModule + MailerModule</b><small>AC: 1 · покрыто: 1</small></div>
 <div class="mod"><b>Backend API / RarityModule</b><small>AC: 1 · покрыто: 1</small></div>
 <div class="mod"><b>Backend API / ImportModule</b><small>AC: 4 · покрыто: 4</small></div>
-<div class="mod"><b>Backend API / I18nContentModule</b><small>AC: 1 · покрыто: 0</small></div>
+<div class="mod"><b>Backend API / I18nContentModule</b><small>AC: 1 · покрыто: 1</small></div>
 <div class="mod"><b>edge-nginx / Деплой: HTTPS + /api/health</b><small>AC: 1 · покрыто: 0</small></div>
   </div>
 
@@ -301,7 +301,7 @@
 <tr><td>07</td><td>Регистрация с подтверждением email + SMTP</td><td>✅ 2026-12-27</td></tr>
 <tr><td>08</td><td>Внутренние сообщения + обратная связь</td><td>✅ 2026-12-27</td></tr>
 <tr><td>09</td><td>Редкость: автопересчёт + override админа</td><td>✅ 2026-12-27</td></tr>
-<tr><td>10</td><td>Локализация RU/EN + авто-перевод контента</td><td>⬜</td></tr>
+<tr><td>10</td><td>Локализация RU/EN + авто-перевод контента (backend; виджет → задача 11)</td><td>✅ 2026-12-27</td></tr>
 <tr><td>11</td><td>Frontend: публичные страницы</td><td>⬜</td></tr>
 <tr><td>12</td><td>ЛК + админка (новые разделы)</td><td>⬜</td></tr>
 <tr><td>13</td><td>E2E-покрытие сквозных сценариев</td><td>⬜</td></tr>
@@ -311,22 +311,22 @@
 <tr><td>17</td><td>Инфраструктура качества: ESLint, Vitest, gitleaks, lefthook</td><td>✅ 2026-12-26</td></tr>
 <tr><td>18</td><td>Трассировка и дашборд прогресса</td><td>✅ 2026-12-27</td></tr>
 <tr><td>19</td><td>Безопасность app-уровня (HTTPS/инфра → задача 14)</td><td>✅ 2026-12-27</td></tr>
-<tr><td>20</td><td>Admin bulk-операции (редкость и др.) + локальные тестовые учётки (admin+2 юзера, seed-скрипт)</td><td>🔨</td></tr>
+<tr><td>20</td><td>Admin bulk-операции (rarity/delete) + seed тестовых учёток</td><td>✅ 2026-12-27</td></tr>
   </table>
 
   <h2>Последние коммиты</h2>
   <table>
     <tr><th>Хеш</th><th>Дата</th><th>Сообщение</th></tr>
-    <tr><td><code>3955473</code></td><td>2026-12-27</td><td>docs(task20): architecture.md + c4 md под bulk-операции и seed (задача 20)</td></tr>
+    <tr><td><code>54ce799</code></td><td>2026-12-27</td><td>chore(task10): закрытие — i18n e2e 3/3, 301 unit; EN-native семантика импорта; виджет → задача 11</td></tr>
+<tr><td><code>448b7ca</code></td><td>2026-12-27</td><td>fix(task10): фиксы дуальной проверки — PUT manual value, очередь импорта, saveAuto update, whitelist полей, traceability</td></tr>
+<tr><td><code>51cbc9c</code></td><td>2026-12-27</td><td>docs(task10): §5.4 i18n под фактический код задачи 10 (коммит 93a178c)</td></tr>
+<tr><td><code>93a178c</code></td><td>2026-12-27</td><td>feat(task10): локализация RU/EN + авто-перевод контента</td></tr>
+<tr><td><code>0f282c3</code></td><td>2026-12-27</td><td>chore(task20): закрытие — bulk 9/9 e2e, 279 unit; отклонения задокументированы (bulk-delete частичный, seed пароли, status неприменим)</td></tr>
+<tr><td><code>3955473</code></td><td>2026-12-27</td><td>docs(task20): architecture.md + c4 md под bulk-операции и seed (задача 20)</td></tr>
 <tr><td><code>ce5a0d0</code></td><td>2026-12-27</td><td>feat(task20): admin bulk-операции (rarity/delete) + seed тестовых учёток</td></tr>
 <tr><td><code>73bedcb</code></td><td>2026-12-27</td><td>fix: AC-чекбоксы задачи 19 проставлены фактически (исключения задокументированы)</td></tr>
 <tr><td><code>c093075</code></td><td>2026-12-27</td><td>chore: сгенераты дашборда после закрытия задачи 19</td></tr>
 <tr><td><code>feb584d</code></td><td>2026-12-27</td><td>chore(task19): закрытие app-уровня — security e2e 32/32, 267 unit; исключения задокументированы (login 403, активация GET, нейтральный 201 вместо 409); HTTPS/UFW → задача 14</td></tr>
-<tr><td><code>5381894</code></td><td>2026-12-27</td><td>fix(task19): дуальная проверка — register без утечки user при конфликте, presigned MIME+size обязательны, attachment для не-image в stream/presigned, CSP base-uri/form-action + Permissions-Policy, пароль ≤72 в change/create/update DTO, активация в одной транзакции; e2e/unit обновлены</td></tr>
-<tr><td><code>21cca2c</code></td><td>2026-12-27</td><td>agent_status: команды «стоимость», «детали по NN» (чекбоксы AC из файла задачи)</td></tr>
-<tr><td><code>7fe4aa2</code></td><td>2026-12-27</td><td>status: писать docs/status/status-model.json (источник фактов для agent_status)</td></tr>
-<tr><td><code>840f30e</code></td><td>2026-12-27</td><td>agent_status: интерактив — бот отвечает на «статус»/«деньги»/«задачи» (getUpdates, offset, безопасные ошибки)</td></tr>
-<tr><td><code>b6ca0dc</code></td><td>2026-12-27</td><td>docs(task19): архитектура — безопасность app-уровня под факт-код 495fb5f</td></tr>
   </table>
 
   <h2>Открытые вопросы (ТЗ §15)</h2>
