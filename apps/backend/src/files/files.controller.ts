@@ -12,7 +12,6 @@ import {
   UploadedFile,
   UseGuards,
   UseInterceptors,
-  Logger,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response, Request as ExpressRequest } from 'express';
@@ -23,9 +22,7 @@ import { PresignedDownloadQueryDto } from './dto/presigned-download-query.dto';
 import { UpdateFileMetaRequestDto } from './dto/update-file-meta-request.dto';
 import { ListFilesQueryDto } from './dto/list-files-query.dto';
 import {
-  buildContentDisposition,
   isAllowedUploadMime,
-  resolveStreamDisposition,
   UPLOAD_MAX_FILE_SIZE_BYTES,
 } from './file.utils';
 
@@ -46,8 +43,6 @@ import {
  */
 @Controller('files')
 export class FilesController {
-  private readonly logger = new Logger(FilesController.name);
-
   constructor(private readonly fileService: FileService) {}
 
   /**
@@ -160,29 +155,8 @@ export class FilesController {
     res: Response,
     disposition: 'inline' | 'attachment',
   ): Promise<void> {
-    const info = await this.fileService.getFileInfo(fileKey);
-    const stream = await this.fileService.getFileStream(fileKey);
-
-    const contentType = info?.contentType || 'application/octet-stream';
-    const fileName = info?.originalName || fileKey.split('/').pop() || 'file';
-
-    // Задача 19 (S1-дубль): не-image MIME → attachment, даже если запрошен inline.
-    const safeDisposition = resolveStreamDisposition(disposition, contentType);
-
-    res.setHeader('Content-Type', contentType);
-    res.setHeader('Content-Disposition', buildContentDisposition(fileName, safeDisposition));
-    if (info?.size) {
-      res.setHeader('Content-Length', info.size);
-    }
-
-    stream.on('error', (err) => {
-      this.logger.error(`stream error for "${fileKey}": ${err.message}`);
-      if (!res.headersSent) {
-        res.status(404).end();
-      } else {
-        res.end();
-      }
-    });
-    stream.pipe(res);
+    // Логика стрима — в FileService.streamToResponse (общая с публичным
+    // эталоном /api/catalog/types/:slug/reference, задача 11 фикс).
+    await this.fileService.streamToResponse(fileKey, res, disposition);
   }
 }

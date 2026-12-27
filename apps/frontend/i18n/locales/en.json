@@ -65,7 +65,7 @@
   },
   "showcase": {
     "owners": "Owners",
-    "want": "Wanted by",
+    "want": "Want to buy",
     "sale": "For sale",
     "empty": "Nobody yet",
     "userFallback": "User #%{id}"

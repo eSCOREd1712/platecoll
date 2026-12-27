@@ -91,12 +91,12 @@ useHead({
 
 <template>
   <div class="px-4 py-8 sm:px-6 lg:px-8">
-    <NuxtLink
+    <NuxtLinkLocale
       :to="`/catalog/${countrySlug}`"
       class="text-sm text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
     >
       ← {{ countryName || $t('catalog.title') }}
-    </NuxtLink>
+    </NuxtLinkLocale>
 
     <div
       v-if="error"

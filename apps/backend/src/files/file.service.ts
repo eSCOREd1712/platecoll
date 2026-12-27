@@ -23,10 +23,15 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import * as mime from 'mime-types';
 import * as detectContentType from 'detect-content-type';
+import type { Response } from 'express';
 import { FileEntity } from './entities/file.entity';
 import { S3_CONFIG, S3Config } from './s3.config';
 import { PresignedUploadRequestDto } from './dto/presigned-upload-request.dto';
-import { isAllowedUploadMime, resolveStreamDisposition } from './file.utils';
+import {
+  buildContentDisposition,
+  isAllowedUploadMime,
+  resolveStreamDisposition,
+} from './file.utils';
 
 export interface UploadResult {
   fileKey: string;
@@ -160,6 +165,43 @@ export class FileService {
       }
       throw this.mapS3Error(err, `getFileStream(${key})`);
     }
+  }
+
+  /**
+   * Стрим файла в express-ответ (inline/attachment) — общая логика заголовков
+   * и disposition для FilesController и публичного эталона
+   * GET /api/catalog/types/:slug/reference (задача 11, фикс дуальной проверки):
+   * не-image MIME → attachment даже при запрошенном inline (S1-дубль задачи 19).
+   */
+  async streamToResponse(
+    fileKey: string,
+    res: Response,
+    disposition: 'inline' | 'attachment',
+  ): Promise<void> {
+    const info = await this.getFileInfo(fileKey);
+    const stream = await this.getFileStream(fileKey);
+
+    const contentType = info?.contentType || 'application/octet-stream';
+    const fileName = info?.originalName || fileKey.split('/').pop() || 'file';
+
+    // Задача 19 (S1-дубль): не-image MIME → attachment, даже если запрошен inline.
+    const safeDisposition = resolveStreamDisposition(disposition, contentType);
+
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Disposition', buildContentDisposition(fileName, safeDisposition));
+    if (info?.size) {
+      res.setHeader('Content-Length', info.size);
+    }
+
+    stream.on('error', (err) => {
+      this.logger.error(`stream error for "${fileKey}": ${err.message}`);
+      if (!res.headersSent) {
+        res.status(404).end();
+      } else {
+        res.end();
+      }
+    });
+    stream.pipe(res);
   }
 
   /**

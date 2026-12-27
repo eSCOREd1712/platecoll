@@ -6,9 +6,9 @@ import { useLocaleName } from '~/composables/useLocaleName';
  * /plates/:slug — витрина типа номера (задача 11, ТЗ §3.1-2): эталон-фото,
  * характеристики, редкость, разделы owners/want/sale, действия → на вход.
  * Данные: GET /catalog/types/:slug (агрегат витрины считается бэкендом).
- * Эталон: referenceFile.fileKey → GET /api/files/stream?fileKey=… (inline);
- * shortcut: стрим под JwtAuthGuard на бэкенде — гость без cookies получит 401
- * на картинку; публичный стрим эталонов вне задачи 11 (отмечено в отчёте).
+ * Эталон: публичный GET /api/catalog/types/:slug/reference — без JWT, гость
+ * видит фото; файл резолвится бэкендом из reference_file_id (фикс задачи 11;
+ * раньше был files/stream под JwtAuthGuard → 401 у гостя).
  */
 const route = useRoute();
 const { t } = useI18n();
@@ -27,8 +27,8 @@ interface PlateView {
     sourceRef: string | null;
   };
   category: { slug: string; nameRu: string; nameEn: string };
-  period: { fromYear: number | null; toYear: number | null; titleRu: string | null };
-  country: { slug: string; nameRu: string | null };
+  period: { fromYear: number | null; toYear: number | null; titleRu: string | null; titleEn: string | null };
+  country: { slug: string; nameRu: string | null; nameEn: string | null };
   referenceFile: { id: number; fileKey: string } | null;
   showcase: {
     ownersCount: number;
@@ -56,23 +56,24 @@ const categoryName = computed(() => {
 });
 const countryName = computed(() => {
   const c = data.value?.country;
-  return c ? loc(c.nameRu, null) || c.slug : '';
+  return c ? loc(c.nameRu, c.nameEn) || c.slug : '';
 });
 const periodLabel = computed(() => {
   const p = data.value?.period;
   if (!p) return '';
-  if (p.titleRu) return p.titleRu;
+  const title = loc(p.titleRu, p.titleEn);
+  if (title) return title;
   if (p.fromYear != null && p.toYear != null) return `${p.fromYear}–${p.toYear}`;
   if (p.fromYear != null) return `${p.fromYear}–…`;
   if (p.toYear != null) return `…–${p.toYear}`;
   return '';
 });
 
-/** URL эталон-фото: files/stream через Nitro-прокси клиентского origin. */
+/** URL эталон-фото: публичный эндпоинт каталога (виден гостю без JWT). */
 const referenceUrl = computed(() => {
   const f = data.value?.referenceFile;
-  if (!f?.fileKey) return null;
-  return `${config.public.apiBase}/files/stream?fileKey=${encodeURIComponent(f.fileKey)}`;
+  if (!f) return null;
+  return `${config.public.apiBase}/catalog/types/${encodeURIComponent(slug.value)}/reference`;
 });
 
 /** attrsJsonb → плоский список пар для отображения (значение скаляр/массив/JSON). */
@@ -160,19 +161,19 @@ useHead({
       <!-- Характеристики + действия. -->
       <div>
         <nav class="flex flex-wrap gap-2 text-sm text-slate-500 dark:text-slate-400">
-          <NuxtLink
+          <NuxtLinkLocale
             :to="`/catalog/${data.country.slug}`"
             class="text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
           >
             {{ countryName }}
-          </NuxtLink>
+          </NuxtLinkLocale>
           <span>/</span>
-          <NuxtLink
+          <NuxtLinkLocale
             :to="`/catalog/${data.country.slug}/${data.type.periodId}`"
             class="text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
           >
             {{ periodLabel || `#${data.type.periodId}` }}
-          </NuxtLink>
+          </NuxtLinkLocale>
         </nav>
 
         <h1 class="mt-2 text-2xl font-semibold text-slate-950 dark:text-white">
@@ -271,30 +272,30 @@ useHead({
             {{ $t('plates.actionsHint') }}
           </p>
           <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <NuxtLink
+            <NuxtLinkLocale
               to="/login"
               class="btn-primary"
             >
               {{ $t('actions.addToCollection') }}
-            </NuxtLink>
-            <NuxtLink
+            </NuxtLinkLocale>
+            <NuxtLinkLocale
               to="/login"
               class="btn-secondary"
             >
               {{ $t('actions.wantBuy') }}
-            </NuxtLink>
-            <NuxtLink
+            </NuxtLinkLocale>
+            <NuxtLinkLocale
               to="/login"
               class="btn-secondary"
             >
               {{ $t('actions.exchange') }}
-            </NuxtLink>
-            <NuxtLink
+            </NuxtLinkLocale>
+            <NuxtLinkLocale
               to="/login"
               class="btn-secondary"
             >
               {{ $t('actions.sell') }}
-            </NuxtLink>
+            </NuxtLinkLocale>
           </div>
         </div>
       </div>

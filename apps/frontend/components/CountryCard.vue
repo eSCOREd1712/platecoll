@@ -19,7 +19,7 @@ const loc = useLocaleName();
 </script>
 
 <template>
-  <NuxtLink
+  <NuxtLinkLocale
     :to="`/catalog/${country.slug}`"
     class="surface-card group flex items-center justify-between gap-3 p-5 transition hover:border-brand-500/60 hover:shadow-soft"
   >
@@ -50,5 +50,5 @@ const loc = useLocaleName();
         {{ country.typesCount }}
       </span>
     </span>
-  </NuxtLink>
+  </NuxtLinkLocale>
 </template>

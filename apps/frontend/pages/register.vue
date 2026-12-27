@@ -60,12 +60,12 @@ useHead({ title: () => t('register.title') });
             <h1 class="text-xl font-semibold text-slate-950 dark:text-white">
               {{ $t('register.success') }}
             </h1>
-            <NuxtLink
+            <NuxtLinkLocale
               to="/login"
               class="btn-primary mt-6 inline-block"
             >
               {{ $t('nav.login') }}
-            </NuxtLink>
+            </NuxtLinkLocale>
           </div>
         </template>
 
@@ -159,20 +159,20 @@ useHead({ title: () => t('register.title') });
 
           <div class="mt-6 space-y-2 text-center text-sm">
             <p>
-              <NuxtLink
+              <NuxtLinkLocale
                 to="/login"
                 class="text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
               >
                 {{ $t('register.haveAccount') }}
-              </NuxtLink>
+              </NuxtLinkLocale>
             </p>
             <p>
-              <NuxtLink
+              <NuxtLinkLocale
                 to="/"
                 class="text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
               >
                 {{ $t('register.backHome') }}
-              </NuxtLink>
+              </NuxtLinkLocale>
             </p>
           </div>
         </template>

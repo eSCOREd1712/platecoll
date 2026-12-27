@@ -78,7 +78,7 @@ function tabCount(key: 'owners' | 'want' | 'sale'): number {
       >
         {{ $t('showcase.empty') }}
       </p>
-      <NuxtLink
+      <NuxtLinkLocale
         v-for="user in showcase.owners"
         :key="user.userId"
         :to="`/users/${user.userId}`"
@@ -93,7 +93,7 @@ function tabCount(key: 'owners' | 'want' | 'sale'): number {
         <span class="truncate text-sm font-medium text-slate-950 dark:text-white">
           {{ user.login || $t('showcase.userFallback', { id: user.userId }) }}
         </span>
-      </NuxtLink>
+      </NuxtLinkLocale>
     </div>
 
     <!-- Хотят купить: те же ссылки на профили. -->
@@ -107,7 +107,7 @@ function tabCount(key: 'owners' | 'want' | 'sale'): number {
       >
         {{ $t('showcase.empty') }}
       </p>
-      <NuxtLink
+      <NuxtLinkLocale
         v-for="user in showcase.want"
         :key="user.userId"
         :to="`/users/${user.userId}`"
@@ -122,7 +122,7 @@ function tabCount(key: 'owners' | 'want' | 'sale'): number {
         <span class="truncate text-sm font-medium text-slate-950 dark:text-white">
           {{ user.login || $t('showcase.userFallback', { id: user.userId }) }}
         </span>
-      </NuxtLink>
+      </NuxtLinkLocale>
     </div>
 
     <!-- Продажи: экземпляр + цена (PriceTag: RUB + USD/EUR по rates/current). -->

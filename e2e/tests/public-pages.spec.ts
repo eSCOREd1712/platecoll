@@ -157,6 +157,10 @@ async function getPage(urlPath: string): Promise<{ status: number; html: string 
 
 test.describe('public pages: SSR-страницы гостя (задача 11)', () => {
   let chain: Awaited<ReturnType<typeof createCatalogChain>>;
+  // Тип БЕЗ эталона — негативная ветка reference-эндпоинта (404 без S3).
+  let plainChain: Awaited<ReturnType<typeof createCatalogChain>>;
+  // Реально загруженный в storage эталон (позитивная ветка 200 + image/*).
+  let uploadedFileKey: string | null = null;
   let ownerAId: number;
   let ownerBId: number;
   const ownerALogin = `e2e-pub-a-${uniq}`;
@@ -167,6 +171,7 @@ test.describe('public pages: SSR-страницы гостя (задача 11)',
 
   test.beforeAll(async () => {
     chain = await createCatalogChain('chain');
+    plainChain = await createCatalogChain('plain');
 
     ownerAId = await createUserId('a');
     ownerBId = await createUserId('b');
@@ -208,20 +213,43 @@ test.describe('public pages: SSR-страницы гостя (задача 11)',
   test.afterAll(async () => {
     await dbRun('DELETE FROM collection_instance WHERE plateTypeId = ?', [chain?.ids?.typeId]).catch(() => {});
     await dbRun('DELETE FROM "file" WHERE "fileKey" = ?', [fileKey]).catch(() => {});
+    // Реально загруженный эталон (позитивная ветка reference-теста) — удаление
+    // через API (объект в S3 + строка file), при недоступности — игнорируем.
+    if (uploadedFileKey) {
+      const hf = await adminHeaders();
+      await axios.delete(`${API_URL}/files`, { params: { fileKey: uploadedFileKey }, ...hf }).catch(() => {});
+    }
     await cleanupCatalog(chain?.ids);
+    await cleanupCatalog(plainChain?.ids);
     const h = await adminHeaders();
     for (const id of [ownerAId, ownerBId]) {
       if (id) await axios.delete(`${API_URL}/users/${id}`, h).catch(() => {});
     }
   });
 
-  test('GET / — SSR-шапка гостя: LanguageSwitch + навигация + Вход/Регистрация', async () => {
+  test('GET / — SSR-шапка: LanguageSwitch + навигация; auth-блок — ClientOnly (SWR-безопасно)', async () => {
     const { status, html } = await getPage('/');
     expect(status).toBe(200);
     expect(html).toContain('Язык интерфейса'); // LanguageSwitch смонтирован в layouts/default
     expect(html).toContain('Каталог');
-    expect(html).toContain('Регистрация');
-    expect(html).toContain('Войти');
+    // Фикс дуальной проверки task11 (SWR + cookie): auth-зависимая часть хедера —
+    // под <ClientOnly>, т.к. /catalog/** и /plates/** кэшируются (swr 60с):
+    // в SSR-HTML нет ни гостевых, ни админских auth-ссылок — кэш отдаёт
+    // одинаковый HTML всем, реальный вариант подставит гидратация.
+    expect(html).not.toContain('href="/admin"');
+    expect(html).not.toContain('href="/login"');
+    // Кэш-инвариантность: хедер с cookie залогиненного = хедер гостя.
+    const withAuth = await axios.get<string>(`${BASE_URL}/`, {
+      responseType: 'text',
+      transformResponse: [(d) => d],
+      headers: { Cookie: 'auth_logged_in=1' },
+      validateStatus: () => true,
+    });
+    const headerOf = (doc: string) => {
+      const start = doc.indexOf('<header');
+      return start < 0 ? '' : doc.slice(start, doc.indexOf('</header>') + '</header>'.length);
+    };
+    expect(headerOf(String(withAuth.data))).toBe(headerOf(html));
   });
 
   test('GET /catalog — список стран с названием и ссылкой на страну', async () => {
@@ -261,13 +289,14 @@ test.describe('public pages: SSR-страницы гостя (задача 11)',
     const { status, html } = await getPage(`/plates/${chain.typeSlug}`);
     expect(status).toBe(200);
 
-    // Эталон-фото: referenceFile.fileKey → files/stream URL в <img>.
-    expect(html).toContain('files/stream');
-    expect(html).toContain(encodeURIComponent(fileKey));
+    // Эталон-фото: публичный эндпоинт каталога (фикс task11: гость видит без JWT;
+    // файл резолвится бэкендом из reference_file_id — fileKey в URL не светится).
+    expect(html).toContain(`/api/catalog/types/${chain.typeSlug}/reference`);
 
     // Разделы витрины (SSR-HTML содержит все панели — v-show).
     expect(html).toContain('У кого есть');
-    expect(html).toContain('Хочут');
+    // Формулировка ТЗ §5.3: «хочу купить» (было «Хочут» — фикс дуальной проверки).
+    expect(html).toContain('Хочу купить');
     expect(html).toContain('Продают');
     expect(html).toContain(ownerALogin); // owners + sale
     expect(html).toContain(ownerBLogin); // owners + want
@@ -278,6 +307,50 @@ test.describe('public pages: SSR-страницы гостя (задача 11)',
     expect(html).toContain('href="/login"');
     // Цена sale-экземпляра: PriceTag рендерит RUB (конвертация зависит от курсов).
     expect(html).toContain('₽');
+  });
+
+  test('GET /api/catalog/types/:slug/reference — публичный эталон без токена', async () => {
+    // Негативная ветка (работает без S3): тип БЕЗ привязанного эталона → 404.
+    const noRef = await axios.get(`${API_URL}/catalog/types/${plainChain.typeSlug}/reference`, {
+      validateStatus: () => true,
+    });
+    expect(noRef.status).toBe(404);
+
+    // Публичность: запрос БЕЗ токена не получает 401 (баг дуальной проверки:
+    // files/stream был под JwtAuthGuard → гость не видел фото-эталон).
+    // Позитивная ветка (200 + image/*) требует реального объекта в хранилище:
+    // пробуем настоящую multipart-загрузку; если S3 в dev-среде недоступен —
+    // storage-guard skip (решение оркестратора; подъём MinIO — задача 14).
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64',
+    );
+    const fd = new FormData();
+    fd.append('file', new Blob([new Uint8Array(png)], { type: 'image/png' }), 'e2e-pub-ref.png');
+    const up = await fetch(`${API_URL}/files`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${await adminToken()}` },
+      body: fd,
+    });
+    if (!up.ok) {
+      test.skip(true, `S3 недоступен в dev-среде (POST /files → ${up.status}) — стрим эталона не проверить`);
+      return;
+    }
+    const { fileId, fileKey } = (await up.json()) as { fileId: number; fileKey: string };
+    uploadedFileKey = fileKey;
+    // Привязка загруженного файла к типу (админ-PATCH) → стрим БЕЗ токена.
+    await axios.patch(
+      `${API_URL}/catalog/types/${chain.ids.typeId}`,
+      { referenceFileId: fileId },
+      await adminHeaders(),
+    );
+    const res = await axios.get(`${API_URL}/catalog/types/${chain.typeSlug}/reference`, {
+      responseType: 'arraybuffer',
+      validateStatus: () => true,
+    });
+    expect(res.status).toBe(200);
+    expect(String(res.headers['content-type'])).toMatch(/^image\//);
+    expect(Buffer.from(res.data as ArrayBuffer).length).toBe(png.length);
   });
 
   test('GET /users/:id — публичный профиль + коллекция (InstanceCard)', async () => {

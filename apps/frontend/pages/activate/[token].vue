@@ -64,12 +64,12 @@ useHead({ title: () => t('activate.checking') });
           <h1 class="text-xl font-semibold text-slate-950 dark:text-white">
             {{ $t('activate.success') }}
           </h1>
-          <NuxtLink
+          <NuxtLinkLocale
             to="/login"
             class="btn-primary mt-6 inline-block"
           >
             {{ $t('activate.toLogin') }}
-          </NuxtLink>
+          </NuxtLinkLocale>
         </template>
 
         <template v-else>
@@ -91,12 +91,12 @@ useHead({ title: () => t('activate.checking') });
           <h1 class="text-xl font-semibold text-slate-950 dark:text-white">
             {{ $t('activate.error') }}
           </h1>
-          <NuxtLink
+          <NuxtLinkLocale
             to="/login"
             class="btn-secondary mt-6 inline-block"
           >
             {{ $t('activate.toLogin') }}
-          </NuxtLink>
+          </NuxtLinkLocale>
         </template>
       </div>
     </div>

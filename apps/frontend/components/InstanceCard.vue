@@ -35,13 +35,13 @@ const STATUS_CLASSES: Record<string, string> = {
 
     <div class="min-w-0 flex-1">
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <NuxtLink
+        <NuxtLinkLocale
           v-if="userId != null"
           :to="`/users/${userId}`"
           class="truncate text-sm font-medium text-slate-950 hover:text-brand-600 dark:text-white dark:hover:text-brand-400"
         >
           {{ login || $t('showcase.userFallback', { id: userId }) }}
-        </NuxtLink>
+        </NuxtLinkLocale>
         <span
           v-else
           class="truncate text-sm font-medium text-slate-950 dark:text-white"

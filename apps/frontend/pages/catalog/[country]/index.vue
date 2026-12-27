@@ -66,12 +66,12 @@ useHead({
 
 <template>
   <div class="px-4 py-8 sm:px-6 lg:px-8">
-    <NuxtLink
+    <NuxtLinkLocale
       to="/catalog"
       class="text-sm text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
     >
       ← {{ $t('catalog.title') }}
-    </NuxtLink>
+    </NuxtLinkLocale>
 
     <div
       v-if="error"
@@ -114,7 +114,7 @@ useHead({
         v-else
         class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
       >
-        <NuxtLink
+        <NuxtLinkLocale
           v-for="period in data.periods"
           :key="period.id"
           :to="`/catalog/${countrySlug}/${period.id}`"
@@ -129,7 +129,7 @@ useHead({
           >
             {{ yearRange(period) }}
           </span>
-        </NuxtLink>
+        </NuxtLinkLocale>
       </div>
     </template>
 

@@ -10,9 +10,16 @@ import LanguageSwitch from '~/components/LanguageSwitch.vue';
  * «Админ»+выход — если авторизован, Вход/Регистрация — если гость
  * (задача 11: публичные страницы должны иметь навигацию без логина).
  * /admin/** использует layouts/admin.vue (свой сайдбар) — этот хедер там не нужен.
+ *
+ * SWR-фикс (задача 11, дуальная проверка): auth-зависимая часть хедера — под
+ * <ClientOnly>, т.к. /catalog/** и /plates/** кэшируются (swr 60с): SSR-HTML
+ * не должен зависеть от cookie auth_logged_in, иначе кэш отдаст чужой вариант
+ * шапки. LanguageSwitch/ThemeToggle остаются в SSR (не cookie-зависимы).
  */
 const { isAuthenticated, logout } = useAuth();
 const { title, subtitle } = useBranding();
+// Локале-путь для внутренних переходов (ru — без префикса, en — /en/**).
+const localePath = useLocalePath();
 </script>
 
 <template>
@@ -23,7 +30,7 @@ const { title, subtitle } = useBranding();
       <div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
         <button
           class="flex items-center gap-3 text-left"
-          @click="navigateTo('/')"
+          @click="navigateTo(localePath('/'))"
         >
           <span class="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand-600 text-white shadow-soft">
             <svg
@@ -52,60 +59,67 @@ const { title, subtitle } = useBranding();
         </button>
 
         <nav class="hidden items-center gap-1 sm:flex">
-          <NuxtLink
+          <NuxtLinkLocale
             to="/catalog"
             class="rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
           >
             {{ $t('nav.catalog') }}
-          </NuxtLink>
+          </NuxtLinkLocale>
         </nav>
 
         <div class="flex items-center gap-2">
+          <!-- LanguageSwitch — от маршрута/URL, ThemeToggle — client preference
+               (локаальная тема): cookie-независимы → остаются в SSR-HTML. -->
           <LanguageSwitch />
           <ThemeToggle />
-          <template v-if="isAuthenticated">
-            <NuxtLink
-              to="/admin"
-              class="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              <svg
-                class="h-4 w-4"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-              ><path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                d="M12 11c0 1.657-1.343 3-3 3S6 12.657 6 11V8a6 6 0 1 1 12 0v3c0 3.314-2.686 6-6 6h-1"
-              /><path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                d="M9 14v2a3 3 0 1 0 6 0v-2"
-              /></svg>
-              {{ $t('nav.admin') }}
-            </NuxtLink>
-            <button
-              class="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-              @click="logout"
-            >
-              {{ $t('nav.logout') }}
-            </button>
-          </template>
-          <template v-else>
-            <NuxtLink
-              to="/login"
-              class="inline-flex h-11 items-center rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              {{ $t('nav.login') }}
-            </NuxtLink>
-            <NuxtLink
-              to="/register"
-              class="inline-flex h-11 items-center rounded-xl bg-brand-600 px-3 text-sm font-medium text-white transition hover:bg-brand-700"
-            >
-              {{ $t('nav.register') }}
-            </NuxtLink>
-          </template>
+          <!-- Auth-зависимый блок — ClientOnly (SWR-фикс): SSR-HTML одинаков для
+               всех гостей, реальный вариант (Админ/Выйти vs Войти/Регистрация)
+               подставит гидратация по cookie auth_logged_in. -->
+          <ClientOnly>
+            <template v-if="isAuthenticated">
+              <NuxtLink
+                to="/admin"
+                class="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                <svg
+                  class="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                ><path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M12 11c0 1.657-1.343 3-3 3S6 12.657 6 11V8a6 6 0 1 1 12 0v3c0 3.314-2.686 6-6 6h-1"
+                /><path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M9 14v2a3 3 0 1 0 6 0v-2"
+                /></svg>
+                {{ $t('nav.admin') }}
+              </NuxtLink>
+              <button
+                class="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                @click="logout"
+              >
+                {{ $t('nav.logout') }}
+              </button>
+            </template>
+            <template v-else>
+              <NuxtLinkLocale
+                to="/login"
+                class="inline-flex h-11 items-center rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                {{ $t('nav.login') }}
+              </NuxtLinkLocale>
+              <NuxtLinkLocale
+                to="/register"
+                class="inline-flex h-11 items-center rounded-xl bg-brand-600 px-3 text-sm font-medium text-white transition hover:bg-brand-700"
+              >
+                {{ $t('nav.register') }}
+              </NuxtLinkLocale>
+            </template>
+          </ClientOnly>
         </div>
       </div>
     </header>

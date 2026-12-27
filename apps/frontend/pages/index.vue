@@ -48,11 +48,13 @@ const popularCountries = computed(() =>
 );
 
 // Поиск по типам: форма уводит на /catalog?q=*** там рендерится выдача GET /catalog/types?q=.
+const localePath = useLocalePath();
 const searchQuery = ref('');
 function submitSearch(): void {
   const q = searchQuery.value.trim();
   if (!q) return;
-  void navigateTo(`/catalog?q=${encodeURIComponent(q)}`);
+  // localePath — сохранение /en-префикса при внутреннем переходе.
+  void navigateTo(localePath(`/catalog?q=${encodeURIComponent(q)}`));
 }
 </script>
 
@@ -141,12 +143,12 @@ function submitSearch(): void {
         </div>
 
         <div class="mt-8">
-          <NuxtLink
+          <NuxtLinkLocale
             to="/catalog"
             class="btn-primary inline-block"
           >
             {{ $t('home.allCountries') }}
-          </NuxtLink>
+          </NuxtLinkLocale>
         </div>
       </div>
 

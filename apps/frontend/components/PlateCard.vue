@@ -18,7 +18,7 @@ const loc = useLocaleName();
 </script>
 
 <template>
-  <NuxtLink
+  <NuxtLinkLocale
     :to="`/plates/${item.slug}`"
     class="surface-card group flex flex-col gap-3 p-5 transition hover:border-brand-500/60 hover:shadow-soft"
   >
@@ -41,5 +41,5 @@ const loc = useLocaleName();
     <p class="text-sm text-slate-500 dark:text-slate-400">
       {{ loc(item.category.nameRu, item.category.nameEn) }}
     </p>
-  </NuxtLink>
+  </NuxtLinkLocale>
 </template>

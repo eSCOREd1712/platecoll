@@ -162,9 +162,11 @@ export class CatalogService {
       .addSelect('p.fromYear', 'periodFromYear')
       .addSelect('p.toYear', 'periodToYear')
       .addSelect('p.titleRu', 'periodTitleRu')
+      .addSelect('p.titleEn', 'periodTitleEn')
       .addSelect('c.id', 'countryId')
       .addSelect('c.slug', 'countrySlug')
       .addSelect('c.nameRu', 'countryNameRu')
+      .addSelect('c.nameEn', 'countryNameEn')
       .addSelect('f.id', 'fileId')
       .addSelect('f.fileKey', 'fileKey')
       .where('t.slug = :slug', { slug })
@@ -235,15 +237,38 @@ export class CatalogService {
         fromYear: row.periodFromYear == null ? null : Number(row.periodFromYear),
         toYear: row.periodToYear == null ? null : Number(row.periodToYear),
         titleRu: row.periodTitleRu ?? null,
+        titleEn: row.periodTitleEn ?? null,
       },
       country: {
         id: Number(row.countryId),
         slug: row.countrySlug,
         nameRu: row.countryNameRu,
+        nameEn: row.countryNameEn ?? null,
       },
       referenceFile: row.fileId == null ? null : { id: Number(row.fileId), fileKey: row.fileKey },
       showcase: { ownersCount: owners.length, owners, want, sale },
     };
+  }
+
+  /**
+   * fileKey фото-эталона типа: plate_type.reference_file_id → file.fileKey
+   * (задача 11, фикс дуальной проверки — публичный стрим для гостя).
+   * Произвольный fileKey НЕ принимается: только привязанный эталон
+   * (SSRF/ACL-безопасно). Тип/привязка/запись файла отсутствуют → 404.
+   */
+  async getReferenceFileKey(slug: string): Promise<string> {
+    const row = await this.plateTypes
+      .createQueryBuilder('t')
+      .leftJoin(FileEntity, 'f', 'f.id = t.referenceFileId')
+      .select('t.id', 'id')
+      .addSelect('f.fileKey', 'fileKey')
+      .where('t.slug = :slug', { slug })
+      .getRawOne();
+    if (!row) throw new NotFoundException(`Тип "${slug}" не найден`);
+    if (!row.fileKey) {
+      throw new NotFoundException(`Для типа "${slug}" эталонное фото не привязано`);
+    }
+    return String(row.fileKey);
   }
 
   /** Общий список select-полей для getTypes/getPeriod. */

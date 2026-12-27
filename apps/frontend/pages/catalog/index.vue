@@ -54,10 +54,12 @@ const { data: search } = await useAsyncData<TypeListResponse | null>(
   { default: () => null },
 );
 
+const localePath = useLocalePath();
 const searchInput = ref(q.value);
 function submitSearch(): void {
   const value = searchInput.value.trim();
-  void navigateTo(value ? { path: '/catalog', query: { q: value } } : { path: '/catalog' });
+  // localePath — сохранение /en-префикса при внутреннем переходе.
+  void navigateTo(localePath(value ? { path: '/catalog', query: { q: value } } : { path: '/catalog' }));
 }
 
 useHead({
@@ -101,12 +103,12 @@ useHead({
             {{ search?.total ?? 0 }}
           </span>
         </h2>
-        <NuxtLink
+        <NuxtLinkLocale
           to="/catalog"
           class="text-sm text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
         >
           ← {{ $t('catalog.title') }}
-        </NuxtLink>
+        </NuxtLinkLocale>
       </div>
       <p
         v-if="search && search.items.length === 0"

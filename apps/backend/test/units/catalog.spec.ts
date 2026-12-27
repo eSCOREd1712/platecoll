@@ -217,6 +217,30 @@ describe('CatalogService (mock-репозитории, публичное чте
   });
 });
 
+describe('CatalogService.getReferenceFileKey (публичный эталон, задача 11 фикс)', () => {
+  it('тип не найден → 404', async () => {
+    const plateTypes = mockRepo({ createQueryBuilder: vi.fn(() => mockQb({})) });
+    const svc = new CatalogService(mockRepo(), mockRepo(), plateTypes, mockRepo());
+    await expect(svc.getReferenceFileKey('nowhere')).rejects.toThrow(NotFoundException);
+  });
+
+  it('тип без привязанного эталона (fileKey null) → 404', async () => {
+    const plateTypes = mockRepo({
+      createQueryBuilder: vi.fn(() => mockQb({ rawOne: { id: 5, fileKey: null } })),
+    });
+    const svc = new CatalogService(mockRepo(), mockRepo(), plateTypes, mockRepo());
+    await expect(svc.getReferenceFileKey('t-1')).rejects.toThrow(NotFoundException);
+  });
+
+  it('тип с эталоном → fileKey из привязки (не произвольный ввод)', async () => {
+    const plateTypes = mockRepo({
+      createQueryBuilder: vi.fn(() => mockQb({ rawOne: { id: 5, fileKey: 'uploads/ref-1.png' } })),
+    });
+    const svc = new CatalogService(mockRepo(), mockRepo(), plateTypes, mockRepo());
+    await expect(svc.getReferenceFileKey('t-1')).resolves.toBe('uploads/ref-1.png');
+  });
+});
+
 describe('CatalogAdminService (mock-репозитории, мутации + аудит)', () => {
   function makeAdmin(overrides: {
     countries?: AnyRepo;
