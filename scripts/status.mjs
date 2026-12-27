@@ -155,7 +155,9 @@ function openQuestionsFromTZ() {
 
 // ── Сборка модели статуса ─────────────────────────────────────────────────────
 
-/** Прогресс задачи по её чек-боксам Acceptance criteria: {done,total} или null. */
+/** Прогресс задачи по её чек-боксам Acceptance criteria: {done,total} или null.
+ * Незакрытая задача с кодом в репо (feat|fix(taskNN) в истории) — минимум 90%:
+ * код пишется; полные 100% — только после переноса в done/. */
 export function taskChecklistProgress(num) {
   for (const f of [`tasks/done/${num}.md`, `tasks/${num}.md`]) {
     const txt = readIfExists(f);
@@ -166,10 +168,23 @@ export function taskChecklistProgress(num) {
     const nextH = rest.indexOf('\n## ');
     const block = nextH === -1 ? rest : rest.slice(0, nextH);
     const total = (block.match(/^-\s\[.\]/gm) ?? []).length;
-    const done = (block.match(/^-\s\[x\]/gim) ?? []).length;
-    return { done, total };
+    const checked = (block.match(/^-\s\[x\]/gim) ?? []).length;
+    const inDone = f.includes('tasks/done/');
+    const started = !inDone && taskHasFeatCommit(num);
+    const done = started ? Math.max(checked, Math.floor(total * 0.9)) : checked;
+    return { done, total, floor90: started };
   }
   return null;
+}
+
+/** feat|fix(taskNN) коммит в истории — у задачи уже есть код в репо. */
+function taskHasFeatCommit(num) {
+  try {
+    const out = execFileSync('git', ['-C', ROOT, 'log', '--format=%s'], { encoding: 'utf8' });
+    return new RegExp(`\\b(?:feat|fix)\\(task${num}\\)`).test(out);
+  } catch {
+    return false;
+  }
 }
 
 export function buildModel() {
