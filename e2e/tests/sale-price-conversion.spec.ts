@@ -70,10 +70,13 @@ function dbAll<T = Record<string, unknown>>(sql: string, params: unknown[] = [])
 async function createUser(suffix: string): Promise<{ token: string; id: number }> {
   const login = `e2e-sale-${suffix}-${uniq}`;
   const h = { headers: { Authorization: `Bearer ${await adminToken()}` } };
-  await axios.post(`${API_URL}/users`, { login, password: 'test1234', role: 'user' }, h);
+  await axios.post(`${API_URL}/users`, { login, email: `${login}@test.local`, password: 'test1234', role: 'user' }, h);
   const rows = await dbAll<{ id: number }>('SELECT id FROM "user" WHERE login = ?', [login]);
   const userId = rows[0]?.id;
   if (!userId) throw new Error(`User ${login} not found in DB`);
+  // Email обязателен в CreateUserDto; без активации login отдаёт 403
+  // (паттерн collections.spec.ts).
+  await dbRun('UPDATE "user" SET "emailVerified" = 1 WHERE id = ?', [userId]);
   const loginRes = await axios.post(`${API_URL}/auth/login`, { login, password: 'test1234' });
   return { token: loginRes.data.access_token, id: userId };
 }

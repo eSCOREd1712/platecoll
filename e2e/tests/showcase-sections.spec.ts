@@ -60,6 +60,9 @@ async function createUser(suffix: string): Promise<{ token: string; id: number }
   const rows = await dbAll<{ id: number }>('SELECT id FROM "user" WHERE login = ?', [login]);
   const userId = rows[0]?.id;
   if (!userId) throw new Error(`User ${login} not found in DB`);
+  // Админ-созданный юзер с email не активирован → login отдаёт 403;
+  // активируем прямо в dev SQLite (паттерн collections.spec.ts).
+  await dbRun('UPDATE "user" SET "emailVerified" = 1 WHERE id = ?', [userId]);
   const loginRes = await axios.post(`${API_URL}/auth/login`, { login, password: 'test1234' });
   return { token: loginRes.data.access_token, id: userId };
 }

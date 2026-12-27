@@ -1,11 +1,19 @@
 import { test, expect } from '@playwright/test';
 import axios from 'axios';
+import path from 'path';
+import { createRequire } from 'module';
 
 // API-стиль (как catalog.spec.ts): чистый админ-API импорта, браузер не нужен.
 // Задача 04, AC-12: админ добавляет источник-референс и отключает его;
 // запуск импорта по отключённому источнику → 400; SSRF-отказы на create;
 // доступ только у admin (без токена 401, юзер 403).
 const API_URL = process.env.E2E_API_URL || 'http://localhost:3001/api';
+// Активация созданного юзера правится в dev SQLite (как collections.spec.ts).
+const require = createRequire(import.meta.url);
+const sqlite3 = require('sqlite3') as typeof import('sqlite3');
+const DB_PATH = process.env.DB_SQLITE_PATH
+  ? path.resolve(process.cwd(), process.env.DB_SQLITE_PATH)
+  : path.resolve(process.cwd(), 'apps/backend/data/database.sqlite');
 
 const uniq = `e2eimp${Date.now()}`;
 
@@ -62,10 +70,38 @@ async function deleteSource(id: number) {
 }
 
 /** Создать обычного пользователя и вернуть его токен. */
+function dbRun(sql: string, params: unknown[] = []): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const db = new sqlite3.Database(DB_PATH);
+    db.run(sql, params, (err) => {
+      db.close();
+      err ? reject(err) : resolve();
+    });
+  });
+}
+
+function dbAll<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
+  return new Promise((resolve, reject) => {
+    const db = new sqlite3.Database(DB_PATH);
+    db.all(sql, params, (err, rows) => {
+      db.close();
+      err ? reject(err) : resolve(rows as T[]);
+    });
+  });
+}
+
+const createdUserLogins: string[] = [];
+
 async function userToken(tag: string): Promise<string> {
   const login = `e2e-imp-user-${tag}-${uniq}`;
   const h = await adminHeaders();
-  await axios.post(`${API_URL}/users`, { login, password: 'test1234', role: 'user' }, h);
+  // Email обязателен в CreateUserDto; без активации login отдаёт 403.
+  await axios.post(`${API_URL}/users`, { login, email: `${login}@test.local`, password: 'test1234', role: 'user' }, h);
+  createdUserLogins.push(login);
+  const rows = await dbAll<{ id: number }>('SELECT id FROM "user" WHERE login = ?', [login]);
+  if (rows[0]?.id) {
+    await dbRun('UPDATE "user" SET "emailVerified" = 1 WHERE id = ?', [rows[0].id]);
+  }
   const loginRes = await axios.post(`${API_URL}/auth/login`, { login, password: 'test1234' });
   return loginRes.data.access_token;
 }
@@ -73,6 +109,16 @@ async function userToken(tag: string): Promise<string> {
 // ──AC-12: CRUD источников + запуск по отключённому ─────────────────
 
 test.describe('import: источники (AC-12)', () => {
+  test.afterAll(async () => {
+    for (const login of createdUserLogins) {
+      try {
+        await dbRun('DELETE FROM "user" WHERE "login" = ?', [login]);
+      } catch {
+        // cleanup best-effort
+      }
+    }
+  });
+
   test('админ создаёт источник (name, url, adapter, enabled) — виден в списке', async () => {
     let id: number | undefined;
     try {

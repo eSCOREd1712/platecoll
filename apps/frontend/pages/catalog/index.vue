@@ -52,8 +52,12 @@ const { data: countries, error: countriesError } = await useAsyncData<CountryRow
 );
 
 // Выдача кейширована полным набором параметров (ключ включает все фильтры).
+// Ключ — computed: смена query на том же пути (панель фильтров, navigateTo)
+// не пересоздаёт setup, поэтому computed-ключ заставит useAsyncData
+// пере-выполнить handler вместо рассинхрона выдача/фильтры.
+const searchKey = computed(() => `type-search-${JSON.stringify(filters.value)}`);
 const { data: search } = await useAsyncData<TypeListResponse | null>(
-  `type-search-${JSON.stringify(filters.value)}`,
+  searchKey,
   async () => {
     if (!hasFilters.value) return null;
     const qs = new URLSearchParams();

@@ -36,7 +36,12 @@ export function useAuth() {
   // (httpOnly cookies не видны через document.cookie / useCookie).
   const token = useCookie<string | null>(TOKEN_COOKIE);
   // Visible-флаг «залогинен» — читается и на сервере, и на клиенте.
-  const loggedInFlag = useCookie<string | null>(LOGGED_IN_COOKIE);
+  // Decode identity: дефолтный destr превратит «1» в число 1, и сравнения
+  // === '1' (isAuthenticated, middleware auth/guest) перестанут совпадать
+  // после перезагрузки страницы — юзер выглядел гостем при живой сессии.
+  const loggedInFlag = useCookie<string | null>(LOGGED_IN_COOKIE, {
+    decode: (val) => val,
+  });
 
   const isAuthenticated = computed(
     () => !!user.value || loggedInFlag.value === '1',
