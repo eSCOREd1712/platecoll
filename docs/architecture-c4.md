@@ -1,7 +1,7 @@
 # Архитектура platecoll по модели C4
 
 > Статус: v1
-> Дата: 2026-12-26 (обновлён под задачи 03–09: каталог, импорт, коллекции, курсы валют, auth+mailer, сообщения и обратная связь, авто-редкость — 2026-12-27; задача 19 — безопасность app-уровня — 2026-12-27; задача 20 — admin bulk-операции + seed тестовых учёток — 2026-12-27)
+> Дата: 2026-12-26 (обновлён под задачи 03–09: каталог, импорт, коллекции, курсы валют, auth+mailer, сообщения и обратная связь, авто-редкость — 2026-12-27; задача 19 — безопасность app-уровня — 2026-12-27; задача 20 — admin bulk-операции + seed тестовых учёток — 2026-12-27; задача 11 — публичные SSR-страницы — 2026-12-27)
 > Основание: `tz/01-portal-mvp.md`, `docs/architecture.md`
 > Диаграммы — Mermaid C4 (рендерятся на GitHub и в mermaid.live)
 
@@ -55,7 +55,7 @@ C4Container
 
     System_Boundary(platecoll, "platecoll.ru (VDS 157.228.170.91)") {
         Container(edge, "edge-nginx", "nginx:1.27-alpine", "Маршрутизация: / → frontend, /api/** → backend; blue-green upstream")
-        Container(spa, "Frontend", "Nuxt 3 SSR / Nitro :3000", "SSR-страницы каталога, витрин, ЛК, админки; i18n RU/EN; SWR-кэш витрин")
+        Container(spa, "Frontend", "Nuxt 3 SSR / Nitro :3000", "Страницы реализованы (задача 11): / поиск+страны, /catalog (+?q= поиск типов), /catalog/:country, /catalog/:country/:period (id), /plates/:slug витрина (v-show все панели в SSR-HTML), /users/:id, /register, /activate/:token (активация client-only); i18n RU/EN + useHead SEO; routeRules swr:60 /catalog/**+/plates/**, no-store /users/**+/me/**")
         Container(api, "Backend API", "Nest.js :3001", "REST /api/*: каталог, коллекции, объявления, сообщения, фидбек, импорт, редкость")
         ContainerDb(db, "База данных", "PostgreSQL 16", "Каталог, экземпляры, сообщения, переводы, джобы")
         ContainerDb(s3, "Хранилище фото", "MinIO (S3)", "Фото-эталоны типов, фото экземпляров (1-2), аватары")

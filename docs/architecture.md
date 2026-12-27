@@ -1,7 +1,7 @@
 # Архитектура — Портал коллекционеров автомобильных номеров (platecoll)
 
 > Статус: черновик v1 (на подтверждении)
-> Дата: 2026-12-26 (обновлён под задачи 03–09: каталог, импорт, коллекции, курсы валют, auth+mailer, внутренние сообщения и обратная связь, авто-редкость; 2026-12-27; задача 19 — безопасность app-уровня, 2026-12-27; задача 20 — admin bulk-операции + seed тестовых учёток; задача 10 — локализация RU/EN + автоперевод контента, 2026-12-27)
+> Дата: 2026-12-26 (обновлён под задачи 03–09: каталог, импорт, коллекции, курсы валют, auth+mailer, внутренние сообщения и обратная связь, авто-редкость; 2026-12-27; задача 19 — безопасность app-уровня, 2026-12-27; задача 20 — admin bulk-операции + seed тестовых учёток; задача 10 — локализация RU/EN + автоперевод контента, 2026-12-27; задача 11 — публичные SSR-страницы (каталог/витрины/профиль/регистрация), 2026-12-27)
 > Основание: `tz/01-portal-mvp.md`
 > База: каркас Platecoll (Nest.js + Nuxt 3 SSR + PostgreSQL + S3)
 
@@ -167,7 +167,7 @@ erDiagram
 
 ### 5.3 Валюты (задача 06 — реализовано)
 
-- Цена хранится только в RUB (`price_rub`). **Конвертация на бэке не делается**: витрина отдаёт `sale[].priceRub`, формулу пересчёта применяет фронт (`PriceTag`, задачи 11/12): `price_usd = ceil2(priceRub / rates.usd)`, `price_eur = ceil2(priceRub / rates.eur)` — каноническая формула для фронта.
+- Цена хранится только в RUB (`price_rub`). **Конвертация на бэке не делается**: витрина отдаёт `sale[].priceRub`, формулу пересчёта применяет фронт (`PriceTag`, задача 11): `price_usd = ceil2(priceRub / rates.usd)`, `price_eur = ceil2(priceRub / rates.eur)` — каноническая формула для фронта.
 - **Эффективный курс** = `(rate_manual | кэш ЦБ) × (1 + marginPercent/100)`, округление **вверх** до 2 знаков (`roundUp2`; сначала ×100 → toFixed(6) — защита от float-погрешностей 90×1.1=99.000…01). Приоритет: ручной курс админа > автокурс ЦБ; margin применяется всегда. Если нет ни ручного, ни кэша ЦБ — `null` (фронт показывает только RUB).
 - **CbrService**: источник `https://www.cbr-xml-daily.ru/daily_json.js`; кэш в `app_settings` — ключи `rate_usd_cbr`, `rate_eur_cbr`, `rate_cbr_updated_at` (TTL 24ч, переживает рестарты и оба слота blue/green) + in-memory кэш перед БД; ЦБ не дёргается на каждый запрос. При недоступности/битом ответе ЦБ — **fallback на последний кэш** (даже протухший); кэша нет и ЦБ недоступен → null (ручной override при этом работает).
 - **Админ-настройки (таблица `app_settings`)**: `rate_usd_manual`, `rate_eur_manual` (override автозагрузки, приоритет выше ЦБ), `rate_margin_percent` (процент к курсу, дефолт 10). GET/PUT `/api/admin/settings/rates` под JwtAuthGuard+AdminGuard, мутация → `audit_log` (update/app_setting).
@@ -175,7 +175,7 @@ erDiagram
 - Покрытие: unit `apps/backend/test/units/rates.spec.ts` (19 тестов, мок fetch ЦБ); e2e `e2e/tests/sale-price-conversion.spec.ts` (курсы/приоритет/округление, API-стиль) и `e2e/tests/showcase-sections.spec.ts` (витрина owners/want/sale, уникальность владельцев, цена в sale[] через API задачи 05).
 
 ### 5.4 i18n (задача 10 — реализовано)
-- **Фронт:** `@nuxtjs/i18n` v8.5.6; strategy `prefix_except_default` — ru дефолт БЕЗ префикса, en с `/en`; словари `i18n/locales/ru.json|en.json` (навигация, кнопки, статусы экземпляров, «не оценён»); vueI18n `fallbackLocale: ru` — нет ключа в en → русский, а не путь ключа. Cookie/Accept-Language детектор отключён осознанно (`detectBrowserLanguage: false` — ломает deeplink-и и ботов); переключение явное через URL — компонент `LanguageSwitch.vue` (готов; размещение на страницах — задача 11). `$t` применён в layout и index.
+- **Фронт:** `@nuxtjs/i18n` v8.5.6; strategy `prefix_except_default` — ru дефолт БЕЗ префикса, en с `/en`; словари `i18n/locales/ru.json|en.json` (навигация, кнопки, статусы экземпляров, «не оценён»); vueI18n `fallbackLocale: ru` — нет ключа в en → русский, а не путь ключа. Cookie/Accept-Language детектор отключён осознанно (`detectBrowserLanguage: false` — ломает deeplink-и и ботов); переключение явное через URL — компонент `LanguageSwitch.vue`, смонтирован в `layouts/default` (задача 11). `$t` применён в layout и index.
 - **API чтения/правил:** GET `/api/i18n/content?entity=&lang=en[&ids]` (@Public) → `{lang, count, translations}` — карта «entity:entityId:field → value» одним запросом для SSR-страниц; ids ≤500 (зеркалит BULK_BATCH_LIMIT), битый ids → 400. Отсутствие перевода = отсутствие ключа → RU-fallback на фронте. Admin PUT `/api/i18n/content` (JwtAuthGuard+AdminGuard) — ручная правка перевода админом (upsert с source='manual', значение ≤2000; повторная ручная правка перезаписывает предыдущую).
 - **Белый список переводимого** (`TRANSLATABLE_ENTITIES`): `country|period|plate_type|type_category`; поля name/title/description.
 - **Фоновый автоперевод:** очередь через `setImmediate` (паттерн RarityService задачи 09), дедуп ключом `entity:entityId:field` внутри тика event loop; fire-and-forget — импорт/CRUD не ждут перевод, ошибки только в Logger. `saveAuto`: существующую manual-строку НЕ перетирает (приоритет ручной правки); auto перезаписывается только рукой админа.
@@ -222,23 +222,25 @@ erDiagram
 
 ## 6. Frontend (Nuxt 3 SSR, порт 3000)
 
-Страницы (history-роутинг):
+Публичные страницы (**реализованы, задача 11**, fa8ca11): полноценный SSR (`useAsyncData`+`useApi` — данные приходят с сервера в HTML).
 
-| Маршрут | Описание |
-|---|---|
-| `/` | главная: поиск + популярные страны/типы |
-| `/catalog` | все страны (счётчики) |
-| `/catalog/:country` | страна: периоды + типы |
-| `/plates/:slug` | страница типа: атрибуты, эталон, витрина, действия (хочу/есть/продам/написать) |
-| `/users/:id` | публичный профиль |
-| `/me` | ЛК (вкладки: коллекция, сообщения, профиль) |
-| `/login`, `/register`, `/activate/:token` | auth-страницы |
-| `/feedback` | форма обратной связи (авторизованным) |
-| `/admin/**` | существующая админка + разделы: Каталог, Импорт, Фидбек |
+| Маршрут | Описание | Статус |
+|---|---|---|
+| `/` | поиск по типам номеров (q → /catalog?q=***) + «популярные страны» (топ-6 по typesCount из GET /catalog/countries); статистика каркаса | реализована (задача 11) |
+| `/catalog` | страны со счётчиками (GET /catalog/countries); при `?q=` — выдача поиска по типам (GET /catalog/types?q=) | реализован (задача 11) |
+| `/catalog/:country` | страна + её периоды (GET /catalog/countries/:slug) | реализован (задача 11) |
+| `/catalog/:country/:period` | период + его типы (:period — **числовой id**: GET /api/catalog/periods/:id принимает только id, slug периода фильтром API не поддерживается) | реализован (задача 11) |
+| `/plates/:slug` | витрина типа: характеристики (attrsJsonb → пары ключ/значение), эталон (referenceFile.fileKey → `/files/stream`), rarity null → «не оценён», ShowcaseTabs owners/want/sale, кнопки действий → /login | реализована (задача 11) |
+| `/users/:id` | публичный профиль + коллекция (GET /users/:id — без email) | реализован (задача 11) |
+| `/register` | email-регистрация (POST /auth/register) | реализована (задача 11) |
+| `/activate/:token` | активация **только на клиенте** (onMounted → GET /auth/activate/:token): SSR-рендер и краулеры НЕ консюмируют одноразовый токен, сервер отдаёт нейтральное состояние «проверяем…» | реализована (задача 11) |
+| `/login` | вход (каркас) | есть |
+| `/me`, `/feedback` | ЛК; форма обратной связи | planned |
+| `/admin/**` | админка (разделы: Каталог, Импорт, Фидбек) | есть |
 
-Компоненты: `PlateCard`, `ShowcaseTabs` (есть/хочу/продают), `InstanceCard` (фото+статус), `PriceTag` (RUB+USD/EUR), `LangSwitch`.
+Компоненты: `CountryCard`/`PlateCard` (карточки стран/типов), `ShowcaseTabs` (owners/want/sale — панели рендерятся ВСЕГДА через v-show, не v-if: весь контент витрины внутри SSR-HTML), `InstanceCard` (статус+цена; аватар — бейдж с инициалами вместо фото: публичного резолва fileId→fileKey нет), `PriceTag` (RUB + USD/EUR = ceil2(priceRub/rates.usd|eur); курс грузится ОДИН раз на страницу под общим key 'rates-current'), `LanguageSwitch` смонтирован в `layouts/default`. SEO: useHead title/description (ключи i18n RU/EN) на стране/периоде/типе/профиле/регистрации.
 
-Кэширование SSR: nitro `routeRules` SWR для `/catalog/**` и `/plates/**` (TTL 60–300 с) — снимает нагрузку витрин; персональные страницы без кэша.
+Кэш SSR: nitro `routeRules` — `swr: 60` на `/catalog/**` и `/plates/**`; `/users/**` и `/me/**` — `Cache-Control: no-store` (персональное без кэша). Известные ограничения: `/files/stream` под JwtAuthGuard — гость НЕ видит эталон-картинку (нужен публичный стрим); аватары/фото экземпляров без публичного fileId→fileKey резолва (задачи 12/15); кнопки действий на витрине ведут всех на /login (пользовательские действия ещё не реализованы).
 
 ## 7. Инфраструктура и деплой
 
