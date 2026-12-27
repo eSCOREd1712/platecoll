@@ -15,9 +15,22 @@ import { S3Client } from '@aws-sdk/client-s3';
 import { FileService } from '../../src/files/file.service';
 import type { S3Config } from '../../src/files/s3.config';
 import { MulterLimitFilter } from '../../src/files/multer-error.filter';
-import { ALLOWED_UPLOAD_MIME_TYPES, isAllowedUploadMime } from '../../src/files/file.utils';
-import { buildHelmetOptions } from '../../src/security-headers';
+import {
+  ALLOWED_UPLOAD_MIME_TYPES,
+  isAllowedUploadMime,
+  resolveStreamDisposition,
+  UPLOAD_MAX_FILE_SIZE_BYTES,
+} from '../../src/files/file.utils';
+import {
+  buildHelmetOptions,
+  PERMISSIONS_POLICY_HEADER,
+  permissionsPolicyMiddleware,
+} from '../../src/security-headers';
 import { RegisterDto } from '../../src/auth/dto/register.dto';
+import { ChangePasswordDto } from '../../src/auth/dto/change-password.dto';
+import { CreateUserDto } from '../../src/users/dto/create-user.dto';
+import { UpdateUserDto } from '../../src/users/dto/update-user.dto';
+import { PresignedUploadRequestDto } from '../../src/files/dto/presigned-upload-request.dto';
 import { UsersService } from '../../src/users/users.service';
 import { RequestThrottleService, ThrottleGuard, ThrottleIpOnly } from '../../src/auth/throttle';
 import { assertJwtSecretPolicy } from '../../src/env';
@@ -190,6 +203,19 @@ describe('Загрузка — MIME whitelist (задача 19, M3)', () => {
       svc.getPresignedUploadUrl(null, {
         contentType: 'application/pdf',
         originalFileName: 'payload.exe',
+        size: 1024,
+      } as never),
+    ).rejects.toThrow(BadRequestException);
+    expect(s3SendSpy).not.toHaveBeenCalled();
+  });
+
+  it('presigned-upload без contentType → 400 (DTO требует поле, сервис не выдаёт presign)', async () => {
+    const { svc } = makeFilesSvc(null);
+    s3SendSpy.mockClear();
+    await expect(
+      svc.getPresignedUploadUrl(null, {
+        originalFileName: 'anything.exe',
+        size: 1024,
       } as never),
     ).rejects.toThrow(BadRequestException);
     expect(s3SendSpy).not.toHaveBeenCalled();
@@ -200,9 +226,59 @@ describe('Загрузка — MIME whitelist (задача 19, M3)', () => {
     const res = await svc.getPresignedUploadUrl(null, {
       contentType: 'image/png',
       originalFileName: 'photo.png',
+      size: 2048,
     } as never);
     expect(res.url).toBeTruthy();
     expect(repo.save).toHaveBeenCalledOnce();
+    // Заявленный размер попадает в запись БД.
+    const saved = repo.save.mock.calls[0][0] as { size: string | null; contentType: string };
+    expect(saved.size).toBe('2048');
+    expect(saved.contentType).toBe('image/png');
+  });
+
+  it('PresignedUploadRequestDto: contentType и size обязательны, размер 1..10 МБ', () => {
+    const validate = (body: Record<string, unknown>) =>
+      validateSync(plainToInstance(PresignedUploadRequestDto, body));
+
+    // Без contentType → ошибка валидации (400 через ValidationPipe).
+    expect(validate({ originalFileName: 'a.png', size: 1024 }).length).toBeGreaterThan(0);
+    // Без size → ошибка.
+    expect(validate({ contentType: 'image/png' }).length).toBeGreaterThan(0);
+    // Size вне диапазона: 0 и 11 МБ → ошибка; граница 10 МБ — ок.
+    expect(validate({ contentType: 'image/png', size: 0 }).length).toBeGreaterThan(0);
+    expect(
+      validate({ contentType: 'image/png', size: UPLOAD_MAX_FILE_SIZE_BYTES + 1 }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      validate({ contentType: 'image/png', size: UPLOAD_MAX_FILE_SIZE_BYTES }),
+    ).toHaveLength(0);
+    // Валидный запрос — ошибок нет.
+    expect(
+      validate({ contentType: 'image/png', originalFileName: 'a.png', size: 12345 }),
+    ).toHaveLength(0);
+  });
+});
+
+// ── S1-дубль: attachment для не-image при запрошенном inline ──────────
+
+describe('resolveStreamDisposition — Content-Disposition стрим/presigned (задача 19, S1-дубль)', () => {
+  it('image из whitelist остаётся inline', () => {
+    expect(resolveStreamDisposition('inline', 'image/png')).toBe('inline');
+    expect(resolveStreamDisposition('inline', 'image/jpeg')).toBe('inline');
+    expect(resolveStreamDisposition('inline', 'IMAGE/WEBP')).toBe('inline');
+  });
+
+  it('не-image MIME (pdf/html/octet-stream/null) → attachment независимо от запрошенного inline', () => {
+    expect(resolveStreamDisposition('inline', 'application/pdf')).toBe('attachment');
+    expect(resolveStreamDisposition('inline', 'text/html')).toBe('attachment');
+    expect(resolveStreamDisposition('inline', 'application/octet-stream')).toBe('attachment');
+    expect(resolveStreamDisposition('inline', null)).toBe('attachment');
+    expect(resolveStreamDisposition('inline', undefined)).toBe('attachment');
+  });
+
+  it('attachment уже при запрошенном attachment — не меняется', () => {
+    expect(resolveStreamDisposition('attachment', 'image/png')).toBe('attachment');
+    expect(resolveStreamDisposition('attachment', 'application/pdf')).toBe('attachment');
   });
 });
 
@@ -242,6 +318,12 @@ describe('Security-заголовки API — CSP конфиг (задача 19 
     expect(opts.xFrameOptions).toMatchObject({ action: 'deny' });
   });
 
+  it('CSP base-uri/form-action: base-uri \'none\', form-action \'self\' (фикс дуальной проверки task19)', () => {
+    const d = directives();
+    expect(d.baseUri).toEqual(["'none'"]);
+    expect(d.formAction).toEqual(["'self'"]);
+  });
+
   it('img-src включает origin MinIO из S3_PUBLIC_URL/S3_ENDPOINT (если задан)', () => {
     process.env.S3_PUBLIC_URL = 'http://minio.example.com:9000';
     delete process.env.S3_ENDPOINT;
@@ -257,6 +339,19 @@ describe('Security-заголовки API — CSP конфиг (задача 19 
     delete process.env.S3_ENDPOINT;
     const img = directives().imgSrc;
     expect(img).toEqual(["'self'", 'data:']);
+  });
+});
+
+// ── §2: Permissions-Policy (helmet 9 нативно не ставит) ─────────
+
+describe('Permissions-Policy middleware (задача 19 §2)', () => {
+  it('минимум camera/microphone/geolocation=() на всех ответах API', () => {
+    expect(PERMISSIONS_POLICY_HEADER).toBe('camera=(), microphone=(), geolocation=()');
+    const res = { setHeader: vi.fn() };
+    const next = vi.fn();
+    permissionsPolicyMiddleware({} as never, res as never, next);
+    expect(res.setHeader).toHaveBeenCalledWith('Permissions-Policy', PERMISSIONS_POLICY_HEADER);
+    expect(next).toHaveBeenCalledOnce();
   });
 });
 
@@ -354,6 +449,43 @@ describe('RegisterDto — длина пароля (задача 19 §4)', () => 
   it('72 символа (граница bcrypt) → ок; минимум 8 сохраняется', () => {
     expect(check('x'.repeat(72))).toHaveLength(0);
     expect(check('x'.repeat(7)).length).toBeGreaterThan(0);
+  });
+});
+
+// ── Граница пароля bcrypt: change/create/update DTO ≤72 ─────────
+
+describe('ChangePasswordDto / CreateUserDto / UpdateUserDto — пароль ≤72 (задача 19 §4)', () => {
+  it('ChangePasswordDto.newPassword: 73 → ошибка; 72 → ок; минимум 4 сохраняется', () => {
+    const check = (newPassword: string) =>
+      validateSync(
+        plainToInstance(ChangePasswordDto, { currentPassword: 'old-pass-123', newPassword }),
+      );
+    expect(check('x'.repeat(73)).length).toBeGreaterThan(0);
+    expect(check('x'.repeat(72))).toHaveLength(0);
+    expect(check('abc').length).toBeGreaterThan(0); // MinLength(4)
+  });
+
+  it('CreateUserDto.password: 73 → ошибка; 72 → ок', () => {
+    // role передаём явно: @IsEnum без @IsOptional падает и на отсутствующем поле (квирк DTO).
+    const check = (password: string) =>
+      validateSync(
+        plainToInstance(CreateUserDto, {
+          login: 'u1',
+          email: 'u1@t.local',
+          password,
+          role: 'user',
+        }),
+      );
+    expect(check('x'.repeat(73)).length).toBeGreaterThan(0);
+    expect(check('x'.repeat(72))).toHaveLength(0);
+  });
+
+  it('UpdateUserDto.password (админ хеширует): 73 → ошибка; поле опционально', () => {
+    const check = (password?: string) =>
+      validateSync(plainToInstance(UpdateUserDto, password === undefined ? {} : { password }));
+    expect(check('x'.repeat(73)).length).toBeGreaterThan(0);
+    expect(check('x'.repeat(72))).toHaveLength(0);
+    expect(check(undefined)).toHaveLength(0);
   });
 });
 

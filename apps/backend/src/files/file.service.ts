@@ -26,7 +26,7 @@ import * as detectContentType from 'detect-content-type';
 import { FileEntity } from './entities/file.entity';
 import { S3_CONFIG, S3Config } from './s3.config';
 import { PresignedUploadRequestDto } from './dto/presigned-upload-request.dto';
-import { isAllowedUploadMime } from './file.utils';
+import { isAllowedUploadMime, resolveStreamDisposition } from './file.utils';
 
 export interface UploadResult {
   fileKey: string;
@@ -202,12 +202,17 @@ export class FileService {
     }
 
     const expiresIn = opts.expiresIn ?? this.config.downloadExpires;
+    // Задача 19 (S1-дубль): не-image MIME → attachment независимо от запрошенного inline.
+    const disposition = resolveStreamDisposition(opts.disposition ?? 'inline', entity.contentType);
+    const responseDisposition = opts.filename
+      ? this.buildDisposition(opts.filename, disposition)
+      : disposition === 'attachment'
+        ? 'attachment'
+        : undefined;
     const command = new GetObjectCommand({
       Bucket: this.config.bucket,
       Key: key,
-      ResponseContentDisposition: opts.filename
-        ? this.buildDisposition(opts.filename, opts.disposition ?? 'inline')
-        : undefined,
+      ResponseContentDisposition: responseDisposition,
       ResponseContentType: entity.contentType ?? undefined,
     });
     const url = await getSignedUrl(this.presignS3, command, { expiresIn });
@@ -219,11 +224,11 @@ export class FileService {
     user: { id: number } | null,
     body: PresignedUploadRequestDto,
   ): Promise<PresignedUploadResult> {
-    // Задача 19 (M3): MIME-whitelist и для presigned-загрузки (иначе белый список
-    // обходился бы прямым PUT в S3 с любым ContentType).
-    if (body.contentType && !isAllowedUploadMime(body.contentType)) {
+    // Задача 19 (M3 + фикс дуальной проверки): MIME-whitelist обязателен для
+    // presigned-загрузки; DTO требует contentType и size (1..10 МБ), иначе 400.
+    if (!isAllowedUploadMime(body.contentType)) {
       throw new BadRequestException(
-        `Недопустимый формат файла (${body.contentType}); разрешены только JPEG/PNG/WEBP`,
+        `Недопустимый формат файла (${body.contentType ?? 'не указан'}); разрешены только JPEG/PNG/WEBP`,
       );
     }
     const ext = this.resolveExtension(body.originalFileName, body.contentType);
@@ -255,19 +260,25 @@ export class FileService {
       this.files.create({
         fileKey: key,
         originalName: body.originalFileName ?? null,
+        size: body.size != null ? String(body.size) : null,
         contentType: body.contentType ?? null,
         inStorage: false,
         userId: user?.id ?? null,
       }),
     );
 
+    // Presign выдаётся под заявленный размер: подписанный Content-Length
+    // (SDK ≥3.7xx); PUT с другим размером не пройдёт проверку подписи.
+    // shortcut: фактический размер всё равно сверяется headObject'ом в update-meta —
+    // строгая квота на объект после загрузки не накладывается, когда апгрейдить до lifecycle-политики бакета.
     const expiresIn = body.expiresIn ?? this.config.uploadExpires;
     const url = await getSignedUrl(
       this.presignS3,
       new PutObjectCommand({
         Bucket: this.config.bucket,
         Key: key,
-        ContentType: body.contentType ?? undefined,
+        ContentType: body.contentType,
+        ContentLength: body.size,
       }),
       { expiresIn },
     );

@@ -25,6 +25,7 @@ import { ListFilesQueryDto } from './dto/list-files-query.dto';
 import {
   buildContentDisposition,
   isAllowedUploadMime,
+  resolveStreamDisposition,
   UPLOAD_MAX_FILE_SIZE_BYTES,
 } from './file.utils';
 
@@ -165,8 +166,11 @@ export class FilesController {
     const contentType = info?.contentType || 'application/octet-stream';
     const fileName = info?.originalName || fileKey.split('/').pop() || 'file';
 
+    // Задача 19 (S1-дубль): не-image MIME → attachment, даже если запрошен inline.
+    const safeDisposition = resolveStreamDisposition(disposition, contentType);
+
     res.setHeader('Content-Type', contentType);
-    res.setHeader('Content-Disposition', buildContentDisposition(fileName, disposition));
+    res.setHeader('Content-Disposition', buildContentDisposition(fileName, safeDisposition));
     if (info?.size) {
       res.setHeader('Content-Length', info.size);
     }

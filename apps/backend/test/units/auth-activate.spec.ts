@@ -9,7 +9,8 @@ import { RequestThrottleService, ThrottleGuard } from '../../src/auth/throttle';
 import { MailerService } from '../../src/mailer/mailer.service';
 import { resolveLang, activationTemplate } from '../../src/mailer/templates';
 import type { ExecutionContext } from '@nestjs/common';
-import type { UserEntity } from '../../src/users/entities/user.entity';
+import { EmailActivationEntity } from '../../src/auth/email-activation.entity';
+import { UserEntity } from '../../src/users/entities/user.entity';
 
 /**
  * Unit-тесты регистрации/активации (задача 07): одноразовость токена,
@@ -43,10 +44,82 @@ function fakeUser(overrides: Partial<UserEntity> = {}): UserEntity {
   } as UserEntity;
 }
 
+interface TxRow {
+  id: number;
+  userId: number;
+  token: string;
+  expiresAt: Date;
+  usedAt: Date | null;
+}
+
+/**
+ * Мок DataSource с семантикой транзакции: записи staging'ятся во время выполнения
+ * callback и коммитятся (попадают в committed) ТОЛЬКО после его успешного
+ * завершения; throw внутри → откат (ничего не коммитится). Это позволяет юнит-тестам
+ * проверять атомарность «consume токена + emailVerified» без реальной БД.
+ */
+function makeTxDataSource(o: {
+  row?: TxRow | null;
+  updateAffected?: number;
+  failUserUpdate?: boolean;
+} = {}) {
+  const committed: Array<{ table: 'activation' | 'user'; patch: Record<string, unknown> }> = [];
+  const row = o.row ?? null;
+  const manager = {
+    update: vi.fn(
+      async (
+        entityCls: unknown,
+        _criteria: unknown,
+        _patch: Record<string, unknown>,
+      ): Promise<{ affected: number }> => {
+        if (entityCls === EmailActivationEntity) {
+          return { affected: o.updateAffected ?? 1 };
+        }
+        if (o.failUserUpdate) throw new Error('setEmailVerified failed');
+        return { affected: 1 };
+      },
+    ),
+    findOne: vi.fn(async (): Promise<TxRow | null> => row),
+  };
+  interface ManagerLike {
+    update(
+      entityCls: unknown,
+      criteria: unknown,
+      patch: Record<string, unknown>,
+    ): Promise<{ affected: number }>;
+    findOne(): Promise<TxRow | null>;
+  }
+  const dataSource = {
+    transaction: vi.fn(
+      async (
+        execute: (m: ManagerLike) => Promise<unknown>,
+      ): Promise<unknown> => {
+        const staged: typeof committed = [];
+        const txManager: ManagerLike = {
+          update: async (entityCls, criteria, patch) => {
+            const r = await manager.update(entityCls, criteria, patch);
+            staged.push({
+              table: entityCls === EmailActivationEntity ? 'activation' : 'user',
+              patch,
+            });
+            return r;
+          },
+          findOne: () => manager.findOne(),
+        };
+        const result = await execute(txManager); // throw → reject; staged discarded (rollback)
+        committed.push(...staged); // commit
+        return result;
+      },
+    ),
+  };
+  return { dataSource, committed, manager };
+}
+
 function makeAuth(o: {
   users?: Record<string, unknown>;
   activation?: Record<string, unknown>;
   mailer?: Record<string, unknown>;
+  tx?: ReturnType<typeof makeTxDataSource>;
 } = {}) {
   const usersService = {
     findByLogin: vi.fn(async () => null),
@@ -71,13 +144,15 @@ function makeAuth(o: {
     sendActivation: vi.fn(async () => ({ mode: 'console' as const })),
     ...o.mailer,
   };
+  const tx = o.tx ?? makeTxDataSource();
   const svc = new AuthService(
     usersService as never,
     jwtService as never,
     activationRepo,
     mailer as never,
+    tx.dataSource as never,
   );
-  return { svc, usersService, jwtService, activationRepo, mailer };
+  return { svc, usersService, jwtService, activationRepo, mailer, tx };
 }
 
 // ── Регистрация ────────────────────────────────────────────────────────
@@ -98,7 +173,8 @@ describe('POST /auth/register', () => {
     });
     // Один активный токен на пользователя: старые неиспользованные отзываются.
     expect(activationRepo.delete).toHaveBeenCalledTimes(1);
-    expect(res.user).toMatchObject({ email: 'user@test.local', emailVerified: false });
+    // Ответ успеха: message + user {id, login, email} — БЕЗ emailVerified (минимальная форма).
+    expect(res.user).toEqual({ id: 7, login: 'user@test.local', email: 'user@test.local' });
 
     const saved = activationRepo.save.mock.calls[0][0] as { token: string; expiresAt: Date };
     expect(saved.token).toMatch(/^[0-9a-f]{64}$/);
@@ -118,7 +194,7 @@ describe('POST /auth/register', () => {
     expect(url).toContain(`/activate/${saved.token}`);
   });
 
-  it('задача 19 (S4): повторная регистрация того же email → нейтральный ответ как у успеха, без письма и дубликата', async () => {
+  it('задача 19 (S4): повторная регистрация того же email → нейтральный ответ БЕЗ поля user, без письма и дубликата', async () => {
     const { ConflictException } = await import('@nestjs/common');
     const { svc, usersService, mailer, activationRepo } = makeAuth({
       users: {
@@ -133,9 +209,13 @@ describe('POST /auth/register', () => {
 
     const res = await svc.register({ email: 'dup@test.local', password: PASSWORD });
 
-    // Ответ неотличим от успешной регистрации (тот же message и форма user).
+    // Фикс дуальной проверки: ответ совпадает с успехом лишь по message — поля user НЕТ вовсе,
+    // данные существующего аккаунта (id/login/emailVerified) не раскрываются.
     expect(res.message).toContain('Регистрация завершена');
-    expect(res.user).toMatchObject({ id: 42, email: 'dup@test.local' });
+    expect(Object.keys(res)).toEqual(['message']);
+    expect(res.user).toBeUndefined();
+    // Существующий аккаунт даже не ищется ( leak-proof: findByEmail не вызывается).
+    expect(usersService.findByEmail).not.toHaveBeenCalled();
     // Дубликат не создаётся, токен не выпускается, письмо НЕ отправляется.
     expect(usersService.createRegistered).toHaveBeenCalledOnce();
     expect(mailer.sendActivation).not.toHaveBeenCalled();
@@ -147,7 +227,7 @@ describe('POST /auth/register', () => {
 // ── Активация ──────────────────────────────────────────────────────────
 
 describe('GET /auth/activate/:token', () => {
-  const freshToken = () => ({
+  const freshToken = (): TxRow => ({
     id: 1,
     userId: 7,
     token: 'tok',
@@ -155,28 +235,39 @@ describe('GET /auth/activate/:token', () => {
     usedAt: null,
   });
 
-  it('валидный токен → атомарный UPDATE consumed, emailVerified=true (read-then-write save НЕ используется)', async () => {
-    const row = freshToken();
-    const { svc, usersService, activationRepo } = makeAuth({
-      activation: {
-        update: vi.fn(async () => ({ affected: 1 })),
-        findOne: vi.fn(async () => row),
-      },
-    });
+  it('валидный токен → consume(usedAt) + emailVerified В ОДНОЙ транзакции (один коммит)', async () => {
+    const { svc, usersService, tx } = makeAuth({ tx: makeTxDataSource({ row: freshToken() }) });
 
     const res = await svc.activate('tok');
 
     expect(res.message).toContain('подтверждён');
-    // Задача 19 (S3): пометка usedAt — условный UPDATE (WHERE token AND usedAt IS NULL AND expiresAt>now).
-    expect(activationRepo.update).toHaveBeenCalledOnce();
-    expect(activationRepo.save).not.toHaveBeenCalled();
-    expect(usersService.setEmailVerified).toHaveBeenCalledWith(7);
+    // Два действия в порядке: условный UPDATE usedAt, затем emailVerified — один коммит.
+    expect(tx.committed).toHaveLength(2);
+    expect(tx.committed[0]?.table).toBe('activation');
+    expect(tx.committed[0]?.patch).toHaveProperty('usedAt');
+    expect(tx.committed[1]).toEqual({ table: 'user', patch: { emailVerified: true } });
+    // Транзакция реально использована одна; UsersService.setEmailVerified (вне tx) НЕ вызывался.
+    expect(tx.dataSource.transaction).toHaveBeenCalledOnce();
+    expect(usersService.setEmailVerified).not.toHaveBeenCalled();
+  });
+
+  it('фикс дуальной проверки: сбой setEmailVerified → usedAt НЕ записался (rollback, токен не сожжён)', async () => {
+    const { svc, tx } = makeAuth({
+      tx: makeTxDataSource({ row: freshToken(), failUserUpdate: true }),
+    });
+
+    await expect(svc.activate('tok')).rejects.toThrow('setEmailVerified failed');
+    // Обе попытки записи были (consume + verify), но при сбое внутри транзакции
+    // всё откатилось: закоммичено ничего — usedAt НЕ записан, токен не сожжён.
+    expect(tx.manager.update).toHaveBeenCalledTimes(2);
+    expect(tx.committed).toHaveLength(0);
   });
 
   it('повторное использование (UPDATE не зацепил строку, usedAt проставлен) → 409, повторной активации нет', async () => {
     const { ConflictException } = await import('@nestjs/common');
-    const row = { ...freshToken(), usedAt: new Date() };
-    const { svc, usersService } = makeAuth({ activation: { findOne: vi.fn(async () => row) } });
+    const { svc, tx } = makeAuth({
+      tx: makeTxDataSource({ row: { ...freshToken(), usedAt: new Date() }, updateAffected: 0 }),
+    });
 
     await expect(svc.activate('tok')).rejects.toThrow(ConflictException);
     try {
@@ -184,13 +275,17 @@ describe('GET /auth/activate/:token', () => {
     } catch (e) {
       expect((e as HttpException).getStatus()).toBe(409);
     }
-    expect(usersService.setEmailVerified).not.toHaveBeenCalled();
+    expect(tx.committed).toHaveLength(0);
   });
 
   it('просроченный токен → 410', async () => {
     const { GoneException } = await import('@nestjs/common');
-    const row = { ...freshToken(), expiresAt: new Date(Date.now() - 1000) };
-    const { svc } = makeAuth({ activation: { findOne: vi.fn(async () => row) } });
+    const { svc } = makeAuth({
+      tx: makeTxDataSource({
+        row: { ...freshToken(), expiresAt: new Date(Date.now() - 1000) },
+        updateAffected: 0,
+      }),
+    });
 
     await expect(svc.activate('tok')).rejects.toThrow(GoneException);
     try {
@@ -202,7 +297,7 @@ describe('GET /auth/activate/:token', () => {
 
   it('неизвестный токен → 404', async () => {
     const { NotFoundException } = await import('@nestjs/common');
-    const { svc } = makeAuth(); // findOne → null
+    const { svc } = makeAuth({ tx: makeTxDataSource({ row: null, updateAffected: 0 }) });
     await expect(svc.activate('nope')).rejects.toThrow(NotFoundException);
   });
 });

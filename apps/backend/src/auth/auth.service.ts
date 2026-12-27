@@ -7,8 +7,8 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, MoreThan, Repository } from 'typeorm';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import { DataSource, IsNull, MoreThan, Repository } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { randomBytes } from 'crypto';
@@ -44,18 +44,21 @@ export class AuthService {
     @InjectRepository(EmailActivationEntity)
     private readonly activationRepo: Repository<EmailActivationEntity>,
     private readonly mailer: MailerService,
+    @InjectDataSource() private readonly dataSource: DataSource,
   ) {}
 
   /**
    * Регистрация (задача 07): user с emailVerified=false + токен активации (24ч)
    * + письмо (шаблон RU/EN по Accept-Language). Логин по умолчанию = email.
-   * Задача 19 (S4): конфликт email/login → нейтральный ответ, идентичный успеху
-   * (без создания дубликата и без письма); причина — только во внутреннем логе.
+   * Задача 19 (S4): конфликт email/login → НЕЙТРАЛЬНЫЙ ответ БЕЗ поля user вовсе
+   * (данные существующего аккаунта не раскрываются — ни id, ни логин, ни
+   * emailVerified); статус и message совпадают с успехом, 23505-гонка внутри
+   * обрабатывается usersService.createRegistered (те же 409→нейтральный 201).
    */
   async register(
     dto: RegisterDto,
     acceptLanguage?: string,
-  ): Promise<{ message: string; user: { id: number; login: string; email: string; emailVerified: boolean } }> {
+  ): Promise<{ message: string; user?: { id: number; login: string; email: string } }> {
     const login = dto.login?.trim() || dto.email;
     // Уникальность email/логина проверяет usersService.createRegistered (Conflict).
     let user: UserEntity;
@@ -70,33 +73,18 @@ export class AuthService {
         this.logger.warn(
           `register: email/login уже заняты (${dto.email}) — выдан нейтральный ответ, письмо не отправлено`,
         );
-        // Форма ответа как у успеха; данные существующего юзера (если найден),
-        // чтобы ответ был неотличим от успешной регистрации.
-        const existing = await this.usersService.findByEmail(dto.email);
-        return {
-          message: REGISTER_OK_MESSAGE,
-          user: existing
-            ? {
-                id: existing.id,
-                login: existing.login,
-                email: existing.email,
-                emailVerified: existing.emailVerified,
-              }
-            : { id: 0, login, email: dto.email, emailVerified: false },
-        };
+        // Никаких данных существующего аккаунта в ответе (фикс дуальной проверки):
+        // Existing user не ищется — ответ неотличим от успеха лишь по status/message.
+        return { message: REGISTER_OK_MESSAGE };
       }
       throw err;
     }
     await this.issueAndSendActivation(user, resolveLang(acceptLanguage));
 
+    // При успехе user оставляем (нужен фронту), но без emailVerified — минимум.
     return {
       message: REGISTER_OK_MESSAGE,
-      user: {
-        id: user.id,
-        login: user.login,
-        email: user.email,
-        emailVerified: user.emailVerified,
-      },
+      user: { id: user.id, login: user.login, email: user.email },
     };
   }
 
@@ -105,35 +93,42 @@ export class AuthService {
    * одноразовый (usedAt), истечение 24ч → 410; повторное использование → 409;
    * неизвестный токен → 404.
    *
-   * Задача 19 (S3): атомарный условный UPDATE ... SET usedAt WHERE token=?
-   * AND usedAt IS NULL AND expiresAt > now — вместо read-then-write:
-   * параллельные двойные вызовы ссылки не активируют аккаунт дважды и не
-   * гонят state; повторный вызов просто получает 409 (метод GET оставлен —
-   * ссылка из письма).
+   * Задача 19 (S3 + фикс дуальной проверки): consume токена (условный атомарный
+   * UPDATE ... SET usedAt WHERE token=? AND usedAt IS NULL AND expiresAt>now)
+   * И emailVerified делаем в ОДНОЙ транзакции (dataSource.transaction + manager):
+   * сбой помечания email → usedAt откатывается вместе (токен не «сгорает» зря),
+   * сбой коммита → токен остаётся невостребованным. Параллельные двойные вызовы
+   * ссылки не активируют аккаунт дважды (метод GET оставлен — ссылка из письма).
    */
   async activate(token: string): Promise<{ message: string }> {
-    const res = await this.activationRepo.update(
-      { token, usedAt: IsNull(), expiresAt: MoreThan(new Date()) },
-      { usedAt: new Date() },
-    );
-    if (res.affected === 1) {
-      // userId нужен для emailVerified; пометка usedAt уже проставлена атомарно.
-      const row = await this.activationRepo.findOne({ where: { token } });
-      if (row) {
-        await this.usersService.setEmailVerified(row.userId);
+    await this.dataSource.transaction(async (manager) => {
+      const res = await manager.update(
+        EmailActivationEntity,
+        { token, usedAt: IsNull(), expiresAt: MoreThan(new Date()) },
+        { usedAt: new Date() },
+      );
+      if (res.affected !== 1) {
+        // affected = 0 — классифицируем причину (read-only внутри той же tx;
+        // throw → rollback, писать всё равно нечего).
+        const row = await manager.findOne(EmailActivationEntity, { where: { token } });
+        if (!row) {
+          throw new NotFoundException('Ссылка активации не найдена');
+        }
+        if (row.usedAt) {
+          throw new ConflictException('Ссылка активации уже использована');
+        }
+        throw new GoneException('Срок действия ссылки активации истёк (24 часа)');
       }
-      return { message: 'Email успешно подтверждён' };
-    }
 
-    // affected = 0 — классифицируем причину (read-only, на гонку не влияет).
-    const row = await this.activationRepo.findOne({ where: { token } });
-    if (!row) {
-      throw new NotFoundException('Ссылка активации не найдена');
-    }
-    if (row.usedAt) {
-      throw new ConflictException('Ссылка активации уже использована');
-    }
-    throw new GoneException('Срок действия ссылки активации истёк (24 часа)');
+      // userId для emailVerified; та же строка видна внутри транзакции.
+      const row = await manager.findOne(EmailActivationEntity, { where: { token } });
+      if (row) {
+        // Через manager (НЕ usersService.setEmailVerified — тот пишет мимо tx):
+        // атомарность «consume + verify» единым коммитом.
+        await manager.update(UserEntity, row.userId, { emailVerified: true });
+      }
+    });
+    return { message: 'Email успешно подтверждён' };
   }
 
   /**

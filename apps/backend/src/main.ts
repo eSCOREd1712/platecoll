@@ -6,7 +6,7 @@ import * as cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { ensureDatabaseExists } from './database/ensure-database';
-import { buildHelmetOptions } from './security-headers';
+import { buildHelmetOptions, permissionsPolicyMiddleware } from './security-headers';
 import { MulterLimitFilter } from './files/multer-error.filter';
 
 /**
@@ -50,6 +50,8 @@ async function bootstrap() {
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.use(helmet(buildHelmetOptions()));
+  // Задача 19 §2: Permissions-Policy (helmet 9 нативно не ставит) — минимум.
+  app.use(permissionsPolicyMiddleware);
   // Ошибки multer (лимит 10 МБ и т.п.) → 400, а не 500 (задача 19, M3).
   app.useGlobalFilters(new MulterLimitFilter());
 

@@ -25,6 +25,20 @@ export function isAllowedUploadMime(contentType?: string | null): boolean {
   return Boolean(contentType && ALLOWED_UPLOAD_MIME_TYPES.has(contentType.toLowerCase()));
 }
 
+/**
+ * Задача 19 (S1-дубль): не-image MIME → принудительный attachment даже если
+ * запрошен inline (стрим и presigned-download): защита от открытия загруженного
+ * HTML/скриптов в контексте origins API.
+ */
+export function resolveStreamDisposition(
+  requested: 'inline' | 'attachment',
+  contentType?: string | null,
+): 'inline' | 'attachment' {
+  return requested === 'inline' && !isAllowedUploadMime(contentType)
+    ? 'attachment'
+    : requested;
+}
+
 /** Удаляем управляющие символы и заменяем слэши/обратные слэши на подчёркивание. */
 export function sanitizeFileName(fileName: string): string {
   const cleaned = fileName

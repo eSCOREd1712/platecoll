@@ -12,7 +12,9 @@ import { createRequire } from 'module';
 // resend-activation отзывает старый токен;
 // Задача 19 (S4 — user enumeration): дубликат email при register и resend для
 // неизвестного/уже подтверждённого email → НЕЙТРАЛЬНЫЙ ответ (тот же 201/200,
-// что и при успехе), без создания дубликата и без письма.
+// что и при успехе), без создания дубликата и без письма. Фикс дуальной
+// проверки: при конфликте тело = ТОЛЬКО {message}, поля user/id/login/emailVerified
+// существующего аккаунта не раскрываются вовсе; успех — {message, user:{id,login,email}}.
 // публичный профиль GET /api/users/:id без email.
 // Фиксы task07: приватность — login===email не отдаётся в публичном профиле;
 // привилегии — POST/DELETE /users только admin (AdminGuard), PATCH чужого → 403,
@@ -111,7 +113,7 @@ async function registerNew(tag: string): Promise<{ id: number; email: string; da
     { validateStatus: () => true },
   );
   expect(res.status, `register ${tag}`).toBe(201);
-  const data = res.data as { user: { id: number; email: string; emailVerified: boolean; login: string } };
+  const data = res.data as { user: { id: number; email: string; login: string } };
   registered.push({ id: data.user.id, email });
   return { id: data.user.id, email, data: data as unknown as Record<string, unknown> };
 }
@@ -178,10 +180,12 @@ test.describe('auth register: регистрация с активацией ema
 
   test('AC1 полный цикл: register → письмо → вход 403 → activate → вход OK (JWT)', async () => {
     const { email, data } = await registerNew('full');
-    // Ответ регистрации: user не подтверждён, логин по умолчанию = email.
-    const user = data.user as { id: number; login: string; email: string; emailVerified: boolean };
-    expect(user.emailVerified).toBe(false);
+    // Ответ регистрации: user {id, login, email} (emailVerified больше не отдаётся —
+    // минимум формы), логин по умолчанию = email.
+    const user = data.user as { id: number; login: string; email: string };
+    expect(Object.keys(user).sort()).toEqual(['email', 'id', 'login']);
     expect(user.login).toBe(email);
+    expect(user.email).toBe(email);
     expect(data.message).toContain('email');
 
     const token = latestMailToken(email);
@@ -239,6 +243,18 @@ test.describe('auth register: регистрация с активацией ema
     const r2 = await resend(email);
     expect(r2.status).toBe(200);
     expect(countMails(email)).toBe(mailsBefore);
+  });
+
+  test('Задача 19 (S4, фикс дуальной проверки): resend неизвестного email → нейтральный 200 без письма', async () => {
+    const ghost = `ghost-${Date.now()}-${Math.random().toString(36).slice(2)}@test.local`;
+    const res = await resend(ghost);
+    expect(res.status).toBe(200);
+    // Ответ байт-в-байт как при реальной отправке (RESEND_OK_MESSAGE).
+    expect((res.data as { message?: string }).message).toBe(
+      'Письмо с ссылкой активации отправлено',
+    );
+    // Письмо никому не ушло.
+    expect(countMails(ghost)).toBe(0);
   });
 
   test('AC4 публичный профиль GET /users/:id без email (и без passwordHash, и без login=email)', async () => {
@@ -299,8 +315,10 @@ test.describe('auth register: регистрация с активацией ema
     );
   });
 
-  test('Задача 19 (S4): дубликат email при register → нейтральный 201 (без дубликата и письма)', async () => {
+  test('Задача 19 (S4): дубликат email ПОДТВЕРЖДЁННОГО аккаунта → нейтральный 201 БЕЗ поля user и данных аккаунта', async () => {
     const { email, data: first } = await registerNew('dup');
+    // Активированный аккаунт — самый опасный сценарий утечки (emailVerified=true чужой).
+    expect((await getActivate(latestMailToken(email))).status).toBe(200);
     const mailsAfterFirst = countMails(email);
 
     const dup = await axios.post(
@@ -308,11 +326,15 @@ test.describe('auth register: регистрация с активацией ema
       { email, password: PASSWORD },
       { validateStatus: () => true },
     );
-    // Ответ неотличим от успешной регистрации: тот же статус и message.
+    // Статус и message неотличимы от успешной регистрации…
     expect(dup.status).toBe(201);
     expect((dup.data as { message?: string }).message).toBe(
       (first as { message?: string }).message,
     );
+    // …но тело — ТОЛЬКО {message}: ключа user НЕТ, чужих id/login/emailVerified нет вовсе.
+    expect((dup.data as Record<string, unknown>).user).toBeUndefined();
+    expect(Object.keys(dup.data as object)).toEqual(['message']);
+    expect(JSON.stringify(dup.data)).not.toContain('emailVerified');
     // Дубликат в БД не создан.
     const rows = await dbAll('SELECT id FROM "user" WHERE email = ?', [email]);
     expect(rows).toHaveLength(1);

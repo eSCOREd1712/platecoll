@@ -5,11 +5,14 @@ import path from 'path';
 import { createRequire } from 'module';
 
 // API-стиль. Гейты безопасности задачи 19 (§6 + app-находки аудита 2026-12-27):
-// - security-заголовки на /api/health: CSP (frame-ancestors/object-src 'none'),
-//   nosniff, Referrer-Policy, X-Frame-Options; X-Powered-By скрыт;
+// - security-заголовки на /api/health: CSP (frame-ancestors/object-src 'none',
+//   base-uri 'none', form-action 'self'), nosniff, Referrer-Policy, X-Frame-Options,
+//   HSTS (helmet по умолчанию), Permissions-Policy минимум; X-Powered-By скрыт;
 // - невалидный JWT → 401; анонимный feedback → 401;
 // - upload >10MB → 400 (multer LIMIT_FILE_SIZE); неверный MIME → 400
 //   (whitelist jpeg/jpg/png/webp — как PHOTO_MIME_TYPES задачи 03);
+// - presigned-upload: без contentType → 400, text/html → 400, size >10MB → 400
+//   (фикс дуальной проверки: обход MIME-whitelist через presign закрыт);
 // - чужой DELETE /api/files и update-meta → 403 (только владелец/admin);
 //   неизвестный fileKey → 404.
 // Подмена from в сообщениях уже покрыта в messages.spec — здесь НЕ дублируется.
@@ -178,10 +181,21 @@ test.describe('security (задача 19): заголовки, лимиты, в�
     expect(csp).toContain("script-src 'self'");
     expect(csp).toContain("object-src 'none'");
     expect(csp).toContain("frame-ancestors 'none'");
+    // Фикс дуальной проверки task19: base-uri 'none', form-action 'self'.
+    expect(csp).toContain("base-uri 'none'");
+    expect(csp).toContain("form-action 'self'");
     // X-Frame-Options: DENY (helmet) или frame-ancestors в CSP — по AC достаточно
     // одного, но стоят оба; проверяем, что заголовок присутствует и значение валидно.
     expect(h['x-frame-options'] ?? '').toMatch(/^(DENY|SAMEORIGIN)$/i);
     expect(h['x-powered-by']).toBeUndefined();
+    // Задача 19 §7: HSTS ставит helmet по умолчанию (на http браузеры игнорируют,
+    // но заголовок должен присутствовать; на проде дублируется edge nginx).
+    expect(h['strict-transport-security']).toBeTruthy();
+    // Задача 19 §2 (фикс): Permissions-Policy минимум — камера/микрофон/геолокация запрещены.
+    const pp = h['permissions-policy'] ?? '';
+    expect(pp).toContain('camera=()');
+    expect(pp).toContain('microphone=()');
+    expect(pp).toContain('geolocation=()');
   });
 
   test('Невалидный JWT → 401 (/api/files и /api/auth/me)', async () => {
@@ -209,6 +223,31 @@ test.describe('security (задача 19): заголовки, лимиты, в�
     // Малый файл с чужим MIME — отклоняется whitelist'ом контроллера.
     expect(await uploadFile(u.token, Buffer.from('не картинка'), 'text/plain', 'note.txt')).toBe(400);
     expect(await uploadFile(u.token, Buffer.from('gif данные'), 'image/gif', 'anim.gif')).toBe(400);
+  });
+
+  test('Presigned-upload: без contentType → 400; text/html → 400; size >10MB → 400', async () => {
+    const u = await registerAndLogin('presign');
+    const post = (body: Record<string, unknown>) =>
+      axios.post(`${API_URL}/files/presigned-upload`, body, {
+        ...bearer(u.token),
+        validateStatus: () => true,
+      });
+    // Нет contentType (обязательное поле DTO после фикса) → ValidationPipe 400.
+    expect((await post({ originalFileName: 'a.png', size: 1024 })).status).toBe(400);
+    // MIME вне whitelist → 400 (FileService; обход presign закрыт).
+    expect(
+      (await post({ originalFileName: 'x.html', contentType: 'text/html', size: 1024 })).status,
+    ).toBe(400);
+    // Заявленный размер выше лимита → 400 (DTO @Max 10 МБ).
+    expect(
+      (
+        await post({
+          originalFileName: 'big.png',
+          contentType: 'image/png',
+          size: 11 * 1024 * 1024,
+        })
+      ).status,
+    ).toBe(400);
   });
 
   test('Чужой DELETE/update-meta файла → 403; неизвестный fileKey → 404', async () => {
