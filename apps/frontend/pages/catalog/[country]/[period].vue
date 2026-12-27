@@ -1,0 +1,145 @@
+<script setup lang="ts">
+import PlateCard from '~/components/PlateCard.vue';
+import { useLocaleName } from '~/composables/useLocaleName';
+
+/**
+ * /catalog/:country/:period (задача 11): страница периода — SSR + SEO.
+ * Данные: GET /catalog/periods/:id (период + его типы) и GET
+ * /catalog/countries/:slug (имя страны для заголовка/навязки). Фильтр types
+ * по period принимает только числовой id (slug фильтром не поддерживается),
+ * поэтому :period в маршруте — id периода.
+ */
+const route = useRoute();
+const { t } = useI18n();
+const loc = useLocaleName();
+
+interface PeriodRow {
+  id: number;
+  countryId: number;
+  fromYear: number | null;
+  toYear: number | null;
+  titleRu: string | null;
+  titleEn: string | null;
+}
+
+interface TypeListItem {
+  slug: string;
+  region: string | null;
+  rarity: number | null;
+  category: { slug: string; nameRu: string; nameEn: string };
+}
+
+interface PeriodPageData {
+  country: { slug: string; nameRu: string | null; nameEn: string | null };
+  period: PeriodRow;
+  types: TypeListItem[];
+}
+
+const countrySlug = computed(() => String(route.params.country ?? ''));
+const periodId = computed(() => String(route.params.period ?? ''));
+
+const { data, error } = await useAsyncData<PeriodPageData | null>(
+  `period-page-${countrySlug.value}-${periodId.value}`,
+  async () => {
+    const api = useApi();
+    const [countryRes, periodRes] = await Promise.all([
+      // GET /catalog/countries/:slug отдаёт {country, periods} — берём country.
+      api.request<{ country: { slug: string; nameRu: string | null; nameEn: string | null }; periods: unknown[] }>(
+        `/catalog/countries/${encodeURIComponent(countrySlug.value)}`,
+      ),
+      api.request<{ period: PeriodRow; types: TypeListItem[] }>(
+        `/catalog/periods/${encodeURIComponent(periodId.value)}`,
+      ),
+    ]);
+    return { country: countryRes.country, period: periodRes.period, types: periodRes.types };
+  },
+  { default: () => null },
+);
+
+function yearRange(p: PeriodRow): string {
+  if (p.fromYear != null && p.toYear != null) return `${p.fromYear}–${p.toYear}`;
+  if (p.fromYear != null) return `${p.fromYear}–…`;
+  if (p.toYear != null) return `…–${p.toYear}`;
+  return '';
+}
+
+const countryName = computed(() => {
+  const c = data.value?.country;
+  return c ? loc(c.nameRu, c.nameEn) || c.slug : '';
+});
+const periodTitle = computed(() => {
+  const p = data.value?.period;
+  return p ? loc(p.titleRu, p.titleEn) || yearRange(p) : '';
+});
+
+useHead({
+  title: () =>
+    periodTitle.value && countryName.value
+      ? `${periodTitle.value} — ${countryName.value}`
+      : t('catalog.title'),
+  meta: [
+    {
+      name: 'description',
+      content: () =>
+        periodTitle.value && countryName.value
+          ? `${countryName.value}, ${periodTitle.value}: ${t('catalog.description')}`
+          : t('catalog.description'),
+    },
+  ],
+});
+</script>
+
+<template>
+  <div class="px-4 py-8 sm:px-6 lg:px-8">
+    <NuxtLink
+      :to="`/catalog/${countrySlug}`"
+      class="text-sm text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
+    >
+      ← {{ countryName || $t('catalog.title') }}
+    </NuxtLink>
+
+    <div
+      v-if="error"
+      class="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-4 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200"
+    >
+      {{ $t('common.loadError') }}
+    </div>
+
+    <template v-else-if="data">
+      <h1 class="mt-3 text-2xl font-semibold text-slate-950 dark:text-white">
+        {{ periodTitle || `#${data.period.id}` }}
+      </h1>
+      <p
+        v-if="yearRange(data.period)"
+        class="mt-1 text-sm text-slate-500 dark:text-slate-400"
+      >
+        {{ yearRange(data.period) }}
+      </p>
+
+      <p
+        v-if="data.types.length === 0"
+        class="mt-6 rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400"
+      >
+        {{ $t('common.empty') }}
+      </p>
+
+      <div
+        v-else
+        class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+      >
+        <PlateCard
+          v-for="item in data.types"
+          :key="item.slug"
+          :item="item"
+        />
+      </div>
+    </template>
+
+    <div
+      v-else
+      class="mt-8 flex justify-center"
+    >
+      <div class="h-10 w-10 animate-spin rounded-full border-b-2 border-brand-600" />
+    </div>
+  </div>
+</template>

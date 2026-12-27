@@ -1,0 +1,174 @@
+<script setup lang="ts">
+import InstanceCard from '~/components/InstanceCard.vue';
+
+/**
+ * /users/:id — публичный профиль (задача 11): GET /users/:id (ник/about/аватар,
+ * БЕЗ email) + коллекция GET /collections?userId= (counts + экземпляры).
+ * Приватность: если login === email, бэкенд не отдаёт login — фолбэк «#id».
+ */
+const route = useRoute();
+const { t, locale } = useI18n();
+
+interface UserProfile {
+  id: number;
+  login?: string;
+  avatarFileId: number | null;
+  about: string | null;
+  createdAt: string;
+}
+
+interface CollectionItem {
+  id: number;
+  plateTypeId: number;
+  number: string;
+  status: 'in_collection' | 'want' | 'for_exchange' | 'for_sale';
+  priceRub: number | null;
+  comment: string | null;
+}
+
+interface CollectionView {
+  userId: number;
+  counts: Record<string, number>;
+  total: number;
+  items: CollectionItem[];
+}
+
+const userId = computed(() => String(route.params.id ?? ''));
+
+const { data, error } = await useAsyncData<{ profile: UserProfile; collection: CollectionView } | null>(
+  `user-${userId.value}`,
+  async () => {
+    const api = useApi();
+    const [profile, collection] = await Promise.all([
+      api.request<UserProfile>(`/users/${encodeURIComponent(userId.value)}`),
+      api.request<CollectionView>('/collections', { params: { userId: userId.value } }),
+    ]);
+    return { profile, collection };
+  },
+  { default: () => null },
+);
+
+const displayName = computed(() => {
+  const p = data.value?.profile;
+  if (!p) return '';
+  return p.login || t('users.profileFallback', { id: p.id });
+});
+
+const joinedDate = computed(() => {
+  const p = data.value?.profile;
+  if (!p?.createdAt) return '';
+  return new Date(p.createdAt).toLocaleDateString(
+    locale.value === 'en' ? 'en-US' : 'ru-RU',
+  );
+});
+
+const STATUS_KEYS = ['in_collection', 'want', 'for_exchange', 'for_sale'] as const;
+
+useHead({
+  title: () => (displayName.value ? `${displayName.value} — Platecoll` : t('users.collection')),
+});
+</script>
+
+<template>
+  <div class="px-4 py-8 sm:px-6 lg:px-8">
+    <div
+      v-if="error"
+      class="rounded-xl border border-red-200 bg-red-50 px-4 py-4 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200"
+    >
+      {{ $t('common.loadError') }}
+    </div>
+
+    <div
+      v-else-if="!data"
+      class="flex justify-center py-10"
+    >
+      <div class="h-10 w-10 animate-spin rounded-full border-b-2 border-brand-600" />
+    </div>
+
+    <template v-else>
+      <!-- Шапка профиля. Аватар: public API не даёт fileKey по avatarFileId —
+           инициалы вместо фото (см. комментарий в InstanceCard). -->
+      <div class="surface-card flex items-center gap-4 p-6">
+        <span
+          class="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-brand-100 text-xl font-semibold text-brand-700 dark:bg-brand-600/20 dark:text-brand-400"
+          aria-hidden="true"
+        >
+          {{ displayName.charAt(0).toUpperCase() }}
+        </span>
+        <div class="min-w-0">
+          <h1 class="truncate text-2xl font-semibold text-slate-950 dark:text-white">
+            {{ displayName }}
+          </h1>
+          <p
+            v-if="joinedDate"
+            class="mt-1 text-sm text-slate-500 dark:text-slate-400"
+          >
+            {{ $t('users.joined') }} {{ joinedDate }}
+          </p>
+        </div>
+      </div>
+
+      <div class="mt-4 grid gap-4 lg:grid-cols-3">
+        <div class="surface-card p-6 lg:col-span-1">
+          <h2 class="text-sm font-semibold text-slate-500 uppercase dark:text-slate-400">
+            {{ $t('users.about') }}
+          </h2>
+          <p
+            v-if="data.profile.about"
+            class="mt-2 text-sm whitespace-pre-line text-slate-900 dark:text-slate-100"
+          >
+            {{ data.profile.about }}
+          </p>
+          <p
+            v-else
+            class="mt-2 text-sm text-slate-400 dark:text-slate-500"
+          >
+            {{ $t('users.noAbout') }}
+          </p>
+        </div>
+
+        <!-- Коллекция: счётчики по статусам + экземпляры. -->
+        <div class="lg:col-span-2">
+          <h2 class="text-lg font-semibold text-slate-950 dark:text-white">
+            {{ $t('users.collection') }}
+            <span class="ml-1 text-sm font-normal text-slate-500 dark:text-slate-400">
+              {{ data.collection.total }}
+            </span>
+          </h2>
+
+          <div class="mt-3 flex flex-wrap gap-2">
+            <span
+              v-for="key in STATUS_KEYS"
+              :key="key"
+              class="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+            >
+              {{ $t(`statuses.${key}`) }}: {{ data.collection.counts[key] ?? 0 }}
+            </span>
+          </div>
+
+          <p
+            v-if="data.collection.items.length === 0"
+            class="mt-4 rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400"
+          >
+            {{ $t('users.collectionEmpty') }}
+          </p>
+
+          <div
+            v-else
+            class="mt-4 grid grid-cols-1 gap-2 xl:grid-cols-2"
+          >
+            <InstanceCard
+              v-for="item in data.collection.items"
+              :key="item.id"
+              :user-id="data.profile.id"
+              :login="data.profile.login ?? null"
+              :number="item.number"
+              :status="item.status"
+              :price-rub="item.priceRub"
+            />
+          </div>
+        </div>
+      </div>
+    </template>
+  </div>
+</template>

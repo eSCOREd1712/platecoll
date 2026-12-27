@@ -2,10 +2,13 @@
 import { useAuth } from '~/composables/useAuth';
 import { useBranding } from '~/composables/useBranding';
 import ThemeToggle from '~/components/ThemeToggle.vue';
+import LanguageSwitch from '~/components/LanguageSwitch.vue';
 
 /**
  * layouts/default.vue — дефолтный layout для публичных/гостевых страниц.
- * Глобальный хедер с брендом, ThemeToggle и кнопкой «Админ» (если авторизован).
+ * Глобальный хедер с брендом, навигацией, LanguageSwitch/ThemeToggle;
+ * «Админ»+выход — если авторизован, Вход/Регистрация — если гость
+ * (задача 11: публичные страницы должны иметь навигацию без логина).
  * /admin/** использует layouts/admin.vue (свой сайдбар) — этот хедер там не нужен.
  */
 const { isAuthenticated, logout } = useAuth();
@@ -15,7 +18,6 @@ const { title, subtitle } = useBranding();
 <template>
   <div class="min-h-screen bg-slate-50 transition-colors duration-200 dark:bg-slate-950">
     <header
-      v-if="isAuthenticated"
       class="sticky top-0 z-40 border-b border-slate-200/80 bg-white/80 backdrop-blur-xl transition-colors duration-200 dark:border-slate-800 dark:bg-slate-950/80"
     >
       <div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
@@ -49,36 +51,61 @@ const { title, subtitle } = useBranding();
           </span>
         </button>
 
-        <div class="flex items-center gap-2">
-          <ThemeToggle />
+        <nav class="hidden items-center gap-1 sm:flex">
           <NuxtLink
-            to="/admin"
-            class="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+            to="/catalog"
+            class="rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
           >
-            <svg
-              class="h-4 w-4"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-            ><path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              d="M12 11c0 1.657-1.343 3-3 3S6 12.657 6 11V8a6 6 0 1 1 12 0v3c0 3.314-2.686 6-6 6h-1"
-            /><path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              d="M9 14v2a3 3 0 1 0 6 0v-2"
-            /></svg>
-            {{ $t('nav.admin') }}
+            {{ $t('nav.catalog') }}
           </NuxtLink>
-          <button
-            v-if="isAuthenticated"
-            class="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-            @click="logout"
-          >
-            {{ $t('nav.logout') }}
-          </button>
+        </nav>
+
+        <div class="flex items-center gap-2">
+          <LanguageSwitch />
+          <ThemeToggle />
+          <template v-if="isAuthenticated">
+            <NuxtLink
+              to="/admin"
+              class="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <svg
+                class="h-4 w-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+              ><path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M12 11c0 1.657-1.343 3-3 3S6 12.657 6 11V8a6 6 0 1 1 12 0v3c0 3.314-2.686 6-6 6h-1"
+              /><path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M9 14v2a3 3 0 1 0 6 0v-2"
+              /></svg>
+              {{ $t('nav.admin') }}
+            </NuxtLink>
+            <button
+              class="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+              @click="logout"
+            >
+              {{ $t('nav.logout') }}
+            </button>
+          </template>
+          <template v-else>
+            <NuxtLink
+              to="/login"
+              class="inline-flex h-11 items-center rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              {{ $t('nav.login') }}
+            </NuxtLink>
+            <NuxtLink
+              to="/register"
+              class="inline-flex h-11 items-center rounded-xl bg-brand-600 px-3 text-sm font-medium text-white transition hover:bg-brand-700"
+            >
+              {{ $t('nav.register') }}
+            </NuxtLink>
+          </template>
         </div>
       </div>
     </header>

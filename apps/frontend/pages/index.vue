@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { useBranding } from '~/composables/useBranding';
+import CountryCard from '~/components/CountryCard.vue';
 
+/**
+ * Главная (задача 11): поиск по типам номеров (q → /catalog?q=), статистика
+ * каркаса и «популярные страны» (GET /catalog/countries со счётчиком типов).
+ * SSR: все данные приходят с сервера в HTML (useAsyncData + useApi).
+ */
 const { title } = useBranding();
 
 interface UserCountResponse {
@@ -8,7 +14,16 @@ interface UserCountResponse {
   adminCount: number;
 }
 
-// SSR: данные приходят с сервера в HTML (useAsyncData).
+interface CountryRow {
+  slug: string;
+  nameRu: string | null;
+  nameEn: string | null;
+  code: string | null;
+  status: 'current' | 'former' | 'territory';
+  typesCount: number;
+}
+
+// Статистика каркаса (блок не трогаем — на него опирается e2e basic.spec).
 const { data: userCount, error } = await useAsyncData<UserCountResponse>(
   'user-count',
   () => useApi().request<UserCountResponse>('/users/count'),
@@ -16,11 +31,34 @@ const { data: userCount, error } = await useAsyncData<UserCountResponse>(
 );
 
 const loading = computed(() => userCount.value === null);
+
+// Страны каталога: «популярные» = больше всего типов (даты создания в ответе
+// нет, поэтому «последние» не выделяем — сортировка sort из админки задаёт
+// общий порядок стран внутри /catalog).
+const { data: countries } = await useAsyncData<CountryRow[]>(
+  'home-countries',
+  () => useApi().request<CountryRow[]>('/catalog/countries'),
+  { default: () => [] },
+);
+
+const popularCountries = computed(() =>
+  [...(countries.value ?? [])]
+    .sort((a, b) => b.typesCount - a.typesCount)
+    .slice(0, 6),
+);
+
+// Поиск по типам: форма уводит на /catalog?q=*** там рендерится выдача GET /catalog/types?q=.
+const searchQuery = ref('');
+function submitSearch(): void {
+  const q = searchQuery.value.trim();
+  if (!q) return;
+  void navigateTo(`/catalog?q=${encodeURIComponent(q)}`);
+}
 </script>
 
 <template>
-  <div class="flex min-h-[calc(100vh-8rem)] items-center justify-center py-10">
-    <div class="w-full max-w-lg">
+  <div class="px-4 py-10 sm:px-6 lg:px-8">
+    <div class="mx-auto w-full max-w-3xl">
       <div class="surface-card p-8 text-center">
         <div class="mb-6 inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-600 text-white shadow-soft">
           <svg
@@ -44,6 +82,27 @@ const loading = computed(() => userCount.value === null);
         <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">
           {{ $t('common.intro') }}
         </p>
+
+        <!-- Поиск по типам номеров (задача 11): q → /catalog?q= *** -->
+        <form
+          class="mt-6 flex gap-2"
+          role="search"
+          @submit.prevent="submitSearch"
+        >
+          <input
+            v-model="searchQuery"
+            type="search"
+            class="input-base"
+            :placeholder="$t('home.searchPlaceholder')"
+            :aria-label="$t('home.searchPlaceholder')"
+          >
+          <button
+            type="submit"
+            class="btn-primary shrink-0"
+          >
+            {{ $t('home.searchButton') }}
+          </button>
+        </form>
 
         <div
           v-if="loading"
@@ -83,13 +142,30 @@ const loading = computed(() => userCount.value === null);
 
         <div class="mt-8">
           <NuxtLink
-            to="/login"
+            to="/catalog"
             class="btn-primary inline-block"
           >
-            {{ $t('nav.adminPanel') }}
+            {{ $t('home.allCountries') }}
           </NuxtLink>
         </div>
       </div>
+
+      <!-- Популярные страны (типы по убыванию counts; ПУСТО при пустом каталоге). -->
+      <section
+        v-if="popularCountries.length"
+        class="mt-10"
+      >
+        <h2 class="text-lg font-semibold text-slate-950 dark:text-white">
+          {{ $t('home.popularCountries') }}
+        </h2>
+        <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <CountryCard
+            v-for="country in popularCountries"
+            :key="country.slug"
+            :country="country"
+          />
+        </div>
+      </section>
     </div>
   </div>
 </template>

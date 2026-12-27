@@ -5,19 +5,70 @@
     "logout": "Sign out",
     "admin": "Admin",
     "adminPanel": "Open admin panel",
-    "language": "Interface language"
+    "language": "Interface language",
+    "catalog": "Catalog",
+    "register": "Sign up"
   },
   "actions": {
     "save": "Save",
     "cancel": "Cancel",
     "delete": "Delete",
-    "submit": "Submit"
+    "submit": "Submit",
+    "addToCollection": "Add to collection",
+    "wantBuy": "Want",
+    "exchange": "Exchange",
+    "sell": "Sell"
   },
   "common": {
     "intro": "This is a public page showing general system statistics.",
     "loadError": "Failed to load statistics",
     "totalUsers": "Total users",
-    "admins": "Administrators"
+    "admins": "Administrators",
+    "back": "Back",
+    "empty": "Empty for now"
+  },
+  "home": {
+    "searchPlaceholder": "Search plates (region, type)…",
+    "searchButton": "Search",
+    "popularCountries": "Popular countries",
+    "allCountries": "Full country catalog"
+  },
+  "catalog": {
+    "title": "Country catalog",
+    "description": "Catalog of license plates: countries, periods and plate types.",
+    "typesAria": "Number of types in this country",
+    "searchResults": "Search results",
+    "searchEmpty": "Nothing found. Try another query.",
+    "statusFormer": "former country",
+    "statusTerritory": "territory",
+    "periodsTitle": "Issuance periods",
+    "noPeriods": "No periods yet"
+  },
+  "forms": {
+    "rect": "Rectangular",
+    "square": "Square",
+    "other": "Other"
+  },
+  "plates": {
+    "reference": "Reference photo",
+    "noReference": "Reference photo not uploaded yet",
+    "characteristics": "Characteristics",
+    "category": "Category",
+    "country": "Country",
+    "period": "Period",
+    "region": "Region",
+    "form": "Form",
+    "rarity": "Rarity",
+    "attributes": "Attributes",
+    "source": "Source",
+    "actionsHint": "Actions available after sign in"
+  },
+  "showcase": {
+    "owners": "Owners",
+    "want": "Wanted by",
+    "sale": "For sale",
+    "empty": "Nobody yet",
+    "userFallback": "User #%{id}"
   },
   "statuses": {
     "in_collection": "In collection",
@@ -27,5 +78,33 @@
   },
   "rarity": {
     "notRated": "Not rated"
+  },
+  "users": {
+    "profileFallback": "User #%{id}",
+    "about": "About",
+    "noAbout": "No description",
+    "joined": "Member since",
+    "collection": "Collection",
+    "collectionEmpty": "Collection is empty"
+  },
+  "register": {
+    "title": "Sign up",
+    "subtitle": "Create an account to manage your collection",
+    "email": "Email",
+    "password": "Password",
+    "passwordHint": "Minimum 8 characters",
+    "login": "Nickname (optional)",
+    "submit": "Sign up",
+    "submitting": "Signing up…",
+    "success": "Account created. Check your inbox — an activation link email has been sent.",
+    "errorGeneric": "Something went wrong. Please try again.",
+    "haveAccount": "Already have an account? Sign in",
+    "backHome": "← Back to home"
+  },
+  "activate": {
+    "checking": "Checking activation link…",
+    "success": "Email confirmed! You can sign in now.",
+    "error": "The link is invalid, already used or expired.",
+    "toLogin": "Go to sign in"
   }
 }
