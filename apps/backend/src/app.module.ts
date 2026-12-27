@@ -13,6 +13,7 @@ import { FeedbackModule } from './feedback/feedback.module';
 import { ImportModule } from './import/import.module';
 import { I18nModule } from './i18n/i18n.module';
 import { SettingsModule } from './settings/settings.module';
+import { ListingsModule } from './listings/listings.module';
 import { AuditModule } from './audit/audit.module';
 import { UsersService } from './users/users.service';
 
@@ -32,6 +33,7 @@ import { UsersService } from './users/users.service';
     ImportModule,
     I18nModule,
     SettingsModule,
+    ListingsModule,
     AuditModule,
   ],
 })
