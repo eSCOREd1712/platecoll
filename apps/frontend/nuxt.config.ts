@@ -64,11 +64,9 @@ export default defineNuxtConfig({
     ],
     defaultLocale: 'ru',
     strategy: 'prefix_except_default',
-    lazy: true,
-    langDir: 'i18n/locales/',
-    // Путь к файлу опций vue-i18n комппозера (fallbackLocale: ru) — в v8 это
-    // именно строка-путь, объект здесь не поддерживается.
-    vueI18n: 'i18n.config',
+    langDir: 'locales/',
+    // Путь к файлу опций vue-i18n (fallbackLocale: ru).
+    vueI18n: 'i18n/i18n.config',
     detectBrowserLanguage: false,
   },
 

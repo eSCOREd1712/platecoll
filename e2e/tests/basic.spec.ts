@@ -38,6 +38,7 @@ test.describe('Basic smoke tests', () => {
     await page.getByRole('button', { name: 'Создать пользователя' }).click();
 
     await page.getByPlaceholder('username').fill(TEST_USER_LOGIN);
+    await page.getByPlaceholder('user@example.com').fill(`${TEST_USER_LOGIN}@test.local`);
     await page.getByPlaceholder('Минимум 4 символа').fill('test1234');
     await page.getByRole('button', { name: 'Создать' }).click();
 
