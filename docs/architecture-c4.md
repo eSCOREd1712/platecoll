@@ -1,7 +1,7 @@
 # Архитектура platecoll по модели C4
 
 > Статус: v1
-> Дата: 2026-12-26 (обновлён под задачу 04 — модуль import, 2026-12-27)
+> Дата: 2026-12-26 (обновлён под задачи 03–07: каталог, импорт, коллекции, курсы валют, auth+mailer — 2026-12-27)
 > Основание: `tz/01-portal-mvp.md`, `docs/architecture.md`
 > Диаграммы — Mermaid C4 (рендерятся на GitHub и в mermaid.live)
 
@@ -100,9 +100,9 @@ C4Component
         Component(rarity, "RarityModule", "Nest service", "Автопересчёт 0-10 по владельцам; override админа; ночной recount")
         Component(messages, "MessagesModule", "Nest module", "Внутренние сообщения, контекст типа/экземпляра")
         Component(feedback, "FeedbackModule", "Nest module", "Форма авторизованным: БД + письмо админу")
-        Component(mailer, "MailerModule", "nodemailer", "SMTP sm48.hosting.reg.ru; шаблоны активации/фидбека")
+        Component(mailer, "MailerModule", "nodemailer — реализован (задача 07)", "SMTP sm48.hosting.reg.ru; MAIL_TRANSPORT=console|smtp (креды только из env); шаблоны активации RU/EN; console-режим (dev/test/e2e без SMTP): JSON в data/outbox/*.json + data/mail.log")
         Component(i18n, "I18nContentModule", "Nest service", "Автоперевод ru→en в translations; ручная правка не перетирается")
-        Component(authUsers, "Auth / Users / Files", "из каркаса", "JWT cookie+Bearer, роли admin/user, S3 files")
+        Component(authUsers, "Auth / Users / Files", "реализован (задача 07)", "JWT cookie+Bearer, роли admin/user, S3 files; регистрация с подтверждением email: одноразовый токен 24ч (email_activation), вход неактивированного → 403, resend 5/мин; ThrottleGuard in-memory (роут+IP+email/login); публичный профиль GET /api/users/:id без email")
     }
 
     ContainerDb(db, "PostgreSQL 16", "")
@@ -121,6 +121,7 @@ C4Component
     Rel(messages, db, "")
     Rel(feedback, db, "")
     Rel(feedback, mailer, "письмо админу")
+    Rel(authUsers, mailer, "письмо активации")
     Rel(i18n, db, "translations")
 ```
 
@@ -130,6 +131,7 @@ C4Component
 - Поиск по типам (`q`) — по slug и region, регистронезависимо: `LOWER+LIKE` (портируемо SQLite/PG, ILIKE не используется); у PlateType нет поля «название» намеренно (названия не переводятся, переводы описаний — задача 10).
 - Админ-CRUD каталога — JwtAuthGuard+AdminGuard, мутации пишутся в audit_log; статусы экземпляров — единый набор `in_collection/want/for_exchange/for_sale`.
 - Импорт — очередь = строки `import_job`: claim условным UPDATE (атомарно и на SQLite, и на PG), единственный воркер слота (поллинг 2с), heartbeat 10с, восстановление ОСИРОТЕВШИХ `running`→`queued` при старте слота (heartbeat < 90с, живой воркер другого слота не реочередуется); BullMQ/Redis не нужны; все HTTP-загрузки — через SSRF-guard (whitelist доменов включённых источников, DNS-проверка приватных сетей для всех адресов + пин проверенных IP, ручной обход редиректов, лимиты/таймауты, пауза ≥1.5с на хост).
+- Регистрация (задача 07) — email-подтверждение: одноразовый токен 24ч (`email_activation`); activate: повтор → 409, просрочен → 410, неизвестен → 404; вход неактивированного → 403; ThrottleGuard — in-memory счётчик 5/мин по роуту+IP+email/login (THROTTLE_DISABLED для e2e); Mailer console-режим (data/outbox + mail.log) для dev/test/e2e без реального SMTP.
 
 ---
 
