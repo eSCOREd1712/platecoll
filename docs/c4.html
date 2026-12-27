@@ -152,7 +152,7 @@
   <h2>Уровень 3 — Компоненты backend <small>(Components)</small></h2>
   <div class="canvas" style="width:1140px;height:900px">
     <svg class="wires" viewBox="0 0 1140 900">
-      <defs><marker id="arr3" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#94a3b8"/></marker></defs>
+      <defs><marker id="arr" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#94a3b8"/></marker></defs>
       <!-- Frontend → модули: длинные диагонали заменены на якорные к верхней кромке boundary -->
       <line class="wire" x1="570" y1="78" x2="150" y2="131"/>
       <line class="wire" x1="600" y1="78" x2="360" y2="131"/>
@@ -169,28 +169,19 @@
       <line class="wire" x1="570" y1="415" x2="570" y2="448"/>
       <line class="wire" x1="780" y1="415" x2="780" y2="448"/>
       <line class="wire" x1="990" y1="415" x2="990" y2="448"/>
-      <!-- boundary → PostgreSQL (прямо вниз, 3 ствола к верху БД) -->
-      <line class="wire" x1="150" y1="585" x2="150" y2="745"/>
-      <line class="wire" x1="360" y1="585" x2="360" y2="745"/>
-      <line class="wire" x1="570" y1="585" x2="450" y2="601"/>
-      <!-- boundary → MinIO (вниз к верху MinIO) -->
-      <line class="wire" x1="780" y1="585" x2="780" y2="601"/>
-      <line class="wire" x1="990" y1="585" x2="830" y2="601"/>
-      <!-- MinIO → Источники (вниз) -->
-      <line class="wire" x1="780" y1="690" x2="780" y2="745"/>
-      <!-- PG → API ЦБ РФ / Сервис перевода (вертикали от PG вниз) -->
-      <line class="wire" x1="360" y1="690" x2="360" y2="745"/>
-      <line class="wire" x1="570" y1="680" x2="570" y2="745"/>
-      <!-- SMTP: отдельная вертикаль от boundary (левый ряд) -->
-      <line class="wire" x1="60" y1="585" x2="60" y2="745"/>
+      <!-- boundary → БД: вертикали к верхним граням PG/MinIO (TypeORM / S3 SDK) -->
+      <line class="wire" x1="660" y1="585" x2="660" y2="620"/>
+      <line class="wire" x1="920" y1="585" x2="920" y2="620"/>
+      <!-- boundary → внешние системы: центры колонок, пути свободны от PG/MinIO -->
+      <line class="wire" x1="150" y1="585" x2="150" y2="760"/>
+      <line class="wire" x1="360" y1="585" x2="360" y2="760"/>
+      <line class="wire" x1="545" y1="585" x2="545" y2="760"/>
+      <line class="wire" x1="780" y1="585" x2="780" y2="760"/>
       <text class="wlbl" x="310" y="92">/api/catalog/* — public + admin</text>
       <text class="wlbl" x="470" y="104">/api/collections/* — user</text>
       <text class="wlbl" x="640" y="112">/api/... — user</text>
-      <text class="wlbl" x="155" y="620">TypeORM</text>
-      <text class="wlbl" x="365" y="620">TypeORM</text>
-      <text class="wlbl" x="500" y="620">TypeORM</text>
-      <text class="wlbl" x="855" y="620">TypeORM</text>
-      <text class="wlbl" x="90" y="620">TypeORM</text>
+      <text class="wlbl" x="598" y="607">TypeORM</text>
+      <text class="wlbl" x="928" y="607">S3 SDK</text>
     </svg>
 
     <div class="node" style="left:470px;top:20px;width:260px">Frontend<small>Nuxt 3 SSR :3000</small></div>
@@ -209,13 +200,13 @@
     <div class="node" style="left:690px;top:305px;width:180px" data-c4="I18nContentModule">I18nContentModule<small>автоперевод ru→en, translations, ручная правка</small></div>
     <div class="node upd-2026-12-26" style="left:900px;top:305px;width:180px" data-c4="Auth + Mailer">Auth / Users / Files<small>каркас + helmet, throttler, audit_log, SOPS</small></div>
 
-    <div class="node db" style="left:330px;top:560px;width:240px" data-c4="PostgreSQL 16">🗄 PostgreSQL 16<small>17+ новых таблиц + users/files</small></div>
-    <div class="node db" style="left:640px;top:560px;width:200px" data-c4="MinIO (S3)">🗄 MinIO (S3)<small>эталоны, фото экземпляров</small></div>
+    <div class="node db" style="left:560px;top:620px;width:200px" data-c4="PostgreSQL 16">🗄 PostgreSQL 16<small>17+ новых таблиц + users/files</small></div>
+    <div class="node db" style="left:820px;top:620px;width:200px" data-c4="MinIO (S3)">🗄 MinIO (S3)<small>эталоны, фото экземпляров</small></div>
 
-    <div class="node ext" style="left:60px;top:700px;width:180px" data-c4="SMTP / ЦБ / перевод">SMTP<small>sm48.hosting.reg.ru</small></div>
-    <div class="node ext" style="left:270px;top:700px;width:180px">API ЦБ РФ<small>курс</small></div>
-    <div class="node ext" style="left:480px;top:700px;width:180px">Сервис перевода<small>ru→en</small></div>
-    <div class="node ext" style="left:690px;top:700px;width:180px" data-c4="SMTP / ЦБ / перевод">Источники<small>wlp / franco / avtonomer</small></div>
+    <div class="node ext" style="left:60px;top:760px;width:180px" data-c4="SMTP / ЦБ / перевод">SMTP<small>sm48.hosting.reg.ru</small></div>
+    <div class="node ext" style="left:270px;top:760px;width:180px">API ЦБ РФ<small>курс</small></div>
+    <div class="node ext" style="left:480px;top:760px;width:180px">Сервис перевода<small>ru→en</small></div>
+    <div class="node ext" style="left:690px;top:760px;width:180px" data-c4="SMTP / ЦБ / перевод">Источники<small>wlp / franco / avtonomer</small></div>
   </div>
   <div class="legend">Пересчёт редкости RarityModule → PostgreSQL; Feedback → Mailer; Import → внешние источники + S3 (эталоны) — связи опущены для читаемости, полный список в docs/architecture.md §2.</div>
 
