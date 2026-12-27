@@ -65,8 +65,10 @@ export default defineNuxtConfig({
     defaultLocale: 'ru',
     strategy: 'prefix_except_default',
     langDir: 'locales/',
-    // Путь к файлу опций vue-i18n (fallbackLocale: ru).
-    vueI18n: 'i18n/i18n.config',
+    // Путь к файлу опций vue-i18n (fallbackLocale: ru). В @nuxtjs/i18n v10 путь
+    // резолвится ОТ restructureDir (i18n/) — не 'i18n/i18n.config' (тогда модуль
+    // искал i18n/i18n/i18n.config и ронял «not found» в лог; фикс дуальной проверки 12).
+    vueI18n: 'i18n.config',
     detectBrowserLanguage: false,
   },
 
@@ -85,6 +87,9 @@ export default defineNuxtConfig({
     // кэш и Nitro, и браузеру/CDN;/swr сюда намеренно не добавляем.
     '/users/**': { headers: { 'Cache-Control': 'no-store' } },
     '/me/**': { headers: { 'Cache-Control': 'no-store' } },
+    // EN-версии персональных страниц (/en/me/**) — тот же no-store: при
+    // strategy prefix_except_default англоязычный путь НЕ покрывается '/me/**'.
+    '/en/me/**': { headers: { 'Cache-Control': 'no-store' } },
     // TODO(task14/11): security-заголовки на SSR-Nuxt (CSP/XFO/Referrer-Policy —
     // через nitro routeRules headers или server middleware). На backend API уже
     // стоят (helmet, задача 19); на фронте — осознанно отложено (inline-стили Nuxt).

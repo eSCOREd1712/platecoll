@@ -4,6 +4,7 @@ import { UserEntity } from './entities/user.entity';
 import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
 import { AuthModule } from '../auth/auth.module';
+import { AuditModule } from '../audit/audit.module';
 
 @Module({
   imports: [
@@ -11,6 +12,8 @@ import { AuthModule } from '../auth/auth.module';
     // forwardRef: AuthModule ↔ UsersModule — цикл (задача 12: UsersController
     // шлёт активационное письмо через AuthService.issueAndSendActivation).
     forwardRef(() => AuthModule),
+    // AuditService — аудит POST/PATCH/DELETE /users (фикс дуальной проверки 12).
+    AuditModule,
   ],
   controllers: [UsersController],
   providers: [UsersService],

@@ -58,7 +58,8 @@ async function createUserToken(suffix: string): Promise<string> {
   const rows = await dbAll<{ id: number }>('SELECT id FROM "user" WHERE login = ?', [login]);
   const userId = rows[0]?.id;
   if (!userId) throw new Error(`User ${login} not found in DB`);
-  // Админский POST /users не активирует email (фикс task07) — активируем напрямую.
+  // С задачи 12 админский POST /users шлёт activation-письмо (outbox), вход до
+  // активации → 403 — активируем напрямую (детерминизм; цикл из письма — в me-admin.spec.ts).
   await dbRun('UPDATE "user" SET "emailVerified" = 1 WHERE id = ?', [userId]);
   const loginRes = await axios.post(`${API_URL}/auth/login`, { login, password: 'test1234' });
   return loginRes.data.access_token;

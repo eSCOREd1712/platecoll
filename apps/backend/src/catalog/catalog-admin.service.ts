@@ -139,16 +139,8 @@ export class CatalogAdminService {
   }
 
   // ---- Категории типов ----
-
-  /** GET /api/catalog/categories — список категорий (чтение; аудит не пишется). */
-  async listCategories(): Promise<TypeCategoryEntity[]> {
-    return this.categories.find({ order: { id: 'ASC' } });
-  }
-
-  /** GET /api/catalog/categories/:id */
-  async getCategory(id: number): Promise<TypeCategoryEntity> {
-    return this.mustFind(this.categories, id, 'Категория');
-  }
+  // Чтение (list/get категорий) переехало в публичный CatalogController
+  // (задача 12); мёртвые методы админ-сервиса удалены (фикс дуальной проверки 12).
 
   async createCategory(dto: CreateTypeCategoryDto, actorId: number): Promise<TypeCategoryEntity> {
     const slug = await this.resolveSlug(this.categories, dto.slug, dto.nameRu || dto.nameEn || '');

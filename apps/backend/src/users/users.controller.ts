@@ -18,12 +18,14 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AdminGuard } from '../auth/admin.guard';
 import { Public } from '../auth/public.decorator';
 import { AuthService } from '../auth/auth.service';
+import { AuditService } from '../audit/audit.service';
 
 @Controller('users')
 export class UsersController {
   constructor(
     private readonly usersService: UsersService,
     private readonly authService: AuthService,
+    private readonly audit: AuditService,
   ) {}
 
   /** Public: get current user count */
@@ -61,11 +63,17 @@ export class UsersController {
    * письмо активации тем же механизмом, что и register (issueAndSendActivation);
    * emailVerified остаётся false до клика по ссылке — иначе такой юзер не мог
    * войти вовсе (заметка чеkера задачи 09 → задача 12).
+   * Мутация пишется в audit_log (фикс дуальной проверки 12): упавший аудит
+   * создание не откатывает (как в catalog-admin).
    */
   @UseGuards(JwtAuthGuard, AdminGuard)
   @Post()
-  async create(@Body() dto: CreateUserDto) {
+  async create(@Body() dto: CreateUserDto, @Request() req: { user: { id: number } }) {
     const user = await this.usersService.create(dto);
+    await this.audit.log(req.user.id, 'create_user', 'user', user.id, {
+      login: dto.login,
+      role: user.role,
+    });
     if (dto.email) {
       try {
         await this.authService.issueAndSendActivation(user, 'ru');
@@ -80,19 +88,31 @@ export class UsersController {
     return user;
   }
 
+  /** PATCH: admin — любые поля; владелец — profile-поля (права в UsersService). */
   @UseGuards(JwtAuthGuard)
   @Patch(':id')
-  update(
+  async update(
     @Param('id') id: string,
     @Body() dto: UpdateUserDto,
     @Request() req: { user: { id: number; role: string } },
   ) {
-    return this.usersService.update(parseInt(id, 10), dto, req.user);
+    const userId = parseInt(id, 10);
+    const updated = await this.usersService.update(userId, dto, req.user);
+    await this.audit.log(req.user.id, 'update_user', 'user', userId, {
+      fields: Object.keys(dto),
+      byAdmin: req.user.role === 'admin',
+    });
+    return updated;
   }
 
   @UseGuards(JwtAuthGuard, AdminGuard)
   @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.usersService.remove(parseInt(id, 10));
+  async remove(
+    @Param('id') id: string,
+    @Request() req: { user: { id: number } },
+  ) {
+    const userId = parseInt(id, 10);
+    await this.usersService.remove(userId);
+    await this.audit.log(req.user.id, 'delete_user', 'user', userId);
   }
 }

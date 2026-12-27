@@ -530,7 +530,7 @@ const parseBulkRarity = (): Array<{ id: number; rarity: number }> | null => {
   for (const line of lines) {
     const m = line.match(/^(\d+)\s*[:=,]\s*(\d+(?:[.,]\d+)?)$/);
     if (!m) {
-      bulkError.value = `Строка «${line}» — формат «id rarity» (например: 42 8)`;
+      bulkError.value = `Строка «${line}» — одна пара на строку: «id:редкость» (разделитель : , = ; примеры: 42:8, 43:5)`;
       return null;
     }
     const id = Number(m[1]);
@@ -1032,12 +1032,13 @@ onMounted(() => {
             Bulk-редкость (пачкой, до 500)
           </h3>
           <p class="mb-2 text-xs text-slate-500">
-            По строк «id редкость», например:
+            Одна пара на строку: «id:редкость» (разделитель — двоеточие, = или запятая).
+            Примеры: 42:8 и 43:5.
           </p>
           <textarea
             v-model="bulkRarityText"
             rows="3"
-            placeholder="42 8&#10;43 6"
+            placeholder="42:8&#10;43:5"
             class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
           />
           <label class="mt-2 flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">

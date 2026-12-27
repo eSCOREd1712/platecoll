@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import axios from 'axios';
+import fs from 'fs';
 import path from 'path';
 import { createRequire } from 'module';
 
@@ -24,6 +25,12 @@ const sqlite3 = require('sqlite3') as typeof import('sqlite3');
 const DB_PATH = process.env.DB_SQLITE_PATH
   ? path.resolve(process.cwd(), process.env.DB_SQLITE_PATH)
   : path.resolve(process.cwd(), 'apps/backend/data/database.sqlite');
+// Outbox console-транспорта mailer (apps/backend/data/outbox) — для проверки
+// активационного письма при admin-создании юзера (как в rarity.spec.ts).
+const OUTBOX_DIR = process.env.MAIL_OUTBOX_DIR
+  ? path.resolve(process.cwd(), process.env.MAIL_OUTBOX_DIR)
+  : path.resolve(process.cwd(), 'apps/backend/data/outbox');
+const TOKEN_RE = /\/activate\/([0-9a-f]{64})/;
 
 const uniq = `e2e-me-admin${Date.now()}`;
 
@@ -99,6 +106,31 @@ async function createUser(tag: string): Promise<TestUser> {
   const user = { token: loginRes.data.access_token as string, id: userId };
   createdUsers.push({ id: userId });
   return user;
+}
+
+/** Самый свежий активационный токен для email из outbox (приём как в rarity.spec.ts). */
+function latestMailToken(email: string): string {
+  let files: string[] = [];
+  try {
+    files = fs.readdirSync(OUTBOX_DIR).filter((f) => f.endsWith('.json'));
+  } catch {
+    throw new Error(`Outbox не найден: ${OUTBOX_DIR}`);
+  }
+  interface Mail { sentAt: string; to: string; text: string; html: string }
+  const mails: Mail[] = [];
+  for (const f of files) {
+    try {
+      const rec = JSON.parse(fs.readFileSync(path.join(OUTBOX_DIR, f), 'utf8')) as Mail;
+      if (rec.to === email) mails.push(rec);
+    } catch {
+      // чужие/битые файлы пропускаем
+    }
+  }
+  expect(mails.length, `письмо для ${email}`).toBeGreaterThan(0);
+  mails.sort((a, b) => (a.sentAt < b.sentAt ? 1 : -1));
+  const m = (mails[0].text + '\n' + mails[0].html).match(TOKEN_RE);
+  expect(m, `ссылка /activate/<token> в письме для ${email}`).not.toBeNull();
+  return m![1];
 }
 
 /** Вставить n записей file (inStorage=true, image/png) напрямую в dev-БД. */
@@ -376,6 +408,56 @@ test.describe('задача 12: ЛК + админка', () => {
     const meta = await axios.get(`${API_URL}/files/${avatarFileId}/meta`, auth(userA));
     expect(meta.status).toBe(200);
     expect(meta.data.fileKey).toContain('e2e-ma-avatar');
+  });
+
+  // Файл С владельцем (не сирота userId=null): чужому → 403, владельцу → 200
+  // (фикс дуальной проверки 12: сироты осознанно доступны всем аутентифицированным).
+  test('Файлы: GET /files/:id/meta — чужой файл с владельцем → 403, владелец видит', async () => {
+    const key = `uploads/e2e-ma-owned-${uniq}.png`;
+    await dbRun(
+      `INSERT INTO "file" ("fileKey", "contentType", "inStorage", "userId") VALUES (?, 'image/png', 1, ?)`,
+      [key, userA.id],
+    );
+    insertedFileKeys.push(key);
+    const rows = await dbAll<{ id: number }>('SELECT id FROM "file" WHERE "fileKey" = ?', [key]);
+    const fileId = rows[0].id;
+
+    const forbidden = await statusOf(axios.get(`${API_URL}/files/${fileId}/meta`, auth(userB)));
+    expect(forbidden).toBe(403);
+    const owner = await axios.get(`${API_URL}/files/${fileId}/meta`, auth(userA));
+    expect(owner.status).toBe(200);
+    expect(owner.data.fileKey).toBe(key);
+  });
+
+  // ── Админка: создание юзера (активация из письма) ────────────────
+
+  // Задача 12: POST /users (admin, с email) → письмо активации в outbox →
+  // логин до активации 403 → GET /auth/activate/<token> → логин 200.
+  test('Админ-создание юзера: activation-письмо в outbox, до активации 403, после — вход', async () => {
+    const login = `e2e-ma-act-${uniq}`;
+    const email = `${login}@test.local`;
+    const created = await axios.post(
+      `${API_URL}/users`,
+      { login, email, password: 'test1234', role: 'user' },
+      await adminHeaders(),
+    );
+    expect([200, 201]).toContain(created.status);
+
+    // До клика по ссылке emailVerified=false → логин запрещён (403, задача 07).
+    expect(await statusOf(axios.post(`${API_URL}/auth/login`, { login, password: 'test1234' }))).toBe(403);
+
+    // Письмо ушло в outbox console-транспорта; токен активации — в ссылке /activate/<token>.
+    const token = latestMailToken(email);
+    const act = await axios.get(`${API_URL}/auth/activate/${token}`, { validateStatus: () => true });
+    expect(act.status).toBe(200);
+
+    // После активации вход работает.
+    const ok = await axios.post(`${API_URL}/auth/login`, { login, password: 'test1234' });
+    expect(ok.data.access_token).toBeTruthy();
+
+    // Юзер на удаление в afterAll (порядок FK: activation → user).
+    const rows = await dbAll<{ id: number }>('SELECT id FROM "user" WHERE login = ?', [login]);
+    if (rows[0]) createdUsers.push({ id: rows[0].id });
   });
 
   // ── Админка: импорт (fixture) ─────────────────────────────────────

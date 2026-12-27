@@ -8,6 +8,7 @@ import {
 } from './translation.provider';
 import { I18nController } from './i18n.controller';
 import { I18nAdminController } from './i18n-admin.controller';
+import { AuditModule } from '../audit/audit.module';
 
 /**
  * Модуль i18n-контента (задача 10): таблица translation (схема задачи 02,
@@ -19,7 +20,11 @@ import { I18nAdminController } from './i18n-admin.controller';
  * без LIBRETRANSLATE_URL провайдер disabled, автоперевод пропускается с логом.
  */
 @Module({
-  imports: [TypeOrmModule.forFeature([TranslationEntity])],
+  imports: [
+    TypeOrmModule.forFeature([TranslationEntity]),
+    // AuditService — аудит ручных правок переводов (фикс дуальной проверки 12).
+    AuditModule,
+  ],
   controllers: [I18nController, I18nAdminController],
   providers: [
     TranslationService,

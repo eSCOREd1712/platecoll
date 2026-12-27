@@ -78,8 +78,9 @@ async function createUser(suffix: string): Promise<{ token: string; id: number }
   const rows = await dbAll<{ id: number }>('SELECT id FROM "user" WHERE login = ?', [login]);
   const userId = rows[0]?.id;
   if (!userId) throw new Error(`User ${login} not found in DB`);
-  // Админский POST /users не активирует email (фикс task07), а логин без
-  // подтверждения → 403 — активируем напрямую в dev-БД (приём file-записей).
+  // С задачи 12 админский POST /users шлёт activation-письмо (outbox), но логин
+  // без подтверждения → 403 до клика по ссылке — активируем напрямую в dev-БД
+  // (детерминизм; цикл активации из письма покрывает me-admin.spec.ts).
   await dbRun('UPDATE "user" SET "emailVerified" = 1 WHERE id = ?', [userId]);
   const loginRes = await axios.post(`${API_URL}/auth/login`, { login, password: 'test1234' });
   return { token: loginRes.data.access_token, id: userId };

@@ -1,8 +1,9 @@
-import { Body, Controller, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Put, Request, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AdminGuard } from '../auth/admin.guard';
 import { TranslationService } from './translation.service';
 import { UpsertTranslationDto } from './dto/translations.dto';
+import { AuditService } from '../audit/audit.service';
 
 /**
  * Ручные правки переводов (задача 10 п.1): admin-only PUT /api/i18n/content.
@@ -12,10 +13,22 @@ import { UpsertTranslationDto } from './dto/translations.dto';
 @Controller('i18n')
 @UseGuards(JwtAuthGuard, AdminGuard)
 export class I18nAdminController {
-  constructor(private readonly translations: TranslationService) {}
+  constructor(
+    private readonly translations: TranslationService,
+    private readonly audit: AuditService,
+  ) {}
 
+  /** Manual-правка пишет audit_log (фикс дуальной проверки 12): кто/что/над чем. */
   @Put('content')
-  async putContent(@Body() dto: UpsertTranslationDto) {
-    return this.translations.setManual(dto);
+  async putContent(
+    @Body() dto: UpsertTranslationDto,
+    @Request() req: { user: { id: number } },
+  ) {
+    const result = await this.translations.setManual(dto);
+    await this.audit.log(req.user.id, 'update', 'translation', dto.entityId, {
+      entity: dto.entity,
+      field: dto.field,
+    });
+    return result;
   }
 }

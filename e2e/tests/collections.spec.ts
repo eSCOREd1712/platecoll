@@ -70,8 +70,9 @@ function dbAll<T = Record<string, unknown>>(sql: string, params: unknown[] = [])
 async function createUser(suffix: string): Promise<{ token: string; id: number }> {
   const login = `e2e-coll-${suffix}-${uniq}`;
   const h = { headers: { Authorization: `Bearer ${await adminToken()}` } };
-  // email обязателен в DTO (фикс task07); админский create не активирует email,
-  // а логин без подтверждения → 403 — активируем напрямую в dev-БД (приём file-записей).
+  // email обязателен в DTO (фикс task07). С задачи 12 admin-create шлёт
+  // activation-письмо (outbox), но emailVerified=false до клика по ссылке →
+  // активируем напрямую в dev-БД (детерминизм; полный цикл из письма — в me-admin.spec.ts).
   await axios.post(`${API_URL}/users`, { login, email: `${login}@test.local`, password: 'test1234', role: 'user' }, h);
   const rows = await dbAll<{ id: number }>('SELECT id FROM "user" WHERE login = ?', [login]);
   const userId = rows[0]?.id;

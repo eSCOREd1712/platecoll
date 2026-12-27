@@ -159,7 +159,7 @@ const TYPE_ROW = {
 
 describe('CatalogService (mock-репозитории, публичное чтение)', () => {
   it('getCountry: страна не найдена → 404', async () => {
-    const svc = new CatalogService(mockRepo(), mockRepo(), mockRepo(), mockRepo());
+    const svc = new CatalogService(mockRepo(), mockRepo(), mockRepo(), mockRepo(), mockRepo());
     await expect(svc.getCountry('nowhere')).rejects.toThrow(NotFoundException);
   });
 
@@ -171,13 +171,14 @@ describe('CatalogService (mock-репозитории, публичное чте
       mockRepo({ find: vi.fn(async () => periods) }),
       mockRepo(),
       mockRepo(),
+      mockRepo(),
     );
     await expect(svc.getCountry('russia')).resolves.toEqual({ country, periods });
   });
 
   it('getType: тип не найден → 404', async () => {
     const plateTypes = mockRepo({ createQueryBuilder: vi.fn(() => mockQb({})) });
-    const svc = new CatalogService(mockRepo(), mockRepo(), plateTypes, mockRepo());
+    const svc = new CatalogService(mockRepo(), mockRepo(), plateTypes, mockRepo(), mockRepo());
     await expect(svc.getType('nowhere')).rejects.toThrow(NotFoundException);
   });
 
@@ -191,7 +192,7 @@ describe('CatalogService (mock-репозитории, публичное чте
       ],
     });
     const instances = mockRepo({ createQueryBuilder: vi.fn(() => instancesQb) });
-    const svc = new CatalogService(mockRepo(), mockRepo(), plateTypes, instances);
+    const svc = new CatalogService(mockRepo(), mockRepo(), plateTypes, instances, mockRepo());
 
     const res = await svc.getType('t-1');
     expect(res.showcase.ownersCount).toBe(1);
@@ -208,7 +209,7 @@ describe('CatalogService (mock-репозитории, публичное чте
       rawMany: [{ ...TYPE_ROW, attrsJsonb: undefined, sourceRef: undefined }],
     });
     const plateTypes = mockRepo({ createQueryBuilder: vi.fn(() => qb) });
-    const svc = new CatalogService(mockRepo(), mockRepo(), plateTypes, mockRepo());
+    const svc = new CatalogService(mockRepo(), mockRepo(), plateTypes, mockRepo(), mockRepo());
     const res = await svc.getTypes({});
     expect(res.total).toBe(1);
     expect(res.items).toHaveLength(1);
@@ -220,7 +221,7 @@ describe('CatalogService (mock-репозитории, публичное чте
 describe('CatalogService.getReferenceFileKey (публичный эталон, задача 11 фикс)', () => {
   it('тип не найден → 404', async () => {
     const plateTypes = mockRepo({ createQueryBuilder: vi.fn(() => mockQb({})) });
-    const svc = new CatalogService(mockRepo(), mockRepo(), plateTypes, mockRepo());
+    const svc = new CatalogService(mockRepo(), mockRepo(), plateTypes, mockRepo(), mockRepo());
     await expect(svc.getReferenceFileKey('nowhere')).rejects.toThrow(NotFoundException);
   });
 
@@ -228,7 +229,7 @@ describe('CatalogService.getReferenceFileKey (публичный эталон, �
     const plateTypes = mockRepo({
       createQueryBuilder: vi.fn(() => mockQb({ rawOne: { id: 5, fileKey: null } })),
     });
-    const svc = new CatalogService(mockRepo(), mockRepo(), plateTypes, mockRepo());
+    const svc = new CatalogService(mockRepo(), mockRepo(), plateTypes, mockRepo(), mockRepo());
     await expect(svc.getReferenceFileKey('t-1')).rejects.toThrow(NotFoundException);
   });
 
@@ -236,7 +237,7 @@ describe('CatalogService.getReferenceFileKey (публичный эталон, �
     const plateTypes = mockRepo({
       createQueryBuilder: vi.fn(() => mockQb({ rawOne: { id: 5, fileKey: 'uploads/ref-1.png' } })),
     });
-    const svc = new CatalogService(mockRepo(), mockRepo(), plateTypes, mockRepo());
+    const svc = new CatalogService(mockRepo(), mockRepo(), plateTypes, mockRepo(), mockRepo());
     await expect(svc.getReferenceFileKey('t-1')).resolves.toBe('uploads/ref-1.png');
   });
 });
@@ -422,16 +423,15 @@ describe('CatalogAdminService (mock-репозитории, мутации + а�
     expect(dataSource.transaction).not.toHaveBeenCalled();
   });
 
-  it('listCategories/listGroups/listAttributeDefs: отдают find() репозиториев', async () => {
-    const cats = [{ id: 1, slug: 'civil' }];
+  // listCategories/getCategory удалены из админ-сервиса (чтение категорий —
+  // в публичном CatalogController, задача 12); остаются listGroups/listAttributeDefs.
+  it('listGroups/listAttributeDefs: отдают find() репозиториев', async () => {
     const groups = [{ id: 2, slug: 'eu' }];
     const defs = [{ id: 3, key: 'year' }];
     const { svc } = makeAdmin({
-      categories: mockRepo({ find: vi.fn(async () => cats) }),
       groups: mockRepo({ find: vi.fn(async () => groups) }),
       attributeDefs: mockRepo({ find: vi.fn(async () => defs) }),
     });
-    await expect(svc.listCategories()).resolves.toEqual(cats);
     await expect(svc.listGroups()).resolves.toEqual(groups);
     await expect(svc.listAttributeDefs()).resolves.toEqual(defs);
   });
