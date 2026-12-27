@@ -5,6 +5,7 @@ import { BadRequestException, ConflictException, ForbiddenException, NotFoundExc
 import { CollectionsService } from '../../src/collections/collections.service';
 import { CreateInstanceDto, UpdateInstanceDto } from '../../src/collections/dto/instance.dto';
 import type { AuditService } from '../../src/audit/audit.service';
+import type { RarityService } from '../../src/rarity/rarity.service';
 import type { CollectionInstanceEntity } from '../../src/collections/entities/collection-instance.entity';
 
 /**
@@ -55,15 +56,18 @@ function makeService(o: {
   photos?: AnyRepo;
   files?: AnyRepo;
   audit?: { log: ReturnType<typeof vi.fn> };
+  rarity?: { scheduleRecount: ReturnType<typeof vi.fn> };
 } = {}) {
   const auditLog = o.audit?.log ?? vi.fn(async () => undefined);
+  const scheduleRecount = o.rarity?.scheduleRecount ?? vi.fn();
   const svc = new CollectionsService(
     o.instances ?? mockRepo(),
     o.photos ?? mockRepo(),
     o.files ?? filesRepo(),
     { log: auditLog } as unknown as AuditService,
+    { scheduleRecount } as unknown as RarityService,
   );
-  return { svc, auditLog };
+  return { svc, auditLog, scheduleRecount };
 }
 
 function baseCreateDto(over: Partial<CreateInstanceDto> = {}): CreateInstanceDto {
@@ -236,6 +240,40 @@ describe('CollectionsService.update / remove (права)', () => {
     expect(photos.delete).toHaveBeenCalledWith({ instanceId: 9 });
     expect(instances.remove).toHaveBeenCalled();
     expect(auditLog).toHaveBeenCalledWith(7, 'delete', 'collection_instance', 9, { number: OWN.number });
+  });
+});
+
+describe('Пересчёт редкости (задача 09): триггеры из CRUD экземпляров', () => {
+  const INST = {
+    id: 9, userId: 7, plateTypeId: 5, number: 'А123ВС 77',
+    status: 'in_collection', priceRub: null, comment: null,
+  } as CollectionInstanceEntity;
+
+  it('create → scheduleRecount(plateTypeId) после успешного сохранения', async () => {
+    const instances = mockRepo({ save: vi.fn(async (x: object) => ({ id: 42, ...x })) });
+    const { svc, scheduleRecount } = makeService({ instances });
+    await svc.create(baseCreateDto(), 7);
+    expect(scheduleRecount).toHaveBeenCalledWith(5);
+  });
+
+  it('update → scheduleRecount(plateTypeId) (смена статуса меняет владельцев)', async () => {
+    const instances = mockRepo({ findOne: vi.fn(async () => ({ ...INST })), save: vi.fn(async (x: object) => x) });
+    const { svc, scheduleRecount } = makeService({ instances });
+    await svc.update(9, { status: 'want' }, 7);
+    expect(scheduleRecount).toHaveBeenCalledWith(5);
+  });
+
+  it('remove → scheduleRecount(plateTypeId) после удаления', async () => {
+    const instances = mockRepo({ findOne: vi.fn(async () => ({ ...INST })) });
+    const { svc, scheduleRecount } = makeService({ instances });
+    await svc.remove(9, 7);
+    expect(scheduleRecount).toHaveBeenCalledWith(5);
+  });
+
+  it('ошибка валидации до мутации → пересчёт НЕ запускается', async () => {
+    const { svc, scheduleRecount } = makeService();
+    await expect(svc.create(baseCreateDto({ photoFileIds: [] }), 7)).rejects.toThrow(BadRequestException);
+    expect(scheduleRecount).not.toHaveBeenCalled();
   });
 });
 

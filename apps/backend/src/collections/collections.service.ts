@@ -8,6 +8,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
+import { RarityService } from '../rarity/rarity.service';
 import { FileEntity } from '../files/entities/file.entity';
 import { CollectionInstanceEntity } from './entities/collection-instance.entity';
 import { InstancePhotoEntity } from './entities/instance-photo.entity';
@@ -50,6 +51,7 @@ export class CollectionsService {
     @InjectRepository(FileEntity)
     private readonly files: Repository<FileEntity>,
     private readonly audit: AuditService,
+    private readonly rarity: RarityService,
   ) {}
 
   async create(dto: CreateInstanceDto, userId: number): Promise<CollectionInstanceEntity & { photoFileIds: number[] }> {
@@ -75,6 +77,8 @@ export class CollectionsService {
       number: dto.number,
       status,
     });
+    // Задача 09: асинхронный пересчёт редкости типа (fire-and-forget).
+    this.rarity.scheduleRecount(dto.plateTypeId);
     return Object.assign(saved, { photoFileIds: [...dto.photoFileIds] });
   }
 
@@ -98,6 +102,8 @@ export class CollectionsService {
       photoFileIds = existing.map((p) => p.fileId);
     }
     await this.audit.log(userId, 'update', 'collection_instance', id, { fields: Object.keys(dto) });
+    // Смена статуса меняет состав владельцев in_collection → пересчёт редкости.
+    this.rarity.scheduleRecount(instance.plateTypeId);
     return Object.assign(saved, { photoFileIds });
   }
 
@@ -106,6 +112,8 @@ export class CollectionsService {
     await this.photos.delete({ instanceId: id });
     await this.instances.remove(instance);
     await this.audit.log(userId, 'delete', 'collection_instance', id, { number: instance.number });
+    // Удаление экземпляра меняет ownersCount типа → пересчёт редкости.
+    this.rarity.scheduleRecount(instance.plateTypeId);
     return { deleted: true };
   }
 

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuditModule } from '../audit/audit.module';
+import { RarityModule } from '../rarity/rarity.module';
 import { FileEntity } from '../files/entities/file.entity';
 import { CollectionInstanceEntity } from './entities/collection-instance.entity';
 import { InstancePhotoEntity } from './entities/instance-photo.entity';
@@ -11,6 +12,8 @@ import { CollectionsController, CollectionsInstancesController } from './collect
   imports: [
     TypeOrmModule.forFeature([CollectionInstanceEntity, InstancePhotoEntity, FileEntity]),
     AuditModule,
+    // Задача 09: триггеры автопересчёта редкости при мутациях экземпляров.
+    RarityModule,
   ],
   controllers: [CollectionsController, CollectionsInstancesController],
   providers: [CollectionsService],
