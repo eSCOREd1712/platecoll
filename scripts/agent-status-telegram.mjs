@@ -68,6 +68,14 @@ function diff(prev, cur) {
   const msgs = [];
   const pt = prev.current?.num ?? null, ct = cur.current?.num ?? null;
   const titleOf = (m, n) => m.tasks?.find((t) => t.num === n)?.title ?? '';
+  // Закрытия задач — независимо от смены current: статус задачи done в модели
+  const prevDone = new Set((prev.tasks ?? []).filter((t) => t.status === 'done').map((t) => t.num));
+  const curTasks = new Map((cur.tasks ?? []).map((t) => [t.num, t]));
+  for (const [n, t] of curTasks) {
+    if (t.status === 'done' && !prevDone.has(n) && !(prev.tasks ?? []).some((x) => x.num === n && x.status === 'done')) {
+      msgs.push(`✅ Задача ${n} завершена успешно${t.title ? `: ${t.title}` : ''}${Number(n) !== Number(ct) ? `. Перехожу к задаче ${ct ?? '—'} — продолжать?` : ''}`);
+    }
+  }
   if (pt !== ct) {
     if (pt != null) {
       const stillTodo = (cur.tasks ?? []).some((t) => t.num === pt && t.status !== 'done');
@@ -109,7 +117,7 @@ async function cycle() {
   }
   state.notifiedStale = false;
   const msgs = state.prev ? diff(state.prev, cur) : (has('--init-quiet') ? [] : [`ℹ️ agent_status: мониторинг запущен. Текущая: ${cur.current ? `задача ${cur.current.num} — ${cur.current.title}` : 'нет активной'} · AC ${cur.acCovered}/${cur.acTotal}`]);
-  state.prev = { current: cur.current ? { num: cur.current.num } : null, gates: cur.gates, e2e: cur.e2e, generatedAt: cur.generatedAt, acCovered: cur.acCovered, acTotal: cur.acTotal };
+  state.prev = { current: cur.current ? { num: cur.current.num } : null, gates: cur.gates, e2e: cur.e2e, generatedAt: cur.generatedAt, acCovered: cur.acCovered, acTotal: cur.acTotal, tasks: cur.tasks };
   let ok = true;
   for (const m of msgs) ok = (await send(`[platecoll] ${m}`)) && ok;
   if (msgs.length) state.sent += msgs.length;
