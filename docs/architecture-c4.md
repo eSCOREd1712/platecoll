@@ -1,7 +1,7 @@
 # Архитектура platecoll по модели C4
 
 > Статус: v1
-> Дата: 2026-12-26 (обновлён под задачи 03–08: каталог, импорт, коллекции, курсы валют, auth+mailer, сообщения и обратная связь — 2026-12-27)
+> Дата: 2026-12-26 (обновлён под задачи 03–09: каталог, импорт, коллекции, курсы валют, auth+mailer, сообщения и обратная связь, авто-редкость — 2026-12-27)
 > Основание: `tz/01-portal-mvp.md`, `docs/architecture.md`
 > Диаграммы — Mermaid C4 (рендерятся на GitHub и в mermaid.live)
 
@@ -97,7 +97,7 @@ C4Component
         Component(import, "ImportModule", "Nest module — реализован (задача 04)", "Источники: admin-CRUD (import-admin.controller, audit_log) + SSRF-whitelist хостов включённых (import-source.service). Джобы: POST → 202, claim условным UPDATE, heartbeat 10с, осиротевшие running→queued при старте слота (heartbeat < 90с) (import-job.service + import-runner.service, поллинг 2с). safe-fetch: whitelist/DNS/IP-запрет (все адреса all:true + пин проверенных IP через undici Agent connect.lookup), redirect manual с перепроверкой hop'ов, 15с, 4/10 МБ, ≥1.5с на хост. Парсеры: wlp-parser (worldlicenseplates полный) + stub-адаптеры avtonomer/francoplaque + fixture (локальный HTML, AC-11). apply: upsert страна slug / период (countryId,from,to) / тип sourceRef; edited_fields не перетираются (updatePlateType дописывает реально изменённые managed-поля в editedFields); rarity=NULL; фото dedup sha256")
         Component(collections, "CollectionsModule", "Nest module — реализован (задача 05)", "Экземпляры: номер (непустой ≤32), фото 1-2 без дубликатов (валидация до save — 400 без побочных эффектов), статусы; уникальность 'в коллекции' (409 + partial index); owner-only 403; публичные агрегаты GET /api/collections?userId= (без N+1); два контроллера: instances (JWT-мутации) + collections (@Public GET)")
         Component(listings, "ListingsModule", "Nest module — реализован (задача 06)", "Курсы валют + объявления 'продам': cbr.service (cbr-xml-daily.ru, кэш 24ч в app_settings, fallback), settings.service (ручной курс/%, сброс null → удаление строки), rates.service (эффективный курс = (manual|ЦБ)×(1+margin%), ceil2), rates-public.controller (GET /api/rates/current публично), admin-settings.controller (GET/PUT /api/admin/settings/rates, audit); конвертация цены — на фронте (PriceTag): ceil2(priceRub / курс)")
-        Component(rarity, "RarityModule", "Nest service", "Автопересчёт 0-10 по владельцам; override админа; ночной recount")
+        Component(rarity, "RarityModule", "Nest module — реализован (задача 09)", "Авто-редкость: computeRarity = clamp(10 - floor(log2(owners+1)*2), 0, 10), параметры RARITY_CONFIG (scaleMax=10, logStep=2); owners = уникальные пользователи with экземплярами in_collection. Триггер scheduleRecount(typeId) из create/update/remove collections (микро-очередь setImmediate + дедуп, fire-and-forget, ошибки в лог); ночной fullRecount 03:00 (setTimeout+setInterval — shortcut, без @nestjs/schedule). rarity_manual=true — пропуск автопересчёта. Без N+1: 1 GROUP BY на батч, 1 агрегат на full recount")
         Component(messages, "MessagesModule", "Nest module — реализован (задача 08)", "Внутренняя переписка: POST {toUserId, body ≤2000} — from только из JWT (подмена невозможна), себе → 400, получатель не найден → 404, троттлер 10/мин; списки incoming/outgoing с пагинацией → {items,total}; unread-count; thread/:userId (оба направления, чужая/пустая → 403, неизвестный пользователь → 404, входящие помечаются прочитанными при чтении); контекст типа/экземпляра — софт-ссылки без FK")
         Component(feedback, "FeedbackModule", "Nest module — реализован (задача 08)", "Форма авторизованным (body ≤4000, 5/мин): запись БД status=new + письмо админу через MailerService (env ADMIN_EMAIL или первый admin с email; console-транспорт → data/outbox); сбой почты не откатывает запись (emailedAt null); admin GET /api/feedback и PATCH :id {status:done} (JwtAuthGuard+AdminGuard, аудит), alias /api/admin/feedback*")
         Component(mailer, "MailerModule", "nodemailer — реализован (задача 07)", "SMTP sm48.hosting.reg.ru; MAIL_TRANSPORT=console|smtp (креды только из env); шаблоны активации RU/EN; console-режим (dev/test/e2e без SMTP): JSON в data/outbox/*.json + data/mail.log")
@@ -112,6 +112,7 @@ C4Component
     Rel(front, catalog, "/api/catalog/*", "public-чтение; admin CRUD через AdminGuard")
     Rel(front, collections, "/api/collections/*", "instances: user (JWT, чужое → 403); агрегаты: публично")
     Rel(catalog, db, "TypeORM")
+    Rel(collections, rarity, "scheduleRecount (состав владельцев)")
     Rel(collections, db, "TypeORM")
     Rel(collections, s3, "фото экземпляров")
     Rel(listings, db, "TypeORM")
@@ -132,6 +133,7 @@ C4Component
 - Админ-CRUD каталога — JwtAuthGuard+AdminGuard, мутации пишутся в audit_log; статусы экземпляров — единый набор `in_collection/want/for_exchange/for_sale`.
 - Импорт — очередь = строки `import_job`: claim условным UPDATE (атомарно и на SQLite, и на PG), единственный воркер слота (поллинг 2с), heartbeat 10с, восстановление ОСИРОТЕВШИХ `running`→`queued` при старте слота (heartbeat < 90с, живой воркер другого слота не реочередуется); BullMQ/Redis не нужны; все HTTP-загрузки — через SSRF-guard (whitelist доменов включённых источников, DNS-проверка приватных сетей для всех адресов + пин проверенных IP, ручной обход редиректов, лимиты/таймауты, пауза ≥1.5с на хост).
 - Регистрация (задача 07) — email-подтверждение: одноразовый токен 24ч (`email_activation`); activate: повтор → 409, просрочен → 410, неизвестен → 404; вход неактивированного → 403; ThrottleGuard — in-memory счётчик 5/мин по роуту+IP+email/login (THROTTLE_DISABLED для e2e); Mailer console-режим (data/outbox + mail.log) для dev/test/e2e без реального SMTP.
+- Редкость (задача 09) — пересчёт от мутаций коллекций асинхронный: scheduleRecount → микро-очередь setImmediate (дедуп по Id, fire-and-forget, ошибки в лог) + ночной full recount 03:00 (shortcut: setTimeout+setInterval вместо @nestjs/schedule); rarity_manual=true пропускается; raw-SELECT SQLite нормализует rarityManual через Boolean() (0/1 → boolean).
 - Сообщения и обратная связь (задача 08) — отправитель сообщений берётся ТОЛЬКО из JWT (поля `from` в DTO нет, whitelist отбрасывает лишнее); троттлер расширен обратно-совместимо: лимит маршрута метаданными `@ThrottleLimit(n)` (messages — 10/мин, feedback/auth — дефолт 5/мин); письмо фидбека админу после записи в БД — сбой почты не откатывает запись (`emailedAt` остаётся null); thread доступен только участникам (чужая/пустая переписка → 403), входящие помечаются прочитанными при открытии.
 
 ---
@@ -187,4 +189,4 @@ C4Deployment
 - ТЗ: `tz/01-portal-mvp.md`
 - Общая архитектура (детали механизмов): `docs/architecture.md`
 - Визуализация: `docs/architecture.html`
-- Открытые вопросы — `docs/architecture.md` §10 (переводчик, формула редкости, MinIO, DNS).
+- Открытые вопросы — `docs/architecture.md` §10 (переводчик, MinIO, DNS).

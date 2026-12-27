@@ -1,7 +1,7 @@
 # Архитектура — Портал коллекционеров автомобильных номеров (platecoll)
 
 > Статус: черновик v1 (на подтверждении)
-> Дата: 2026-12-26 (обновлён под задачи 03–08: каталог, импорт, коллекции, курсы валют, auth+mailer, внутренние сообщения и обратная связь; 2026-12-27)
+> Дата: 2026-12-26 (обновлён под задачи 03–09: каталог, импорт, коллекции, курсы валют, auth+mailer, внутренние сообщения и обратная связь, авто-редкость; 2026-12-27)
 > Основание: `tz/01-portal-mvp.md`
 > База: каркас Platecoll (Nest.js + Nuxt 3 SSR + PostgreSQL + S3)
 
@@ -48,7 +48,7 @@
 | `listings` | Курсы валют + объявления «продам» (сущности listing НЕТ: статус + `priceRub` на CollectionInstance). **Реализован (задача 06)** | `cbr.service.ts` (курс ЦБ cbr-xml-daily.ru + кэш 24ч в app_settings + fallback), `settings.service.ts` (ручной курс и % админа), `rates.service.ts` (эффективный курс + roundUp2), `rates-public.controller.ts` (публичный GET /api/rates/current), `admin-settings.controller.ts` (GET/PUT /api/admin/settings/rates) |
 | `messages` | Внутренние сообщения пользователь↔пользователь. **Реализован (задача 08)** | `messages.controller.ts` (JwtAuthGuard на всех маршрутах; отправка — ThrottleGuard 10/мин), `messages.service.ts` (права участников, прочтение при открытии thread), `entities/message.entity.ts`; WebSocket не требуется (polling/refresh) |
 | `feedback` | Форма обратной связи (авторизованные). **Реализован (задача 08)** | `feedback.controller.ts` (POST — user с троттлером 5/мин; GET/PATCH — admin JwtAuthGuard+AdminGuard; alias `/api/admin/feedback*` через двойной префикс контроллера), `feedback.service.ts` (запись БД status=new + письмо админу через MailerService; сбой почты не откатывает запись), `dto/feedback.dto.ts` (body ≤4000) |
-| `rarity` | Автопересчёт редкости 0–10 + override админа | `rarity.service.ts` (event-based + ночной full recount) |
+| `rarity` | Автопересчёт редкости 0–10 + override админа. **Реализован (задача 09)** | `rarity.module.ts`, `rarity.service.ts` (формула из `RARITY_CONFIG`; триггер `scheduleRecount` из collections + ночной `fullRecount` 03:00; см. §5.2) |
 | `mailer` | SMTP `sm48.hosting.reg.ru`. **Реализован (задача 07)** | `mailer.service.ts` (nodemailer; env SMTP_HOST/PORT/USER/PASS, MAIL_FROM noreply@platecoll.ru; MAIL_TRANSPORT=console|smtp), `templates.ts` (активация RU/EN). Console-режим (dev/test/e2e без SMTP): письмо JSON в `data/outbox/*.json` + строка в `data/mail.log` |
 | `i18n-content` | Автоперевод контента справочника (ru→en) | `translation.service.ts` (провайдер — см. §7.3), таблица `translations` |
 | `users`, `auth` | Каркасные login/me + **регистрация с подтверждением email (задача 07)**: User расширен (email, emailVerified, avatarFileId, about), токен активации 24ч одноразовый (`email_activation`), вход неактивированного → 403, resend throttled, in-memory троттлер 5/мин (IP+email/login, ThrottleGuard), публичный профиль GET /api/users/:id без email | `auth.service.ts` (register/activate/resendActivation), `throttle.ts`, `dto/register.dto.ts`; `files`, `health` — без изменений |
@@ -80,7 +80,7 @@ erDiagram
 - **CountryGroup / CountryGroupMember** — реестр групп («СНГ», «ЕС», …) и членство; привязка определений атрибутов к группам.
 - **Period** — `id, country_id*, from_year, to_year, title_ru, title_en`. Напр. «1932–1936».
 - **TypeCategory** — `id, slug*, name_ru, name_en, is_system` (системные: гражданский/дипломатический/военный/полиция; админ добавляет свои).
-- **PlateType** — `id, period_id*, type_category_id*, form (rect|square|other, nullable), region (nullable string → в v2 словарь), rarity (0–10, при импорте NULL — решение 2026-12-26), rarity_manual (bool), attrs_jsonb (расширяемые атрибуты по аналитике), reference_file_id (фото-эталон — FK на `file`, в коде `referenceFileId`), slug*, source_ref (источник+страница+якорь, для upsert), imported_at, edited_fields (список полей, правленных вручную)`. Страна наследуется от периода (`country_id` дублированием не хранится — см. architecture-review п.4); фильтрация по стране — через join с Period. Поля «название» у PlateType НЕТ намеренно (решение пользователя: названия типов не переводятся; переводы описаний — задача 10).
+- **PlateType** — `id, period_id*, type_category_id*, form (rect|square|other, nullable), region (nullable string → в v2 словарь), rarity (0–10, NULL до первого авто-пересчёта — «не оценён»; решение 2026-12-26), rarity_manual (bool), attrs_jsonb (расширяемые атрибуты по аналитике), reference_file_id (фото-эталон — FK на `file`, в коде `referenceFileId`), slug*, source_ref (источник+страница+якорь, для upsert), imported_at, edited_fields (список полей, правленных вручную)`. Страна наследуется от периода (`country_id` дублированием не хранится — см. architecture-review п.4); фильтрация по стране — через join с Period. Поля «название» у PlateType НЕТ намеренно (решение пользователя: названия типов не переводятся; переводы описаний — задача 10).
 - **PlateTypeAttributeDef** — реестр определений расширяемых атрибутов (таблица, решение пользователя 2026-12-26): ключ, название ru/en, тип значения, обязательность по группе стран (`country_group_id`), порядок отображения; админ расширяет через UI.
 - **CollectionInstance** — `id, user_id*, plate_type_id*, number (varchar 32), status (in_collection|want|for_exchange|for_sale)*, price_rub (nullable), comment, created_at, updated_at`. CHECK в миграции: `CK_ci_status` (статус из набора), `CK_ci_price_only_for_sale` (цена ≠ NULL только при for_sale), `CK_ci_price_positive` (> 0). Частичный unique-индекс `UQ_collection_instance_in_collection_number` `(plate_type_id, number)` где `status='in_collection'` — backstop гонки после сервисной проверки (23505→409); битый FK (23503) → 400. В PG numeric→string конвертится трансформером entity.
 - **InstancePhoto** — `id, instance_id*, file_id*, sort` (валидация 1–2 на сервисном уровне). Фото — привязка существующих `file.id` (загруженных в хранилище, `inStorage=true`); FK `file_id` без cascade — при удалении экземпляра сервис сначала удаляет его фото.
@@ -152,11 +152,14 @@ erDiagram
 - Темп и отказоустойчивость: пауза ≥1.5с между запросами к одному хосту; ошибка отдельной страницы не роняет джобу (копится в `result.errors` → `stats_jsonb`); недоступное фото не валяет тип (счётчик photosSkipped). После успешного прогона проставляется `last_check_at` (любой режим), `last_import_at` — только apply.
 - Результат: записи каталога + `Translation`-задачи на авто-перевод en.
 
-### 5.2 Редкость
-- Формула авто-расчёта (базовая, уточняется на реализации): `rarity = clamp(10 - floor(log2(owners+1)*2), 0, 10)` — 0 владельцев → 10, рост владельцев снижает балл; точные пороги — в конфиге.
-- Триггеры пересчёта: изменение статусов/удаление экземпляров (асинхронно, post-processing) + ночной полный пересчёт (cron 03:00).
-- Старт: при импорте/создании rarity=NULL (решение 2026-12-26); балл появляется после первого пересчёта (событие появления/исчезновения владельца или ночной recount): «0 владельцев → 10».
-- `rarity_manual=true` — автопересчёт для записи пропускается.
+### 5.2 Редкость (задача 09 — реализовано)
+- Формула: `computeRarity(owners) = clamp(scaleMax − floor(log2(owners+1)×logStep), 0, scaleMax)`; параметры — `RARITY_CONFIG` в `rarity.service.ts` (`scaleMax=10`, `logStep=2`). Канонические значения: owners 0→10, 1→8, 2→7, 3→6. `owners` = число УНИКАЛЬНЫХ пользователей с экземплярами типа в статусе `in_collection` (та же семантика, что `ownersCount` витрины).
+- Старт: при импорте/создании rarity=NULL — «не оценён» (решение 2026-12-26); балл появляется только при пересчёте, «0 владельцев → 10» без пересчёта не срабатывает.
+- Триггеры: `scheduleRecount(typeId)` из collections.service create/update/remove экземпляра (смена состава владельцев in_collection) — микро-очередь через setImmediate с дедупликацией Id (Set), fire-and-forget (ответ HTTP не ждёт), ошибки логируются в Logger (сбой пересчёта не влияет на операции с коллекциями). Ночной полный пересчёт `fullRecount()` в 03:00 по локальному времени слота (setTimeout до ближайших 03:00 + setInterval 24ч — shortcut: @nestjs/schedule нет в зависимостях; заменить на Cron при появлении пакета).
+- `rarity_manual=true` — автопересчёт пропускается (ручной балл сохраняется; override задаётся POST /api/catalog/types/:id/rarity).
+- Без N+1: `recountTypes(ids)` — 1 SELECT типов + 1 GROUP BY COUNT(DISTINCT user_id) по `in_collection`; `fullRecount()` — один агрегирующий запрос по всем типам, включая 0 владельцев (LEFT JOIN); запись — только не-manual типы, у которых rarity отличается от текущего.
+- Сериализация: raw-SELECT SQLite отдаёт boolean-колонку `rarityManual` как 0/1 — catalog.service (getType/getTypes/getPeriod) и rarity.service нормализуют `Boolean(row.rarityManual)` (фикс 0386468); `rarity: null` не затрагивается.
+- Покрытие: unit `apps/backend/test/units/rarity.spec.ts` (11 тестов: формула/clamp, батч recountTypes, fullRecount, очередь scheduleRecount) + мок-триггеры в `test/units/collections.spec.ts`; e2e `e2e/tests/rarity.spec.ts` (AC-10a–d: NULL-старт, первый владелец → 8, второй → 7, override админа не перетирается; асинхронность — poll GET /catalog/types/:slug).
 
 ### 5.3 Валюты (задача 06 — реализовано)
 
@@ -255,7 +258,7 @@ erDiagram
 ## 10. Открытые вопросы (архитектура)
 
 1. **Переводчик**: LibreTranslate self-host (без внешних ключей, качество среднее) vs внешний API (Google/DeepL/Yandex — качество выше, лимиты/оплата)? Рекомендую начать с self-host, заменить при необходимости.
-2. **Формула редкости**: базовая `10 - floor(log2(owners+1)*2)` — устроит? (или задать таблицу порогов: 1 владелец → 10, 2–3 → 9, и т.д.)
+2. ~~**Формула редкости**~~ — решено 2026-12-27 (задача 09): реализована базовая `clamp(10 - floor(log2(owners+1)*2), 0, 10)`; пороги настраиваются через `RARITY_CONFIG` без изменения кода.
 3. ~~Курс «+10%»~~ — решено 2026-12-26: эффективный курс = курс ЦБ × (1 + %/100), дефолт 10%; админ может задать курс вручную и/или изменить процент (таблица `app_settings`).
 4. **MinIO self-host** на том же сервере — ок? (альтернатива: внешний S3, например Selectel/Timeweb).
 5. **GitHub Actions vs ручной деплой** на старте: рекомендую сразу Actions (бесплатно для приватного репо в разумных лимитах).
