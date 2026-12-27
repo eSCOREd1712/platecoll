@@ -8,7 +8,10 @@
     "language": "Interface language",
     "catalog": "Catalog",
     "register": "Sign up",
-    "me": "Account"
+    "me": "Account",
+    "collection": "Collection",
+    "messages": "Messages",
+    "profile": "Profile"
   },
   "actions": {
     "save": "Save",
@@ -43,7 +46,17 @@
     "statusFormer": "former country",
     "statusTerritory": "territory",
     "periodsTitle": "Issuance periods",
-    "noPeriods": "No periods yet"
+    "noPeriods": "No periods yet",
+    "filtersTitle": "Filters",
+    "filterCategory": "Category",
+    "filterRegion": "Region",
+    "filterForm": "Shape",
+    "filterRarity": "Rarity",
+    "filterRarityFrom": "Rarity from",
+    "filterRarityTo": "Rarity to",
+    "filterAny": "Any",
+    "applyFilters": "Show",
+    "resetFilters": "Reset"
   },
   "forms": {
     "rect": "Rectangular",

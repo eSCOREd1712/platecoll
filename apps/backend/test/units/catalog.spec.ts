@@ -215,6 +215,9 @@ describe('CatalogService (mock-репозитории, публичное чте
     expect(res.items).toHaveLength(1);
     expect(res.items[0].slug).toBe('t-1');
     expect(res.items[0].category.slug).toBe('civil');
+    // Задача 15: страна+период в списочном элементе (плотные карточки).
+    expect(res.items[0].country).toEqual({ slug: 'russia', nameRu: 'Россия', nameEn: null });
+    expect(res.items[0].period).toEqual({ titleRu: null, titleEn: null, fromYear: 1830, toYear: 1991 });
   });
 });
 

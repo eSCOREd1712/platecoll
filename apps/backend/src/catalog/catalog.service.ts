@@ -23,6 +23,9 @@ export interface PlateTypeListItem {
   rarityManual: boolean;
   referenceFileId: number | null;
   category: { id: number; slug: string; nameRu: string; nameEn: string };
+  /** Страна через период (задача 15: страна/период мелко на карточках списков). */
+  country: { slug: string; nameRu: string | null; nameEn: string | null } | null;
+  period: { titleRu: string | null; titleEn: string | null; fromYear: number | null; toYear: number | null };
 }
 
 /**
@@ -105,7 +108,9 @@ export class CatalogService {
 
     const qb = this.plateTypes
       .createQueryBuilder('t')
+      .leftJoin(PeriodEntity, 'p', 'p.id = t.periodId')
       .leftJoin(TypeCategoryEntity, 'cat', 'cat.id = t.typeCategoryId')
+      .leftJoin(CountryEntity, 'c', 'c.id = p.countryId')
       .where('t.periodId = :id', { id })
       .orderBy('t.slug', 'ASC');
     const types = await this.selectListFields(qb).getRawMany();
@@ -297,7 +302,15 @@ export class CatalogService {
       .addSelect('cat.id', 'categoryId')
       .addSelect('cat.slug', 'categorySlug')
       .addSelect('cat.nameRu', 'categoryNameRu')
-      .addSelect('cat.nameEn', 'categoryNameEn');
+      .addSelect('cat.nameEn', 'categoryNameEn')
+      // Задача 15: страна+период в списочных ответах — плотные PlateCard.
+      .addSelect('c.slug', 'countrySlug')
+      .addSelect('c.nameRu', 'countryNameRu')
+      .addSelect('c.nameEn', 'countryNameEn')
+      .addSelect('p.titleRu', 'periodTitleRu')
+      .addSelect('p.titleEn', 'periodTitleEn')
+      .addSelect('p.fromYear', 'periodFromYear')
+      .addSelect('p.toYear', 'periodToYear');
   }
 }
 
@@ -319,6 +332,20 @@ function mapTypeListRow(r: RawTypeListRow): PlateTypeListItem {
       slug: String(r.categorySlug),
       nameRu: String(r.categoryNameRu ?? ''),
       nameEn: String(r.categoryNameEn ?? ''),
+    },
+    country:
+      r.countrySlug == null
+        ? null
+        : {
+            slug: String(r.countrySlug),
+            nameRu: r.countryNameRu == null ? null : String(r.countryNameRu),
+            nameEn: r.countryNameEn == null ? null : String(r.countryNameEn),
+          },
+    period: {
+      titleRu: r.periodTitleRu == null ? null : String(r.periodTitleRu),
+      titleEn: r.periodTitleEn == null ? null : String(r.periodTitleEn),
+      fromYear: r.periodFromYear == null ? null : Number(r.periodFromYear),
+      toYear: r.periodToYear == null ? null : Number(r.periodToYear),
     },
   };
 }

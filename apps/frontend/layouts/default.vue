@@ -15,6 +15,10 @@ import LanguageSwitch from '~/components/LanguageSwitch.vue';
  * <ClientOnly>, т.к. /catalog/** и /plates/** кэшируются (swr 60с): SSR-HTML
  * не должен зависеть от cookie auth_logged_in, иначе кэш отдаст чужой вариант
  * шапки. LanguageSwitch/ThemeToggle остаются в SSR (не cookie-зависимы).
+ *
+ * Мобильный адаптив (задача 15): на <640px ссылка «Каталог» НЕ скрыта — она
+ * переносится второй строкой (flex-wrap + order), текст бренда скрывается
+ * (остаётся логотип), кнопки компактные (h-9/py-уменьшенные пады).
  */
 const { isAuthenticated, logout } = useAuth();
 const { title, subtitle } = useBranding();
@@ -27,14 +31,14 @@ const localePath = useLocalePath();
     <header
       class="sticky top-0 z-40 border-b border-slate-200/80 bg-white/80 backdrop-blur-xl transition-colors duration-200 dark:border-slate-800 dark:bg-slate-950/80"
     >
-      <div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
+      <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-2 gap-y-2 px-3 py-3 sm:gap-x-4 sm:px-6 sm:py-4 lg:px-8">
         <button
-          class="flex items-center gap-3 text-left"
+          class="order-1 flex min-w-0 items-center gap-2 text-left sm:gap-3"
           @click="navigateTo(localePath('/'))"
         >
-          <span class="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand-600 text-white shadow-soft">
+          <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-600 text-white shadow-soft sm:h-11 sm:w-11">
             <svg
-              class="h-6 w-6"
+              class="h-5 w-5 sm:h-6 sm:w-6"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -47,8 +51,9 @@ const localePath = useLocalePath();
               />
             </svg>
           </span>
-          <span>
-            <span class="block text-lg font-semibold text-slate-950 dark:text-white">{{ title }}</span>
+          <!-- Текст бренда скрыт на мобильной (<640px): остаётся логотип, хедер компактный. -->
+          <span class="hidden min-w-0 sm:block">
+            <span class="block truncate text-lg font-semibold text-slate-950 dark:text-white">{{ title }}</span>
             <!-- Подзаголовок опционален (env BRAND_SUBTITLE): пустой по умолчанию,
                  не рендерится вовсе — никакого хардкода от сетапа. -->
             <span
@@ -58,16 +63,17 @@ const localePath = useLocalePath();
           </span>
         </button>
 
-        <nav class="hidden items-center gap-1 sm:flex">
+        <!-- Навигация видна на всех ширинах (задача 15): на <640px — вторая строка. -->
+        <nav class="order-3 flex w-full items-center gap-1 sm:order-2 sm:w-auto">
           <NuxtLinkLocale
             to="/catalog"
-            class="rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+            class="rounded-xl px-2.5 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white sm:px-3"
           >
             {{ $t('nav.catalog') }}
           </NuxtLinkLocale>
         </nav>
 
-        <div class="flex items-center gap-2">
+        <div class="order-2 flex items-center gap-1.5 sm:order-3 sm:gap-2">
           <!-- LanguageSwitch — от маршрута/URL, ThemeToggle — client preference
                (локаальная тема): cookie-независимы → остаются в SSR-HTML. -->
           <LanguageSwitch />
@@ -80,7 +86,7 @@ const localePath = useLocalePath();
               <!-- Личный кабинет (задача 12): /me/* под middleware auth. -->
               <NuxtLink
                 to="/me/collection"
-                class="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                class="inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 text-sm sm:h-11 sm:px-3 font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
               >
                 <svg
                   class="h-4 w-4"
@@ -97,7 +103,7 @@ const localePath = useLocalePath();
               </NuxtLink>
               <NuxtLink
                 to="/admin"
-                class="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                class="inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 text-sm sm:h-11 sm:px-3 font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
               >
                 <svg
                   class="h-4 w-4"
@@ -117,7 +123,7 @@ const localePath = useLocalePath();
                 {{ $t('nav.admin') }}
               </NuxtLink>
               <button
-                class="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                class="inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 text-sm sm:h-11 sm:px-3 font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
                 @click="logout"
               >
                 {{ $t('nav.logout') }}
@@ -126,13 +132,13 @@ const localePath = useLocalePath();
             <template v-else>
               <NuxtLinkLocale
                 to="/login"
-                class="inline-flex h-11 items-center rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                class="inline-flex h-9 items-center rounded-xl border border-slate-200 bg-white px-2.5 text-sm sm:h-11 sm:px-3 font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
               >
                 {{ $t('nav.login') }}
               </NuxtLinkLocale>
               <NuxtLinkLocale
                 to="/register"
-                class="inline-flex h-11 items-center rounded-xl bg-brand-600 px-3 text-sm font-medium text-white transition hover:bg-brand-700"
+                class="inline-flex h-9 items-center rounded-xl bg-brand-600 px-2.5 text-sm sm:h-11 sm:px-3 font-medium text-white transition hover:bg-brand-700"
               >
                 {{ $t('nav.register') }}
               </NuxtLinkLocale>

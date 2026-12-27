@@ -15,11 +15,14 @@ defineProps<{
   priceRub?: number | null;
 }>();
 
+// Единая палитра статусов экземпляров (задача 15): в коллекции — синий,
+// хочу — оранжевый, продам — зелёный, в обмен — серый.
+// Синхронизировано со STATUS_BADGES в pages/me/collection.vue.
 const STATUS_CLASSES: Record<string, string> = {
-  in_collection: 'bg-brand-100 text-brand-700 dark:bg-brand-600/20 dark:text-brand-400',
-  want: 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300',
-  for_exchange: 'bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300',
-  for_sale: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200',
+  in_collection: 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300',
+  want: 'bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300',
+  for_sale: 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300',
+  for_exchange: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
 };
 </script>
 

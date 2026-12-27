@@ -8,7 +8,10 @@
     "language": "Язык интерфейса",
     "catalog": "Каталог",
     "register": "Регистрация",
-    "me": "Кабинет"
+    "me": "Кабинет",
+    "collection": "Коллекция",
+    "messages": "Сообщения",
+    "profile": "Профиль"
   },
   "actions": {
     "save": "Сохранить",
@@ -43,7 +46,17 @@
     "statusFormer": "бывшая страна",
     "statusTerritory": "территория",
     "periodsTitle": "Периоды выпуска",
-    "noPeriods": "Периоды пока не заведены"
+    "noPeriods": "Периоды пока не заведены",
+    "filtersTitle": "Фильтры",
+    "filterCategory": "Категория",
+    "filterRegion": "Регион",
+    "filterForm": "Форма",
+    "filterRarity": "Редкость",
+    "filterRarityFrom": "Редкость от",
+    "filterRarityTo": "Редкость до",
+    "filterAny": "Любая",
+    "applyFilters": "Показать",
+    "resetFilters": "Сбросить"
   },
   "forms": {
     "rect": "Прямоугольная",

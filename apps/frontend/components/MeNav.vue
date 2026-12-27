@@ -29,10 +29,12 @@ watch(() => route.fullPath, () => {
   void loadUnread();
 });
 
+// Подписи вкладок через i18n (задача 15, единый стиль с остальным UI);
+// ru-значения совпадают с прежним хардкодом — поведение/тесты не меняются.
 const tabs = [
-  { key: 'collection', label: 'Коллекция', path: '/me/collection' },
-  { key: 'messages', label: 'Сообщения', path: '/me/messages' },
-  { key: 'profile', label: 'Профиль', path: '/me/profile' },
+  { key: 'collection', labelKey: 'nav.collection', path: '/me/collection' },
+  { key: 'messages', labelKey: 'nav.messages', path: '/me/messages' },
+  { key: 'profile', labelKey: 'nav.profile', path: '/me/profile' },
 ] as const;
 </script>
 
@@ -51,7 +53,7 @@ const tabs = [
         : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'"
       :aria-current="props.active === tab.key ? 'page' : undefined"
     >
-      {{ tab.label }}
+      {{ $t(tab.labelKey) }}
       <ClientOnly>
         <span
           v-if="tab.key === 'messages' && unread"

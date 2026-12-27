@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import PlateCard from '~/components/PlateCard.vue';
+import CatalogFilters from '~/components/CatalogFilters.vue';
 import { useLocaleName } from '~/composables/useLocaleName';
 
 /**
- * /catalog/:country/:period (задача 11): страница периода — SSR + SEO.
+ * /catalog/:country/:period (задача 11+15): страница периода — SSR + SEO.
  * Данные: GET /catalog/periods/:id (период + его типы) и GET
  * /catalog/countries/:slug (имя страны для заголовка/навязки). Фильтр types
  * по period принимает только числовой id (slug фильтром не поддерживается),
- * поэтому :period в маршруте — id периода.
+ * поэтому :period в маршруте — id периода. При активных фильтрах (задача 15)
+ * типы берутся из GET /catalog/types?period=…+фильтры (все фильтры поддержаны API).
  */
 const route = useRoute();
 const { t } = useI18n();
@@ -27,6 +29,8 @@ interface TypeListItem {
   region: string | null;
   rarity: number | null;
   category: { slug: string; nameRu: string; nameEn: string };
+  country?: { slug: string; nameRu: string | null; nameEn: string | null } | null;
+  period?: { titleRu: string | null; titleEn: string | null; fromYear: number | null; toYear: number | null } | null;
 }
 
 interface PeriodPageData {
@@ -38,8 +42,18 @@ interface PeriodPageData {
 const countrySlug = computed(() => String(route.params.country ?? ''));
 const periodId = computed(() => String(route.params.period ?? ''));
 
+// Фильтры панели (задача 15): при любом активном типы периода берутся
+// через GET /catalog/types с period+фильтрами вместо нефильтрованного periods/:id.types.
+const FILTER_KEYS = ['q', 'category', 'rarityMin', 'rarityMax', 'region', 'form'] as const;
+const strParam = (key: string): string =>
+  typeof route.query[key] === 'string' ? String(route.query[key]).trim() : '';
+const filters = computed<Record<string, string>>(() =>
+  Object.fromEntries(FILTER_KEYS.map((k) => [k, strParam(k)])),
+);
+const hasFilters = computed(() => FILTER_KEYS.some((k) => filters.value[k]));
+
 const { data, error } = await useAsyncData<PeriodPageData | null>(
-  `period-page-${countrySlug.value}-${periodId.value}`,
+  `period-page-${countrySlug.value}-${periodId.value}-${JSON.stringify(filters.value)}`,
   async () => {
     const api = useApi();
     const [countryRes, periodRes] = await Promise.all([
@@ -51,7 +65,18 @@ const { data, error } = await useAsyncData<PeriodPageData | null>(
         `/catalog/periods/${encodeURIComponent(periodId.value)}`,
       ),
     ]);
-    return { country: countryRes.country, period: periodRes.period, types: periodRes.types };
+    let types = periodRes.types;
+    if (hasFilters.value) {
+      const qs = new URLSearchParams();
+      qs.set('period', periodId.value);
+      for (const key of FILTER_KEYS) {
+        const value = filters.value[key];
+        if (value) qs.set(key, value);
+      }
+      qs.set('limit', '100');
+      types = (await api.request<{ items: TypeListItem[] }>(`/catalog/types?${qs.toString()}`)).items;
+    }
+    return { country: countryRes.country, period: periodRes.period, types };
   },
   { default: () => null },
 );
@@ -116,11 +141,14 @@ useHead({
         {{ yearRange(data.period) }}
       </p>
 
+      <!-- Панель фильтров периода (задача 15): q/категория/редкость/регион/форма. -->
+      <CatalogFilters />
+
       <p
         v-if="data.types.length === 0"
         class="mt-6 rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400"
       >
-        {{ $t('common.empty') }}
+        {{ hasFilters ? $t('catalog.searchEmpty') : $t('common.empty') }}
       </p>
 
       <div

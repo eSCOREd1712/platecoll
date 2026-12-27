@@ -21,7 +21,7 @@ function switchTo(code: 'ru' | 'en'): void {
       :key="lang"
       type="button"
       :aria-pressed="locale === lang"
-      class="rounded-lg px-2.5 py-1.5 text-xs font-medium uppercase transition"
+      class="rounded-lg px-2 py-1 text-xs font-medium uppercase transition sm:px-2.5 sm:py-1.5"
       :class="
         locale === lang
           ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white'

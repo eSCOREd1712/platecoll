@@ -21,7 +21,7 @@ const loc = useLocaleName();
 <template>
   <NuxtLinkLocale
     :to="`/catalog/${country.slug}`"
-    class="surface-card group flex items-center justify-between gap-3 p-5 transition hover:border-brand-500/60 hover:shadow-soft"
+    class="surface-card group flex items-center justify-between gap-3 p-4 transition hover:border-brand-500/60 hover:shadow-soft"
   >
     <div class="min-w-0">
       <h3 class="truncate text-base font-semibold text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
@@ -42,11 +42,12 @@ const loc = useLocaleName();
         </span>
       </div>
     </div>
+    <!-- Счётчик типов бейджем (задача 15, плотные карточки по образцу colnect/ucoin). -->
     <span
-      class="shrink-0 rounded-xl bg-brand-50 px-3 py-2 dark:bg-brand-600/10"
+      class="inline-flex shrink-0 items-center rounded-full bg-brand-50 px-3 py-1.5 dark:bg-brand-600/10"
       :aria-label="$t('catalog.typesAria')"
     >
-      <span class="block text-lg font-bold text-brand-600 dark:text-brand-400">
+      <span class="text-base font-bold text-brand-600 dark:text-brand-400">
         {{ country.typesCount }}
       </span>
     </span>

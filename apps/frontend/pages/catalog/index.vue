@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import CountryCard from '~/components/CountryCard.vue';
 import PlateCard from '~/components/PlateCard.vue';
+import CatalogFilters from '~/components/CatalogFilters.vue';
 
 /**
- * /catalog (задача 11): список стран (GET /catalog/countries со счётчиками)
- * ИЛИ выдача поиска по типам при ?q=*** (GET /catalog/types?q=***
- * с главной). SSR + SEO (useHead title/description).
+ * /catalog (задача 11+15): список стран (GET /catalog/countries со счётчиками)
+ * ИЛИ выдача фильтрованного GET /catalog/types при любом активном фильтре
+ * (q-поиск с главной, категория/редкость/регион/форма — панель CatalogFilters,
+ * все фильтры поддержаны TypeFilterQueryDto). SSR + SEO (useHead title/desc).
  */
 const route = useRoute();
 const { t } = useI18n();
@@ -25,6 +27,8 @@ interface TypeListItem {
   region: string | null;
   rarity: number | null;
   category: { slug: string; nameRu: string; nameEn: string };
+  country?: { slug: string; nameRu: string | null; nameEn: string | null } | null;
+  period?: { titleRu: string | null; titleEn: string | null; fromYear: number | null; toYear: number | null } | null;
 }
 
 interface TypeListResponse {
@@ -32,9 +36,14 @@ interface TypeListResponse {
   total: number;
 }
 
-const q = computed(() =>
-  typeof route.query.q === 'string' ? route.query.q.trim() : '',
+// Активные фильтры → режим выдачи типов (иначе — список стран).
+const FILTER_KEYS = ['q', 'category', 'rarityMin', 'rarityMax', 'region', 'form'] as const;
+const strParam = (key: string): string =>
+  typeof route.query[key] === 'string' ? String(route.query[key]).trim() : '';
+const filters = computed<Record<string, string>>(() =>
+  Object.fromEntries(FILTER_KEYS.map((k) => [k, strParam(k)])),
 );
+const hasFilters = computed(() => FILTER_KEYS.some((k) => filters.value[k]));
 
 const { data: countries, error: countriesError } = await useAsyncData<CountryRow[]>(
   'countries-list',
@@ -42,25 +51,21 @@ const { data: countries, error: countriesError } = await useAsyncData<CountryRow
   { default: () => [] },
 );
 
-// Поиск кейширован по запросу (ключ включает q) — разный ?q=*** разные записи.
+// Выдача кейширована полным набором параметров (ключ включает все фильтры).
 const { data: search } = await useAsyncData<TypeListResponse | null>(
-  `type-search-${q.value || 'none'}`,
-  async () =>
-    q.value
-      ? api.request<TypeListResponse>(
-          `/catalog/types?q=${encodeURIComponent(q.value)}&limit=100`,
-        )
-      : null,
+  `type-search-${JSON.stringify(filters.value)}`,
+  async () => {
+    if (!hasFilters.value) return null;
+    const qs = new URLSearchParams();
+    for (const key of FILTER_KEYS) {
+      const value = filters.value[key];
+      if (value) qs.set(key, value);
+    }
+    qs.set('limit', '100');
+    return api.request<TypeListResponse>(`/catalog/types?${qs.toString()}`);
+  },
   { default: () => null },
 );
-
-const localePath = useLocalePath();
-const searchInput = ref(q.value);
-function submitSearch(): void {
-  const value = searchInput.value.trim();
-  // localePath — сохранение /en-префикса при внутреннем переходе.
-  void navigateTo(localePath(value ? { path: '/catalog', query: { q: value } } : { path: '/catalog' }));
-}
 
 useHead({
   title: () => t('catalog.title'),
@@ -74,28 +79,11 @@ useHead({
       {{ $t('catalog.title') }}
     </h1>
 
-    <form
-      class="mt-4 flex gap-2"
-      role="search"
-      @submit.prevent="submitSearch"
-    >
-      <input
-        v-model="searchInput"
-        type="search"
-        class="input-base"
-        :placeholder="$t('home.searchPlaceholder')"
-        :aria-label="$t('home.searchPlaceholder')"
-      >
-      <button
-        type="submit"
-        class="btn-primary shrink-0"
-      >
-        {{ $t('home.searchButton') }}
-      </button>
-    </form>
+    <!-- Панель фильтров (задача 15): q + категория/редкость/регион/форма. -->
+    <CatalogFilters />
 
-    <!-- Режим поиска: карточки найденных типов. -->
-    <template v-if="q">
+    <!-- Режим выдачи типов: любой активный фильтр. -->
+    <template v-if="hasFilters">
       <div class="mt-6 flex items-baseline justify-between gap-3">
         <h2 class="text-lg font-semibold text-slate-950 dark:text-white">
           {{ $t('catalog.searchResults') }}
@@ -105,7 +93,7 @@ useHead({
         </h2>
         <NuxtLinkLocale
           to="/catalog"
-          class="text-sm text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
+          class="text-sm text-brand-600 transition hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
         >
           ← {{ $t('catalog.title') }}
         </NuxtLinkLocale>

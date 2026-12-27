@@ -74,7 +74,7 @@ function tabCount(key: 'owners' | 'want' | 'sale'): number {
     >
       <p
         v-if="showcase.owners.length === 0"
-        class="col-span-full rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400"
+        class="col-span-full rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400"
       >
         {{ $t('showcase.empty') }}
       </p>
@@ -82,7 +82,7 @@ function tabCount(key: 'owners' | 'want' | 'sale'): number {
         v-for="user in showcase.owners"
         :key="user.userId"
         :to="`/users/${user.userId}`"
-        class="surface-card flex items-center gap-3 p-3 transition hover:border-brand-500/60"
+        class="surface-card flex items-center gap-3 p-3 transition hover:border-brand-500/60 hover:shadow-soft"
       >
         <span
           class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-100 text-sm font-semibold text-brand-700 dark:bg-brand-600/20 dark:text-brand-400"
@@ -103,7 +103,7 @@ function tabCount(key: 'owners' | 'want' | 'sale'): number {
     >
       <p
         v-if="showcase.want.length === 0"
-        class="col-span-full rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400"
+        class="col-span-full rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400"
       >
         {{ $t('showcase.empty') }}
       </p>
@@ -111,7 +111,7 @@ function tabCount(key: 'owners' | 'want' | 'sale'): number {
         v-for="user in showcase.want"
         :key="user.userId"
         :to="`/users/${user.userId}`"
-        class="surface-card flex items-center gap-3 p-3 transition hover:border-brand-500/60"
+        class="surface-card flex items-center gap-3 p-3 transition hover:border-brand-500/60 hover:shadow-soft"
       >
         <span
           class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-100 text-sm font-semibold text-brand-700 dark:bg-brand-600/20 dark:text-brand-400"
@@ -132,7 +132,7 @@ function tabCount(key: 'owners' | 'want' | 'sale'): number {
     >
       <p
         v-if="showcase.sale.length === 0"
-        class="col-span-full rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400"
+        class="col-span-full rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400"
       >
         {{ $t('showcase.empty') }}
       </p>

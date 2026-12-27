@@ -2,25 +2,47 @@
 import { useLocaleName } from '~/composables/useLocaleName';
 
 /**
- * PlateCard — карточка типа номера в списках каталога (задача 11).
- * Эталонного фото в списочных ответах нет (только referenceFileId без fileKey),
- * поэтому карточка текстовая: регион/slug + категория + rarity-бейдж.
+ * PlateCard — карточка типа номера в списках каталога (задача 11; плотная
+ * версия — задача 15). Эталонного фото в списочных ответах нет (только
+ * referenceFileId без fileKey), поэтому карточка текстовая: регион/slug +
+ * категория + rarity-бейдж (число или «не оценён») + страна/период мелко
+ * (поля country/period добавлены в GET /catalog/types задачей 15).
  */
 interface PlateTypeItem {
   slug: string;
   region: string | null;
   rarity: number | null;
   category: { slug: string; nameRu: string; nameEn: string };
+  country?: { slug: string; nameRu: string | null; nameEn: string | null } | null;
+  period?: { titleRu: string | null; titleEn: string | null; fromYear: number | null; toYear: number | null } | null;
 }
 
-defineProps<{ item: PlateTypeItem }>();
+const props = defineProps<{ item: PlateTypeItem }>();
 const loc = useLocaleName();
+
+/** «Страна · период» (период — заголовок или годовой диапазон), одной строкой. */
+const meta = computed(() => {
+  const parts: string[] = [];
+  const c = props.item.country;
+  if (c) parts.push(loc(c.nameRu, c.nameEn) || c.slug);
+  const p = props.item.period;
+  if (p) {
+    let label = loc(p.titleRu, p.titleEn);
+    if (!label) {
+      if (p.fromYear != null && p.toYear != null) label = `${p.fromYear}–${p.toYear}`;
+      else if (p.fromYear != null) label = `${p.fromYear}–…`;
+      else if (p.toYear != null) label = `…–${p.toYear}`;
+    }
+    if (label) parts.push(label);
+  }
+  return parts.join(' · ');
+});
 </script>
 
 <template>
   <NuxtLinkLocale
     :to="`/plates/${item.slug}`"
-    class="surface-card group flex flex-col gap-3 p-5 transition hover:border-brand-500/60 hover:shadow-soft"
+    class="surface-card group flex flex-col gap-2 p-4 transition hover:border-brand-500/60 hover:shadow-soft"
   >
     <div class="flex items-start justify-between gap-3">
       <h3 class="text-base font-semibold text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
@@ -40,6 +62,13 @@ const loc = useLocaleName();
     </div>
     <p class="text-sm text-slate-500 dark:text-slate-400">
       {{ loc(item.category.nameRu, item.category.nameEn) }}
+    </p>
+    <!-- Страна/период мелко (задача 15): пусто, если поля не пришли из API. -->
+    <p
+      v-if="meta"
+      class="text-xs text-slate-400 dark:text-slate-500"
+    >
+      {{ meta }}
     </p>
   </NuxtLinkLocale>
 </template>
