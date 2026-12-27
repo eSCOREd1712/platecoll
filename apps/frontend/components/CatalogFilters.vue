@@ -96,18 +96,13 @@ function reset(): void {
     <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
       <!-- q-поиск: широкая ячейка (placeholder как на главной). -->
       <div class="sm:col-span-2 lg:col-span-3">
-        <label
-          for="flt-q"
-          class="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400"
-        >
-          {{ $t('home.searchPlaceholder') }}
-        </label>
         <input
           id="flt-q"
           v-model="q"
           type="search"
           class="input-compact"
           :placeholder="$t('home.searchPlaceholder')"
+          :aria-label="$t('home.searchPlaceholder')"
           maxlength="100"
         >
       </div>
