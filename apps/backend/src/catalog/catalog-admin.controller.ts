@@ -26,6 +26,7 @@ import {
   UpdateCountryGroupDto,
 } from './dto/country-group.dto';
 import { CreateAttributeDefDto, UpdateAttributeDefDto } from './dto/attribute-def.dto';
+import { BulkIdsDto, BulkRarityDto } from './dto/bulk.dto';
 
 interface AdminRequest {
   user: { id: number };
@@ -83,6 +84,22 @@ export class CatalogAdminController {
   @Post('types')
   createType(@Body() dto: CreatePlateTypeDto, @Request() req: AdminRequest) {
     return this.admin.createPlateType(dto, req.user.id);
+  }
+
+  // ---- Bulk (задача 20) ----
+  // ВАЖНО: объявлены ДО 'types/:id' — иначе express-маршрутизация перехватит
+  // literal-сегмент 'bulk' как :id и получит NaN/404 вместо bulk-обработки.
+
+  /** Bulk ручная редкость: до 500 типов одним запросом; override=true по умолчанию. */
+  @Post('types/rarity/bulk')
+  bulkSetRarity(@Body() dto: BulkRarityDto, @Request() req: AdminRequest) {
+    return this.admin.bulkSetRarity(dto, req.user.id);
+  }
+
+  /** Bulk удаление: только типы без экземпляров; занятые → 409 {blocked}. */
+  @Delete('types/bulk')
+  bulkDeleteTypes(@Body() dto: BulkIdsDto, @Request() req: AdminRequest) {
+    return this.admin.bulkDeleteTypes(dto, req.user.id);
   }
 
   @Patch('types/:id')

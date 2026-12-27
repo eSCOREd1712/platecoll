@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, FindOptionsWhere, Repository } from 'typeorm';
+import { DataSource, FindOptionsWhere, In, Repository } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { CountryEntity } from './entities/country.entity';
 import { PeriodEntity } from './entities/period.entity';
@@ -21,6 +21,14 @@ import { CreatePlateTypeDto, UpdatePlateTypeDto } from './dto/plate-type.dto';
 import { CreateTypeCategoryDto, UpdateTypeCategoryDto } from './dto/type-category.dto';
 import { CreateCountryGroupDto, UpdateCountryGroupDto } from './dto/country-group.dto';
 import { CreateAttributeDefDto, UpdateAttributeDefDto } from './dto/attribute-def.dto';
+import { BulkIdsDto, BulkRarityDto } from './dto/bulk.dto';
+import {
+  validateBulkIds,
+  validateBulkRarityItems,
+  validateBulkSize,
+  type BulkProblem,
+} from './bulk.util';
+import { CollectionInstanceEntity } from '../collections/entities/collection-instance.entity';
 import { IMPORT_MANAGED_FIELDS } from '../import/import-apply.service';
 
 /**
@@ -265,6 +273,128 @@ export class CatalogAdminService {
     const saved = await this.plateTypes.save(type);
     await this.audit.log(actorId, 'set_rarity', 'plate_type', id, { rarity });
     return saved;
+  }
+
+  // ---- Bulk-операции (задача 20) ----
+
+  /**
+   * POST /api/catalog/admin/types/rarity/bulk — ручная редкость батчем (до 500).
+   * override по умолчанию true → rarity + rarity_manual=true; override=false →
+   * только снять rarity_manual (rarity НЕ трогаем — минимальное решение задачи 20:
+   * автопересчёт задачи 09 снова берёт тип под контроль).
+   * Валидация elements → 400 со списком проблемных id (батч целиком, без частичных
+   * успехов); несуществующие id — не ошибка, а поле notFound. Аудит — ОДНА запись
+   * на батч (ids+values в detailsJsonb). Транзакция на батч.
+   */
+  async bulkSetRarity(
+    dto: BulkRarityDto,
+    actorId: number,
+  ): Promise<{ updated: number; notFound: number[] }> {
+    const sizeError = validateBulkSize(dto.items?.length ?? 0);
+    if (sizeError) throw new BadRequestException(sizeError);
+    const override = dto.override ?? true;
+    const problems: BulkProblem[] = validateBulkRarityItems(dto.items, { requireRarity: override });
+    if (problems.length > 0) {
+      throw new BadRequestException({
+        message: `Батч отклонён: проблемных элементов ${problems.length}`,
+        problems,
+      });
+    }
+
+    // Дубли id в батче: последнее значение побеждает (Map сохраняет порядок вставки).
+    const valueById = new Map<number, number | undefined>();
+    for (const item of dto.items) valueById.set(item.id as number, item.rarity as number | undefined);
+    const ids = [...valueById.keys()];
+
+    const result = await this.dataSource.transaction(async (manager) => {
+      const repo = manager.getRepository(PlateTypeEntity);
+      const found = await repo.find({ where: { id: In(ids) }, select: ['id'] });
+      const foundIds = new Set(found.map((t) => t.id));
+      const notFound = ids.filter((id) => !foundIds.has(id));
+      let updated = 0;
+      for (const id of ids) {
+        if (!foundIds.has(id)) continue;
+        const patch: Partial<PlateTypeEntity> = override
+          ? { rarity: valueById.get(id) as number, rarityManual: true }
+          : { rarityManual: false };
+        const res = await repo.update(id, patch);
+        updated += res.affected ?? 0;
+      }
+      return { updated, notFound };
+    });
+
+    await this.audit.log(actorId, 'bulk_set_rarity', 'plate_type', null, {
+      override,
+      items: dto.items,
+      updated: result.updated,
+      notFound: result.notFound,
+    });
+    return result;
+  }
+
+  /**
+   * DELETE /api/catalog/admin/types/bulk — удаление типов батчем (до 500).
+   * Занятость проверяется по collection_instance.plateTypeId (единственная внешняя
+   * ссылка на plate_type в схеме). Если среди ids есть занятые — свободные всё равно
+   * удаляются (явное решение задачи 20 п.4: «остальные удалить»), а ответ — 409 со
+   * списком blocked + deleted/notFound для прозрачного состояния клиента.
+   * Транзакция гарантирует всё-или-ничего для самих удалений (гонка FK → откат).
+   */
+  async bulkDeleteTypes(
+    dto: BulkIdsDto,
+    actorId: number,
+  ): Promise<{ deleted: number; notFound: number[] }> {
+    const sizeError = validateBulkSize(dto.ids?.length ?? 0);
+    if (sizeError) throw new BadRequestException(sizeError);
+    const problems: BulkProblem[] = validateBulkIds(dto.ids);
+    if (problems.length > 0) {
+      throw new BadRequestException({
+        message: `Батч отклонён: проблемных элементов ${problems.length}`,
+        problems,
+      });
+    }
+    const ids = [...new Set(dto.ids as number[])];
+
+    const outcome = await this.dataSource.transaction(async (manager) => {
+      const repo = manager.getRepository(PlateTypeEntity);
+      const found = await repo.find({ where: { id: In(ids) }, select: ['id', 'slug'] });
+      const foundIds = found.map((t) => t.id);
+      const notFound = ids.filter((id) => !foundIds.includes(id));
+
+      let blocked: number[] = [];
+      if (foundIds.length > 0) {
+        const rows = await manager
+          .getRepository(CollectionInstanceEntity)
+          .createQueryBuilder('ci')
+          .select('ci.plateTypeId', 'plateTypeId')
+          .where('ci.plateTypeId IN (:...ids)', { ids: foundIds })
+          .groupBy('ci.plateTypeId')
+          .getRawMany<{ plateTypeId: number }>();
+        blocked = rows.map((r) => Number(r.plateTypeId));
+      }
+
+      const deleted = foundIds.filter((id) => !blocked.includes(id));
+      if (deleted.length > 0) {
+        await repo.delete({ id: In(deleted) });
+      }
+      return { deleted, blocked, notFound };
+    });
+
+    await this.audit.log(actorId, 'bulk_delete_plate_type', 'plate_type', null, {
+      requested: ids,
+      deleted: outcome.deleted,
+      blocked: outcome.blocked,
+      notFound: outcome.notFound,
+    });
+    if (outcome.blocked.length > 0) {
+      throw new ConflictException({
+        message: 'Не удалены: типы используются экземплярами коллекций',
+        blocked: outcome.blocked,
+        deleted: outcome.deleted,
+        notFound: outcome.notFound,
+      });
+    }
+    return { deleted: outcome.deleted.length, notFound: outcome.notFound };
   }
 
   // ---- Группы стран ----
