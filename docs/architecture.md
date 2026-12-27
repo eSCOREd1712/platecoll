@@ -1,7 +1,7 @@
 # Архитектура — Портал коллекционеров автомобильных номеров (platecoll)
 
 > Статус: черновик v1 (на подтверждении)
-> Дата: 2026-12-26 (обновлён под задачу 04 — модуль import, 2026-12-27)
+> Дата: 2026-12-26 (обновлён под задачи 04–06: import, коллекции, курсы валют; 2026-12-27)
 > Основание: `tz/01-portal-mvp.md`
 > База: каркас Platecoll (Nest.js + Nuxt 3 SSR + PostgreSQL + S3)
 
@@ -45,7 +45,7 @@
 | `catalog` | Справочник: страны, периоды, типы, категории типов, группы стран, определения атрибутов, фото-эталон. **Реализован (задача 03)** | `entities/`, `catalog.service.ts` (публичное чтение, витрина без N+1), `catalog.controller.ts`, `catalog-admin.controller.ts` + `catalog-admin.service.ts` (admin CRUD под JwtAuthGuard+AdminGuard, мутации в audit_log), `type-filters.ts` (сборка фильтров списка типов), `slug.util.ts` (транслит-slug) |
 | `import` | Парсер-импорт worldlicenseplates (полный) + avtonomer/francoplaque (заготовки) | **Реализован (задача 04)**: `import-admin.controller.ts` (CRUD источников + запуск/статусы джоб, JwtAuthGuard+AdminGuard, audit_log), `import-source.service.ts` (источники + SSRF-whitelist хостов), `import-job.service.ts` (claim/heartbeat/восстановление), `import-runner.service.ts` (единственный воркер слота), `import-apply.service.ts` (upsert в каталог), `safe-fetch.ts` (SSRF-guard), `wlp-parser.ts` + `adapters/*`; «проверить ресурс» = dry-run, без авто-отслеживания |
 | `collections` | Личные коллекции: CRUD экземпляров (owner-only), публичные агрегаты, фото 1–2, аудит. **Реализован (задача 05)** | `collections.controller.ts` (JwtAuthGuard, `@Public` только на GET), `collections.service.ts`, `dto/instance.dto.ts`, `entities/collection-instance.entity.ts`, `entities/instance-photo.entity.ts` |
-| `listings` | Отображение/конверсия объявлений «продам» (сущности listing НЕТ: статус + `priceRub` на CollectionInstance) | `cbr.service.ts` (курс ЦБ + кэш), `settings.service.ts` (ручной курс и % админа) |
+| `listings` | Курсы валют + объявления «продам» (сущности listing НЕТ: статус + `priceRub` на CollectionInstance). **Реализован (задача 06)** | `cbr.service.ts` (курс ЦБ cbr-xml-daily.ru + кэш 24ч в app_settings + fallback), `settings.service.ts` (ручной курс и % админа), `rates.service.ts` (эффективный курс + roundUp2), `rates-public.controller.ts` (публичный GET /api/rates/current), `admin-settings.controller.ts` (GET/PUT /api/admin/settings/rates) |
 | `messages` | Внутренние сообщения пользователь↔пользователь | `message.entity.ts`, WebSocket не требуется (polling/refresh) |
 | `feedback` | Форма обратной связи (авторизованные) | сохранение в БД + письмо админу |
 | `rarity` | Автопересчёт редкости 0–10 + override админа | `rarity.service.ts` (event-based + ночной full recount) |
@@ -88,7 +88,7 @@ erDiagram
 - **FeedbackMessage** — `id, user_id*, body, status (new|done), emailed_at, created_at`.
 - **EmailActivation** — `id, user_id*, token*, expires_at, used_at`.
 - **Translation** — `id, entity (country|plate_type|...), entity_id, field, lang (en), value, source (auto|manual)` — заполняется авто-переводом, админ может править (source=manual).
-- **AppSettings** — `key (pk), value, updated_by, updated_at` — настройки валюты: `rate_usd_manual`, `rate_eur_manual` (override автокурса), `rate_margin_percent` (дефолт 10). Ручной курс приоритетнее ЦБ; % применяется всегда; меняется в админке без перезапуска.
+- **AppSettings** — `key (pk), value, updated_by, updated_at` — настройки валюты: `rate_usd_manual`, `rate_eur_manual` (override автокурса; значение null/негатив/мусор → строка удаляется = автокурс ЦБ), `rate_margin_percent` (дефолт 10). Ручной курс приоритетнее ЦБ; % применяется всегда; меняется в админке без перезапуска. Тот же механизм — кэш курсов ЦБ: `rate_usd_cbr`, `rate_eur_cbr`, `rate_cbr_updated_at` (TTL 24ч).
 - **ImportJob** — `id, source_id*, params_jsonb, mode (dry_run|apply), status (queued|running|done|failed), stats_jsonb, created_by, created_at, finished_at, heartbeat_at (последний heartbeat воркера; для детекта осиротевших running-джоб при старте слота)`.
 - **ImportSource** — `id, name, url, adapter (worldlicenseplates|francoplaque|avtonomer|fixture), enabled, last_check_at, last_import_at, notes` — управляемый админом список референсов (добавить/отключить); авто-отслеживание изменений источников не ведётся. `fixture` — локальный HTML без HTTP (детерминированная проверка AC-11).
 
@@ -116,7 +116,8 @@ erDiagram
 | GET/POST | `/api/messages` | user | входящие/исходящие/отправка |
 | POST | `/api/feedback` | user | обратная связь (БД + email админу) |
 | GET | `/api/admin/feedback` | admin | список фидбеков |
-| GET | `/api/rates/current` | публично | текущий курс ЦБ (кэш) |
+| GET | `/api/rates/current` | публично | эффективные курсы `{usd, eur, updatedAt, marginPercent}` (null — курс недоступен) |
+| GET/PUT | `/api/admin/settings/rates` | admin (JwtAuthGuard+AdminGuard) | чтение настроек+эффективных курсов / правка ручного курса и % (DTO camelCase: rateUsdManual/rateEurManual/rateMarginPercent; null = сброс override → строка удаляется); мутация → audit_log |
 
 Витрина по типу (`CatalogService.getType`) НЕ дублируется в модуле collections. Публичные агрегаты пользователя (`GET /api/collections?userId=`) собираются за два запроса (instances + photos одним `IN`), без N+1.
 
@@ -148,11 +149,14 @@ erDiagram
 - Старт: при импорте/создании rarity=NULL (решение 2026-12-26); балл появляется после первого пересчёта (событие появления/исчезновения владельца или ночной recount): «0 владельцев → 10».
 - `rarity_manual=true` — автопересчёт для записи пропускается.
 
-### 5.3 Валюты
-- Цена хранится только в RUB (`price_rub`).
-- Курс: `cbr.service.ts` тянет дневной курс ЦБ (XML/JSON API), кэш в памяти + диск на 24 ч; при недоступности — последний кэш.
-- **Админ-настройки (таблица `app_settings`)**: `rate_usd_manual`, `rate_eur_manual` (override автозагрузки, приоритет выше ЦБ), `rate_margin_percent` (процент к курсу, дефолт 10). Ручной курс админа применяется и при недоступности ЦБ.
-- Отображение: `price_currency = price_rub / (эффективный_курс)`, где `эффективный_курс = (курс_админа | курс_ЦБ) × (1 + %/100)`; дефолт — курс ЦБ + 10% (семантика подтверждена пользователем 2026-12-26). Округление — вверх, до целых/копеек по валюте.
+### 5.3 Валюты (задача 06 — реализовано)
+
+- Цена хранится только в RUB (`price_rub`). **Конвертация на бэке не делается**: витрина отдаёт `sale[].priceRub`, формулу пересчёта применяет фронт (`PriceTag`, задачи 11/12): `price_usd = ceil2(priceRub / rates.usd)`, `price_eur = ceil2(priceRub / rates.eur)` — каноническая формула для фронта.
+- **Эффективный курс** = `(rate_manual | кэш ЦБ) × (1 + marginPercent/100)`, округление **вверх** до 2 знаков (`roundUp2`; сначала ×100 → toFixed(6) — защита от float-погрешностей 90×1.1=99.000…01). Приоритет: ручной курс админа > автокурс ЦБ; margin применяется всегда. Если нет ни ручного, ни кэша ЦБ — `null` (фронт показывает только RUB).
+- **CbrService**: источник `https://www.cbr-xml-daily.ru/daily_json.js`; кэш в `app_settings` — ключи `rate_usd_cbr`, `rate_eur_cbr`, `rate_cbr_updated_at` (TTL 24ч, переживает рестарты и оба слота blue/green) + in-memory кэш перед БД; ЦБ не дёргается на каждый запрос. При недоступности/битом ответе ЦБ — **fallback на последний кэш** (даже протухший); кэша нет и ЦБ недоступен → null (ручной override при этом работает).
+- **Админ-настройки (таблица `app_settings`)**: `rate_usd_manual`, `rate_eur_manual` (override автозагрузки, приоритет выше ЦБ), `rate_margin_percent` (процент к курсу, дефолт 10). GET/PUT `/api/admin/settings/rates` под JwtAuthGuard+AdminGuard, мутация → `audit_log` (update/app_setting).
+- **Сброс override**: PUT со значением `null` → строка `app_setting` **удаляется** (колонка `value NOT NULL`; отсутствие строки = автокурс ЦБ). Нечисловое/неположительное значение при чтении тоже трактуется как сброшенный override.
+- Покрытие: unit `apps/backend/test/units/rates.spec.ts` (19 тестов, мок fetch ЦБ); e2e `e2e/tests/sale-price-conversion.spec.ts` (курсы/приоритет/округление, API-стиль) и `e2e/tests/showcase-sections.spec.ts` (витрина owners/want/sale, уникальность владельцев, цена в sale[] через API задачи 05).
 
 ### 5.4 i18n
 - Интерфейс: `@nuxtjs/i18n`, дефолт `ru` без префикса, EN — префикс `/en`. Словари в репозитории.

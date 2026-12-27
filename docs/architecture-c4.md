@@ -24,7 +24,7 @@ C4Context
     System_Ext(wlp, "worldlicenseplates.com", "Источник структуры и наполнения справочника (парсинг)")
     System_Ext(fp, "francoplaque.fr", "Доп. источник по странам Европы")
     System_Ext(an, "avtonomer.net", "Источник по советским номерам")
-    System_Ext(cbr, "API ЦБ РФ", "Дневной курс USD/EUR")
+    System_Ext(cbr, "cbr-xml-daily.ru", "Дневной курс USD/EUR (daily_json.js)")
     System_Ext(tr, "Сервис перевода", "Машинный перевод ru→en (self-host или внешний — открытый вопрос)")
     System_Ext(mail, "SMTP sm48.hosting.reg.ru", "Письма: активация email, обратная связь")
 
@@ -96,7 +96,7 @@ C4Component
         Component(catalog, "CatalogModule", "Nest module — реализован (задача 03)", "Страны, периоды, типы, категории, группы стран, определения атрибутов, фото-эталон (referenceFileId); catalog.service (публичное чтение + витрина без N+1), catalog-admin.service/controller (CRUD под AdminGuard, audit_log), type-filters, slug.util")
         Component(import, "ImportModule", "Nest module — реализован (задача 04)", "Источники: admin-CRUD (import-admin.controller, audit_log) + SSRF-whitelist хостов включённых (import-source.service). Джобы: POST → 202, claim условным UPDATE, heartbeat 10с, осиротевшие running→queued при старте слота (heartbeat < 90с) (import-job.service + import-runner.service, поллинг 2с). safe-fetch: whitelist/DNS/IP-запрет (все адреса all:true + пин проверенных IP через undici Agent connect.lookup), redirect manual с перепроверкой hop'ов, 15с, 4/10 МБ, ≥1.5с на хост. Парсеры: wlp-parser (worldlicenseplates полный) + stub-адаптеры avtonomer/francoplaque + fixture (локальный HTML, AC-11). apply: upsert страна slug / период (countryId,from,to) / тип sourceRef; edited_fields не перетираются (updatePlateType дописывает реально изменённые managed-поля в editedFields); rarity=NULL; фото dedup sha256")
         Component(collections, "CollectionsModule", "Nest module — реализован (задача 05)", "Экземпляры: номер (непустой ≤32), фото 1-2 без дубликатов (валидация до save — 400 без побочных эффектов), статусы; уникальность 'в коллекции' (409 + partial index); owner-only 403; публичные агрегаты GET /api/collections?userId= (без N+1); два контроллера: instances (JWT-мутации) + collections (@Public GET)")
-        Component(listings, "ListingsModule", "Nest module", "Объявления 'продам': цена RUB; эффективный курс = (курс админа | курс ЦБ) × (1 + %), % дефолт 10; настройки в app_settings")
+        Component(listings, "ListingsModule", "Nest module — реализован (задача 06)", "Курсы валют + объявления 'продам': cbr.service (cbr-xml-daily.ru, кэш 24ч в app_settings, fallback), settings.service (ручной курс/%, сброс null → удаление строки), rates.service (эффективный курс = (manual|ЦБ)×(1+margin%), ceil2), rates-public.controller (GET /api/rates/current публично), admin-settings.controller (GET/PUT /api/admin/settings/rates, audit); конвертация цены — на фронте (PriceTag): ceil2(priceRub / курс)")
         Component(rarity, "RarityModule", "Nest service", "Автопересчёт 0-10 по владельцам; override админа; ночной recount")
         Component(messages, "MessagesModule", "Nest module", "Внутренние сообщения, контекст типа/экземпляра")
         Component(feedback, "FeedbackModule", "Nest module", "Форма авторизованным: БД + письмо админу")
