@@ -10,12 +10,14 @@ definePageMeta({
 interface PublicUser {
   id: number;
   login: string;
+  /** GET /users отдаёт поле email (Omit<UserEntity,'passwordHash'>) — предзаполнение формы правки. */
+  email: string | null;
   role: 'admin' | 'user';
   createdAt: string;
   updatedAt: string;
 }
 interface CreateUserRequest { login: string; email?: string; password: string; role?: 'admin' | 'user'; }
-interface UpdateUserRequest { login?: string; password?: string; role?: 'admin' | 'user'; }
+interface UpdateUserRequest { login?: string; email?: string; password?: string; role?: 'admin' | 'user'; }
 
 const api = useApi();
 const { user: currentUser } = useAuth();
@@ -29,6 +31,8 @@ const form = ref<CreateUserRequest>({ login: '', email: '', password: '', role: 
 const formError = ref<string | null>(null);
 const saving = ref(false);
 const deletingId = ref<number | null>(null);
+/** Юзер в модалке подтверждения удаления (вместо window.confirm). */
+const deleteTarget = ref<PublicUser | null>(null);
 
 const isEditMode = computed(() => editingId.value !== null);
 
@@ -46,15 +50,22 @@ const loadUsers = async () => {
 };
 
 const resetForm = () => {
-  form.value = { login: '', password: '', role: 'user' };
+  form.value = { login: '', email: '', password: '', role: 'user' };
   editingId.value = null;
   formError.value = null;
   showForm.value = false;
 };
 
+/** Открытие модалки создания (чистая форма). */
+const openCreate = () => {
+  resetForm();
+  showForm.value = true;
+};
+
 const handleEdit = (u: PublicUser) => {
   editingId.value = u.id;
-  form.value = { login: u.login, password: '', role: u.role };
+  // Предзаполняем логин и email из списка (GET /users); пароль — пустой («не менять»).
+  form.value = { login: u.login, email: u.email ?? '', password: '', role: u.role };
   formError.value = null;
   showForm.value = true;
 };
@@ -69,6 +80,7 @@ const submit = async () => {
   try {
     if (isEditMode.value) {
       const updateData: UpdateUserRequest = { login: form.value.login, role: form.value.role };
+      if (form.value.email) updateData.email = form.value.email;
       if (form.value.password) updateData.password = form.value.password;
       await api.request(`/users/${editingId.value}`, { method: 'PATCH', body: updateData });
     } else {
@@ -83,8 +95,15 @@ const submit = async () => {
   }
 };
 
-const handleDelete = async (id: number) => {
-  if (!confirm('Удалить этого пользователя?')) return;
+/** Клик «Удалить» в таблице → модалка подтверждения (вместо window.confirm). */
+const askDelete = (u: PublicUser) => {
+  deleteTarget.value = u;
+};
+
+const confirmDelete = async () => {
+  if (!deleteTarget.value) return;
+  const id = deleteTarget.value.id;
+  deleteTarget.value = null;
   deletingId.value = id;
   try {
     await api.request(`/users/${id}`, { method: 'DELETE' });
@@ -97,10 +116,26 @@ const handleDelete = async (id: number) => {
   }
 };
 
+// Escape закрывает модалки (приоритет — подтверждение удаления).
+const escapeHandler = (e: KeyboardEvent) => {
+  if (e.key !== 'Escape') return;
+  if (deleteTarget.value) { deleteTarget.value = null; return; }
+  if (showForm.value) resetForm();
+};
+const anyModalOpen = computed(() => showForm.value || deleteTarget.value !== null);
+watch(anyModalOpen, (open) => {
+  if (typeof window === 'undefined') return; // SSR
+  if (open) window.addEventListener('keydown', escapeHandler);
+  else window.removeEventListener('keydown', escapeHandler);
+});
+onUnmounted(() => {
+  if (typeof window !== 'undefined') window.removeEventListener('keydown', escapeHandler);
+});
+
 const isOwn = (u: PublicUser) => currentUser.value?.id === u.id;
 
 // Первичная загрузка (SSR + клиент) через useAsyncData — данные в HTML с сервера.
-const { data: usersData, pending, refresh } = await useAsyncData<PublicUser[]>(
+const { data: usersData, pending } = await useAsyncData<PublicUser[]>(
   'admin-users',
   () => api.request<PublicUser[]>('/users'),
 );
@@ -110,14 +145,9 @@ watchEffect(() => {
 });
 // Синхронизируем loading из pending. ВАЖНО: watch регистрируется ПОСЛЕ await —
 // к этому моменту pending уже false, поэтому берём текущее значение (immediate)
-// и включаем immediate, чтобы последующие refresh() корректно тогглили loading.
+// и включаем immediate, чтобы последующие запросы корректно тогглили loading.
 loading.value = pending.value;
 watch(pending, (p) => { loading.value = p; }, { immediate: true });
-
-async function reloadUsers() {
-  await refresh();
-  if (usersData.value) users.value = usersData.value;
-}
 </script>
 
 <template>
@@ -131,10 +161,12 @@ async function reloadUsers() {
           Управление доступом к системе
         </p>
       </div>
+      <!-- Скрыта при открытой модалке создания/правки: иначе getByRole('button', { name: 'Создать' })
+           в e2e матчит и её («Создать пользователя») одновременно с кнопкой формы. -->
       <button
         v-if="!showForm"
         class="btn-primary"
-        @click="showForm = true"
+        @click="openCreate"
       >
         <svg
           class="-ml-1 mr-2 h-4 w-4"
@@ -149,88 +181,174 @@ async function reloadUsers() {
         /></svg>
         Создать пользователя
       </button>
-      <button
-        v-else
-        class="btn-secondary"
-        @click="resetForm"
-      >
-        Отмена
-      </button>
     </div>
 
+    <!-- Модалка создания/редактирования: фон по клику закрывает, Esc и крестик — тоже. -->
     <div
       v-if="showForm"
-      class="surface-card p-6"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      @click.self="resetForm"
     >
-      <h3 class="text-lg font-semibold text-slate-900 dark:text-slate-100">
-        {{ isEditMode ? `Редактирование пользователя #${editingId}` : 'Новый пользователь' }}
-      </h3>
-      <div class="mt-4 grid gap-4 md:max-w-xl md:grid-cols-2">
-        <div>
-          <label class="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">Логин</label>
-          <input
-            v-model="form.login"
-            type="text"
-            class="input-base"
-            placeholder="username"
-          >
-        </div>
-        <div>
-          <label class="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">Email</label>
-          <input
-            v-model="form.email"
-            type="email"
-            class="input-base"
-            placeholder="user@example.com"
-          >
-        </div>
-        <div>
-          <label class="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">
-            Пароль
-            <span
-              v-if="isEditMode"
-              class="ml-1 font-normal text-slate-400 dark:text-slate-500"
-            >(пусто — не менять)</span>
-          </label>
-          <input
-            v-model="form.password"
-            type="password"
-            class="input-base"
-            placeholder="Минимум 4 символа"
-          >
-        </div>
-        <div class="md:col-span-2">
-          <label class="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">Роль</label>
-          <select
-            v-model="form.role"
-            class="input-base"
-          >
-            <option value="user">
-              Пользователь
-            </option>
-            <option value="admin">
-              Администратор
-            </option>
-          </select>
-        </div>
-      </div>
       <div
-        v-if="formError"
-        class="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200"
+        class="surface-card max-h-[90vh] w-full max-w-xl overflow-y-auto p-6"
+        role="dialog"
+        aria-modal="true"
       >
-        {{ formError }}
+        <div class="flex items-start justify-between">
+          <h3 class="text-lg font-semibold text-slate-900 dark:text-slate-100">
+            {{ isEditMode ? `Редактирование пользователя #${editingId}` : 'Новый пользователь' }}
+          </h3>
+          <button
+            class="-mr-2 -mt-2 rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            aria-label="Закрыть"
+            @click="resetForm"
+          >
+            <svg
+              class="h-5 w-5"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            ><path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M6 18L18 6M6 6l12 12"
+            /></svg>
+          </button>
+        </div>
+        <div class="mt-4 grid gap-4 md:max-w-xl md:grid-cols-2">
+          <div>
+            <label class="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">Логин</label>
+            <input
+              v-model="form.login"
+              type="text"
+              class="input-base"
+              placeholder="username"
+            >
+          </div>
+          <div>
+            <label class="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">Email</label>
+            <input
+              v-model="form.email"
+              type="email"
+              class="input-base"
+              placeholder="user@example.com"
+            >
+          </div>
+          <div>
+            <label class="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">
+              Пароль
+              <span
+                v-if="isEditMode"
+                class="ml-1 font-normal text-slate-400 dark:text-slate-500"
+              >(пусто — не менять)</span>
+            </label>
+            <input
+              v-model="form.password"
+              type="password"
+              class="input-base"
+              placeholder="Минимум 4 символа"
+            >
+          </div>
+          <div class="md:col-span-2">
+            <label class="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">Роль</label>
+            <select
+              v-model="form.role"
+              class="input-base"
+            >
+              <option value="user">
+                Пользователь
+              </option>
+              <option value="admin">
+                Администратор
+              </option>
+            </select>
+          </div>
+        </div>
+        <div
+          v-if="formError"
+          class="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200"
+        >
+          {{ formError }}
+        </div>
+        <div class="mt-4 flex justify-end gap-3">
+          <button
+            class="btn-secondary"
+            @click="resetForm"
+          >
+            Отмена
+          </button>
+          <button
+            :disabled="saving"
+            class="btn-primary"
+            @click="submit"
+          >
+            <span
+              v-if="saving"
+              class="mr-2 inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white"
+            />
+            {{ saving ? (isEditMode ? 'Сохранение...' : 'Создание...') : (isEditMode ? 'Сохранить' : 'Создать') }}
+          </button>
+        </div>
       </div>
-      <button
-        :disabled="saving"
-        class="mt-4 btn-primary"
-        @click="submit"
+    </div>
+
+    <!-- Модалка подтверждения удаления. -->
+    <div
+      v-if="deleteTarget"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      @click.self="deleteTarget = null"
+    >
+      <div
+        class="surface-card w-full max-w-md p-6"
+        role="dialog"
+        aria-modal="true"
       >
-        <span
-          v-if="saving"
-          class="mr-2 inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white"
-        />
-        {{ saving ? (isEditMode ? 'Сохранение...' : 'Создание...') : (isEditMode ? 'Сохранить' : 'Создать') }}
-      </button>
+        <div class="flex items-start justify-between">
+          <h3 class="text-lg font-semibold text-slate-900 dark:text-slate-100">
+            Удаление пользователя
+          </h3>
+          <button
+            class="-mr-2 -mt-2 rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            aria-label="Закрыть"
+            @click="deleteTarget = null"
+          >
+            <svg
+              class="h-5 w-5"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            ><path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M6 18L18 6M6 6l12 12"
+            /></svg>
+          </button>
+        </div>
+        <p class="mt-3 text-sm text-slate-600 dark:text-slate-300">
+          Удалить пользователя <span class="font-medium">{{ deleteTarget.login }}</span>? Действие необратимо.
+        </p>
+        <div class="mt-5 flex justify-end gap-3">
+          <button
+            class="btn-secondary"
+            @click="deleteTarget = null"
+          >
+            Отмена
+          </button>
+          <button
+            :disabled="deletingId !== null"
+            class="inline-flex items-center justify-center rounded-xl bg-red-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+            @click="confirmDelete"
+          >
+            <span
+              v-if="deletingId !== null"
+              class="mr-2 inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white"
+            />
+            Удалить
+          </button>
+        </div>
+      </div>
     </div>
 
     <div
@@ -308,7 +426,7 @@ async function reloadUsers() {
                 v-if="!isOwn(u)"
                 :disabled="deletingId === u.id"
                 class="text-red-600 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300"
-                @click="handleDelete(u.id)"
+                @click="askDelete(u)"
               >
                 <span
                   v-if="deletingId === u.id"

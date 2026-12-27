@@ -88,7 +88,12 @@ export class UsersController {
     return user;
   }
 
-  /** PATCH: admin — любые поля; владелец — profile-поля (права в UsersService). */
+  /**
+   * PATCH: admin — любые поля; владелец — profile-поля (права в UsersService).
+   * Смена email админом (страница пользователей): новый адрес считается
+   * неподтверждённым — отправляется activation-письмо тем же механизмом,
+   * что и при POST /users (сбой почты мутацию не откатывает).
+   */
   @UseGuards(JwtAuthGuard)
   @Patch(':id')
   async update(
@@ -97,11 +102,26 @@ export class UsersController {
     @Request() req: { user: { id: number; role: string } },
   ) {
     const userId = parseInt(id, 10);
+    // До обновления фиксируем старый email (только когда admin меняет email):
+    // письмо шлём лишь при фактической смене адреса.
+    const before =
+      req.user.role === 'admin' && dto.email
+        ? await this.usersService.findOne(userId)
+        : null;
     const updated = await this.usersService.update(userId, dto, req.user);
     await this.audit.log(req.user.id, 'update_user', 'user', userId, {
       fields: Object.keys(dto),
       byAdmin: req.user.role === 'admin',
     });
+    if (before && updated && dto.email !== undefined && dto.email !== before.email) {
+      try {
+        await this.authService.issueAndSendActivation(updated, 'ru');
+      } catch (e) {
+        Logger.warn(
+          `Не отправлено письмо активации юзеру #${userId} (${dto.email}): ${e instanceof Error ? e.message : e}`,
+        );
+      }
+    }
     return updated;
   }
 

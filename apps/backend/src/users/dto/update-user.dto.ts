@@ -1,9 +1,15 @@
-import { IsString, MinLength, MaxLength, IsEnum, IsOptional, IsInt } from 'class-validator';
+import { IsString, MinLength, MaxLength, IsEnum, IsEmail, IsOptional, IsInt } from 'class-validator';
 
 export class UpdateUserDto {
   @IsString()
   @IsOptional()
   login?: string;
+
+  /** Смена email админом (страница пользователей): занятость проверяет сервис → 409;
+   * смена = новый неподтверждённый адрес (emailVerified=false + activation-письмо из контроллера). */
+  @IsEmail()
+  @IsOptional()
+  email?: string;
 
   /** Максимум 72 символа — граница bcrypt (задача 19 §4); пароль админа хешируется. */
   @IsString()

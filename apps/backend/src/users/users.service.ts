@@ -174,6 +174,12 @@ export class UsersService {
         }
         user.login = dto.login;
       }
+      // Смена email админом: тот же адрес — no-op (verified не трогаем); новый —
+      // проверка занятости (409) + сброс подтверждения: адрес ещё не подтверждён,
+      // письмо активации отправляет контроллер (как при POST /users).
+      if (dto.email && dto.email !== user.email) {
+        await this.changeEmail(user, dto.email);
+      }
       if (dto.password) {
         user.passwordHash = await bcrypt.hash(dto.password, 10);
       }
@@ -188,6 +194,16 @@ export class UsersService {
     await this.usersRepo.save(user);
     const { passwordHash: _, ...result } = user;
     return result;
+  }
+
+  /** Занятый email → 409; новый адрес считается неподтверждённым (ссылка из письма активации). */
+  private async changeEmail(user: UserEntity, email: string): Promise<void> {
+    const busy = await this.usersRepo.findOne({ where: { email } });
+    if (busy && busy.id !== user.id) {
+      throw new ConflictException('Пользователь с таким email уже зарегистрирован');
+    }
+    user.email = email;
+    user.emailVerified = false;
   }
 
   async remove(id: number): Promise<void> {

@@ -15,6 +15,8 @@ import { CreateUserDto } from '../../src/users/dto/create-user.dto';
 import { UpdateUserDto } from '../../src/users/dto/update-user.dto';
 import { AdminGuard } from '../../src/auth/admin.guard';
 import { JwtAuthGuard } from '../../src/auth/jwt-auth.guard';
+import { AuthService } from '../../src/auth/auth.service';
+import { AuditService } from '../../src/audit/audit.service';
 
 /**
  * Unit-тесты фиксов task07 (приватность + привилегии users-CRUD):
@@ -226,5 +228,116 @@ describe('CreateUserDto + UsersService.create — email (фикс task07)', () =
     expect(dto.about).toBe('о себе');
     expect(dto.avatarFileId).toBe(42);
     expect(validateSync(dto)).toHaveLength(0);
+  });
+
+  it('UpdateUserDto: email опционален; невалидный формат → ошибка валидации', () => {
+    expect(validateSync(plainToInstance(UpdateUserDto, { login: 'x' }))).toHaveLength(0);
+    const bad = plainToInstance(UpdateUserDto, { email: 'not-an-email' });
+    expect(validateSync(bad).map((e) => e.property)).toContain('email');
+    expect(validateSync(plainToInstance(UpdateUserDto, { email: 'new@test.local' }))).toHaveLength(0);
+  });
+});
+
+// ── Смена email админом (страница пользователей): verified-сброс + activation-письмо ──
+
+describe('UsersService.update — смена email (админ)', () => {
+  it('новый email сохраняется, emailVerified сбрасывается в false', async () => {
+    const target = fakeUser({ id: 5, email: 'old@test.local', emailVerified: true });
+    const { svc, repo } = makeSvc(target, {
+      findOne: vi.fn(async ({ where }: { where: { id?: number; email?: string } }) =>
+        where.email ? null : target,
+      ),
+    });
+    const res = await svc.update(5, { email: 'new@test.local' }, { id: 1, role: 'admin' });
+    expect(res!.email).toBe('new@test.local');
+    expect(res!.emailVerified).toBe(false);
+    const saved = repo.save.mock.calls[0][0] as { email: string; emailVerified: boolean };
+    expect(saved.email).toBe('new@test.local');
+    expect(saved.emailVerified).toBe(false);
+  });
+
+  it('email занят другим пользователем → 409, сохранение не происходит', async () => {
+    const target = fakeUser({ id: 5, email: 'old@test.local' });
+    const busyOwner = fakeUser({ id: 8, email: 'busy@test.local' });
+    const { svc, repo } = makeSvc(target, {
+      findOne: vi.fn(async ({ where }: { where: { id?: number; email?: string } }) =>
+        where.email ? busyOwner : target,
+      ),
+    });
+    let caught: unknown;
+    try {
+      await svc.update(5, { email: 'busy@test.local' }, { id: 1, role: 'admin' });
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeInstanceOf(ConflictException);
+    expect((caught as HttpException).getStatus()).toBe(409);
+    expect(repo.save).not.toHaveBeenCalled();
+  });
+
+  it('тот же email, что и текущий → no-op: emailVerified остаётся true, без 409', async () => {
+    const target = fakeUser({ id: 5, email: 'same@test.local', emailVerified: true });
+    const { svc, repo } = makeSvc(target);
+    const res = await svc.update(5, { email: 'same@test.local' }, { id: 1, role: 'admin' });
+    expect(res!.email).toBe('same@test.local');
+    expect(res!.emailVerified).toBe(true);
+    // Проверка занятости не вызывалась: адрес не менялся.
+    expect(repo.findOne).toHaveBeenCalledOnce(); // только поиск пользователя по id
+  });
+});
+
+describe('PATCH /users/:id (контроллер) — activation-письмо при смене email', () => {
+  function makeCtrl(o: {
+    before?: unknown | null;
+    updated?: unknown | null;
+    activation?: ReturnType<typeof vi.fn>;
+  }) {
+    const usersService = {
+      findOne: vi.fn(async () => o.before ?? null),
+      update: vi.fn(async () => o.updated ?? null),
+    } as unknown as UsersService;
+    const authService = {
+      issueAndSendActivation: o.activation ?? vi.fn(async () => undefined),
+    } as unknown as AuthService;
+    const audit = { log: vi.fn(async () => undefined) } as unknown as AuditService;
+    return { ctrl: new UsersController(usersService, authService, audit) };
+  }
+
+  it('email изменился → issueAndSendActivation получен обновлённый юзер (новый email)', async () => {
+    const activation = vi.fn(
+      async (_user: { id: number; email: string }, _lang: 'ru' | 'en') => undefined,
+    );
+    const { ctrl } = makeCtrl({
+      before: fakeUser({ id: 5, email: 'old@test.local' }),
+      updated: fakeUser({ id: 5, email: 'new@test.local', emailVerified: false }),
+      activation,
+    });
+    const res = await ctrl.update('5', { email: 'new@test.local' }, { user: { id: 1, role: 'admin' } });
+    expect(res).not.toBeNull();
+    expect(activation).toHaveBeenCalledOnce();
+    expect((activation.mock.calls[0]![0] as { email: string }).email).toBe('new@test.local');
+  });
+
+  it('email не изменился → письмо не отправляется', async () => {
+    const activation = vi.fn(async () => undefined);
+    const { ctrl } = makeCtrl({
+      before: fakeUser({ id: 5, email: 'same@test.local' }),
+      updated: fakeUser({ id: 5, email: 'same@test.local', emailVerified: true }),
+      activation,
+    });
+    await ctrl.update('5', { email: 'same@test.local' }, { user: { id: 1, role: 'admin' } });
+    expect(activation).not.toHaveBeenCalled();
+  });
+
+  it('сбой отправки письма мутацию не откатывает (ответ возвращается)', async () => {
+    const { ctrl } = makeCtrl({
+      before: fakeUser({ id: 5, email: 'old@test.local' }),
+      updated: fakeUser({ id: 5, email: 'new@test.local', emailVerified: false }),
+      activation: vi.fn(async () => {
+        throw new Error('smtp down');
+      }),
+    });
+    const res = await ctrl.update('5', { email: 'new@test.local' }, { user: { id: 1, role: 'admin' } });
+    expect(res!.email).toBe('new@test.local');
   });
 });
