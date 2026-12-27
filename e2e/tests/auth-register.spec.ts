@@ -10,7 +10,11 @@ import { createRequire } from 'module';
 // вход до активации → 403; GET /api/auth/activate/:token → email_verified=true;
 // повторный токен → 409, неизвестный → 404, просроченный → 410;
 // resend-activation отзывает старый токен; дубликат email → 409;
-// публичный профиль GET /api/users/:id без email. Backend: :3001.
+// публичный профиль GET /api/users/:id без email.
+// Фиксы task07: приватность — login===email не отдаётся в публичном профиле;
+// привилегии — POST/DELETE /users только admin (AdminGuard), PATCH чужого → 403,
+// владелец меняет только profile-поля (role/password в теле игнорируются).
+// Backend: :3001.
 //
 // Токен доставаем из письма: самый свежий JSON-файл outbox с to == наш email,
 // ссылка /activate/<token> из text/html (APP_URL default localhost:3000).
@@ -200,17 +204,55 @@ test.describe('auth register: регистрация с активацией ema
     expect(await statusOf(resend(email))).toBe(409);
   });
 
-  test('AC4 публичный профиль GET /users/:id без email (и без passwordHash)', async () => {
+  test('AC4 публичный профиль GET /users/:id без email (и без passwordHash, и без login=email)', async () => {
     const { id, email } = await registerNew('profile');
     const res = await axios.get(`${API_URL}/users/${id}`, { validateStatus: () => true });
     expect(res.status).toBe(200);
     const profile = res.data as Record<string, unknown>;
     expect(profile.id).toBe(id);
-    expect(profile.login).toBe(email); // логин по умолчанию = email
+    // Фикс task07 (приватность): login по умолчанию = email — при равенстве
+    // поле не отдаётся вовсе; если присутствует — не должно раскрывать email.
+    if (profile.login !== undefined && profile.login !== null) {
+      expect(profile.login).not.toBe(email);
+      expect(String(profile.login)).not.toContain(email);
+    }
     expect(Object.keys(profile)).not.toContain('email');
     expect(Object.keys(profile)).not.toContain('passwordHash');
     expect(profile.avatarFileId ?? null).toBeNull();
     expect(profile.about ?? null).toBeNull();
+  });
+
+  test('Фикс task07 (привилегии): обычный юзер не создаёт юзеров (403) и не повышает себе role', async () => {
+    const { id, email } = await registerNew('privileges');
+    // Активация + вход → JWT обычного пользователя.
+    expect((await getActivate(latestMailToken(email))).status).toBe(200);
+    const loginUser = await loginTry(email);
+    expect(loginUser.status).toBe(200);
+    const h = {
+      headers: { Authorization: `Bearer ${loginUser.data.access_token as string}` },
+    };
+
+    // POST /users без admin-прав → отклоняет AdminGuard (тело валидно, email есть).
+    const tag = Date.now();
+    const created = await axios.post(
+      `${API_URL}/users`,
+      { login: `sec-${tag}`, email: `sec-${tag}@test.local`, password: PASSWORD },
+      { ...h, validateStatus: () => true },
+    );
+    expect(created.status).toBe(403);
+
+    // Попытка повысить себя: role в теле игнорируется, роль остаётся user.
+    const patched = await axios.patch(
+      `${API_URL}/users/${id}`,
+      { role: 'admin' },
+      { ...h, validateStatus: () => true },
+    );
+    expect(patched.status).toBe(200);
+    const listRes = await axios.get(`${API_URL}/users`, {
+      headers: { Authorization: `Bearer ${await adminToken()}` },
+    });
+    const me = (listRes.data as Array<{ id: number; role: string }>).find((u) => u.id === id);
+    expect(me?.role).toBe('user');
   });
 
   test('AC5 throttler в e2e не проверяется', async () => {

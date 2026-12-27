@@ -2,13 +2,13 @@ import {
   Injectable,
   NotFoundException,
   ConflictException,
+  ForbiddenException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { UserEntity } from './entities/user.entity';
-import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 
 @Injectable()
@@ -76,39 +76,59 @@ export class UsersService {
 
   /**
    * Публичный профиль (задача 07, GET /api/users/:id): БЕЗ email и пароля.
+   * Фикс task07: при регистрации login по умолчанию = email — при login===email
+   * поле не возвращаем (иначе email утекает через ник).
    * null, если пользователь не найден.
    */
   async findPublicProfile(
     id: number,
   ): Promise<{
     id: number;
-    login: string;
+    login?: string;
     avatarFileId: number | null;
     about: string | null;
     createdAt: Date;
   } | null> {
     const user = await this.usersRepo.findOne({ where: { id } });
     if (!user) return null;
+    const hideLogin = user.login === user.email;
     return {
       id: user.id,
-      login: user.login,
+      ...(hideLogin ? {} : { login: user.login }),
       avatarFileId: user.avatarFileId,
       about: user.about,
       createdAt: user.createdAt,
     };
   }
 
-  async create(dto: CreateUserDto): Promise<Omit<UserEntity, 'passwordHash'>> {
-    const exists = await this.usersRepo.findOne({ where: { login: dto.login } });
+  /**
+   * Создание пользователя (каркас админки). Email обязателен в CreateUserDto
+   * для POST /users (фикс task07: юзер без email обходит проверку активации);
+   * сервисный уровень email опционален — каркасный seed/CLI его не передают.
+   */
+  async create(input: {
+    login: string;
+    password: string;
+    role?: 'admin' | 'user';
+    email?: string;
+  }): Promise<Omit<UserEntity, 'passwordHash'>> {
+    const exists = await this.usersRepo.findOne({ where: { login: input.login } });
     if (exists) {
-      throw new ConflictException(`Пользователь "${dto.login}" уже существует`);
+      throw new ConflictException(`Пользователь "${input.login}" уже существует`);
+    }
+    if (input.email) {
+      const byEmail = await this.usersRepo.findOne({ where: { email: input.email } });
+      if (byEmail) {
+        throw new ConflictException('Пользователь с таким email уже зарегистрирован');
+      }
     }
 
-    const passwordHash = await bcrypt.hash(dto.password, 10);
+    const passwordHash = await bcrypt.hash(input.password, 10);
     const user = this.usersRepo.create({
-      login: dto.login,
+      login: input.login,
       passwordHash,
-      role: dto.role ?? 'user',
+      role: input.role ?? 'user',
+      email: input.email ?? null,
     });
     await this.usersRepo.save(user);
 
@@ -116,25 +136,42 @@ export class UsersService {
     return result;
   }
 
-  async update(id: number, dto: UpdateUserDto): Promise<Omit<UserEntity, 'passwordHash'> | null> {
+  /**
+   * Обновление пользователя (фикс task07): полный доступ — только admin;
+   * владелец (caller.id === id) — ТОЛЬКО profile-поля (about/avatarFileId),
+   * role/password/login в теле для владельца игнорируются (эскалация привилегий).
+   * Ни admin, ни владелец → 403.
+   */
+  async update(
+    id: number,
+    dto: UpdateUserDto,
+    caller: { id: number; role: string },
+  ): Promise<Omit<UserEntity, 'passwordHash'> | null> {
     const user = await this.usersRepo.findOne({ where: { id } });
     if (!user) {
       throw new NotFoundException(`Пользователь #${id} не найден`);
     }
 
-    // Cannot change own role
-    if (dto.role && dto.role !== user.role) {
-      user.role = dto.role;
-    }
-    if (dto.login) {
-      const alreadyExists = await this.usersRepo.findOne({ where: { login: dto.login } });
-      if (alreadyExists && alreadyExists.id !== id) {
-        throw new ConflictException(`Пользователь "${dto.login}" уже существует`);
+    if (caller.role === 'admin') {
+      if (dto.role && dto.role !== user.role) {
+        user.role = dto.role;
       }
-      user.login = dto.login;
-    }
-    if (dto.password) {
-      user.passwordHash = await bcrypt.hash(dto.password, 10);
+      if (dto.login) {
+        const alreadyExists = await this.usersRepo.findOne({ where: { login: dto.login } });
+        if (alreadyExists && alreadyExists.id !== id) {
+          throw new ConflictException(`Пользователь "${dto.login}" уже существует`);
+        }
+        user.login = dto.login;
+      }
+      if (dto.password) {
+        user.passwordHash = await bcrypt.hash(dto.password, 10);
+      }
+    } else {
+      if (caller.id !== id) {
+        throw new ForbiddenException('Редактировать можно только свой профиль');
+      }
+      if (dto.about !== undefined) user.about = dto.about;
+      if (dto.avatarFileId !== undefined) user.avatarFileId = dto.avatarFileId;
     }
 
     await this.usersRepo.save(user);

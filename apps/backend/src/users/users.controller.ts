@@ -7,12 +7,14 @@ import {
   Param,
   Delete,
   UseGuards,
+  Request,
   NotFoundException,
 } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { AdminGuard } from '../auth/admin.guard';
 import { Public } from '../auth/public.decorator';
 
 @Controller('users')
@@ -46,7 +48,11 @@ export class UsersController {
     return profile;
   }
 
-  @UseGuards(JwtAuthGuard)
+  /**
+   * Фикс task07: создание юзеров и удаление — только admin (AdminGuard).
+   * PATCH :id — admin ЛИБО владелец; права внутри UsersService.update.
+   */
+  @UseGuards(JwtAuthGuard, AdminGuard)
   @Post()
   create(@Body() dto: CreateUserDto) {
     return this.usersService.create(dto);
@@ -57,11 +63,12 @@ export class UsersController {
   update(
     @Param('id') id: string,
     @Body() dto: UpdateUserDto,
+    @Request() req: { user: { id: number; role: string } },
   ) {
-    return this.usersService.update(parseInt(id, 10), dto);
+    return this.usersService.update(parseInt(id, 10), dto, req.user);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, AdminGuard)
   @Delete(':id')
   remove(@Param('id') id: string) {
     return this.usersService.remove(parseInt(id, 10));

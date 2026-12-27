@@ -1,4 +1,4 @@
-import { IsString, MinLength, IsEnum, IsOptional } from 'class-validator';
+import { IsString, MinLength, IsEnum, IsOptional, IsInt } from 'class-validator';
 
 export class UpdateUserDto {
   @IsString()
@@ -13,4 +13,13 @@ export class UpdateUserDto {
   @IsEnum(['admin', 'user'])
   @IsOptional()
   role?: 'admin' | 'user';
+
+  /** Profile-поля: доступны владельцу (фикс task07); role/password — только admin. */
+  @IsString()
+  @IsOptional()
+  about?: string;
+
+  @IsInt()
+  @IsOptional()
+  avatarFileId?: number;
 }
