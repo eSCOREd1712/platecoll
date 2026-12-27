@@ -42,6 +42,10 @@ services:
       # runtime-каталог: скрипт деплоя переписывает upstream-frontend.conf и
       # делает `nginx -s reload` — переключение слота без разрыва соединений.
       - ./nginx/runtime:/etc/nginx/runtime:ro
+      # Access-лог на хост (./nginx/logs): читает fail2ban (jail
+      # nginx-platecoll, ansible-роль security). В edge.conf access_log —
+      # файл, не stdout-symlink.
+      - ./nginx/logs:/var/log/nginx
     expose:
       - 80
     environment:

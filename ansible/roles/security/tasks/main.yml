@@ -1,0 +1,113 @@
+# =============================================================================
+# Роль security: базовая защита сервера Platecoll (задача 14).
+#
+#   • UFW: открыты ТОЛЬКО 22 (SSH), 80 (HTTP), 443 (HTTPS); outgoing — allow;
+#     default deny incoming. Правила SSH добавляем ДО enable (self-lockout).
+#     Примечание: docker публикует 80/443 через свои iptables-цепочки (минуя
+#     ufw) — в нашем стеке наружу публикуется только nginx-proxy (80/443),
+#     так что конфликт отсутствует.
+#   • fail2ban: jail sshd + jail nginx-platecoll (access-лог edge-nginx
+#     монтируется на хост в {{ project_dir }}/docker/nginx/logs — см.
+#     docker-compose.prod.yml edge-nginx + edge.conf access_log).
+#   • SSH-hardening: парольная аутентификация ОТКЛЮЧЕНА (AC задачи 14:
+#     «парольный SSH отключён»); root — только по ключу (prohibit-password).
+#   • users (opt-in): системный пользователь deploy + sudo, если задан
+#     vars deploy_ssh_public_key.
+#
+# Теги: [security]. Идемпотентен — повторный запуск безопасен.
+# =============================================================================
+
+# --- UFW ---
+- name: UFW — установить
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+
+# ВАЖНО: правило для SSH — ПЕРЕД enable, иначе self-lockout при первом запуске.
+- name: UFW — разрешить SSH/HTTP/HTTPS
+  ansible.builtin.command: ufw allow {{ item }}
+  loop:
+    - "22/tcp"   # SSH
+    - "80/tcp"   # HTTP (ACME + redirect)
+    - "443/tcp"  # HTTPS
+  changed_when: false
+
+- name: UFW — default deny incoming / allow outgoing
+  ansible.builtin.command: ufw default {{ item.mode }} {{ item.direction }}
+  loop:
+    - {direction: incoming, mode: deny}
+    - {direction: outgoing, mode: allow}
+  changed_when: false
+
+- name: UFW — enable (--force, идемпотентно)
+  ansible.builtin.command: ufw --force enable
+  changed_when: false
+
+- name: UFW — статус (для лога)
+  ansible.builtin.command: ufw status verbose
+  register: ufw_status
+  changed_when: false
+
+- name: UFW — вывести статус
+  ansible.builtin.debug:
+    msg: "{{ ufw_status.stdout_lines }}"
+
+# --- fail2ban ---
+- name: fail2ban — установить
+  ansible.builtin.apt:
+    name: fail2ban
+    state: present
+
+- name: fail2ban — filter для nginx (сканы/4xx)
+  ansible.builtin.copy:
+    src: nginx-platecoll.conf
+    dest: /etc/fail2ban/filter.d/nginx-platecoll.conf
+    mode: "0644"
+  notify: Reload fail2ban
+
+- name: fail2ban — jail.local (sshd + nginx-platecoll)
+  ansible.builtin.template:
+    src: jail.local.j2
+    dest: /etc/fail2ban/jail.local
+    mode: "0644"
+  notify: Reload fail2ban
+
+- name: fail2ban — запущен и включён при старте
+  ansible.builtin.service:
+    name: fail2ban
+    state: started
+    enabled: true
+
+# --- SSH hardening: парольная аутентификация выключена ---
+- name: SSH — drop-in hardening (PasswordAuthentication no)
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/99-platecoll-hardening.conf
+    mode: "0644"
+    content: |
+      # Platecoll (задача 14): парольный SSH отключён — только ключи.
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      ChallengeResponseAuthentication no
+      PermitRootLogin prohibit-password
+  notify: Reload ssh
+
+- name: SSH — валидация конфига перед reload (sshd -t)
+  ansible.builtin.command: sshd -t
+  changed_when: false
+
+# --- users (opt-in): системный пользователь deploy ---
+- name: Пользователь deploy — создать (sudo)
+  ansible.builtin.user:
+    name: deploy
+    groups: sudo
+    shell: /bin/bash
+    create_home: true
+    state: present
+  when: deploy_ssh_public_key | default('') | length > 0
+
+- name: Пользователь deploy — authorized_keys
+  ansible.builtin.authorized_key:
+    user: deploy
+    key: "{{ deploy_ssh_public_key }}"
+    state: present
+  when: deploy_ssh_public_key | default('') | length > 0

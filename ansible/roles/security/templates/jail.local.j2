@@ -1,0 +1,29 @@
+# =============================================================================
+# jail.local — конфиг fail2ban для Platecoll (рендерится security-ролью).
+#
+# Джайлы:
+#   sshd             — стандартный brute-force (лог auth.log/systemd);
+#   nginx-platecoll  — сканы и 401/403 на edge-nginx. Access-лог контейнера
+#                      монтируется на хост: {{ project_dir }}/docker/nginx/logs
+#                      (docker-compose.prod.yml edge-nginx + edge.conf
+#                      access_log /var/log/nginx/platecoll-access.log).
+#                      До первого деплоя каталога нет — jail просто ждёт файл.
+# =============================================================================
+
+[DEFAULT]
+# Базовые параметры банов (переопределяются в джайлах ниже)
+bantime  = 1h
+findtime = 10m
+maxretry = 5
+
+[sshd]
+enabled = true
+
+[nginx-platecoll]
+enabled  = true
+port     = http,https
+filter   = nginx-platecoll
+logpath  = {{ project_dir }}/docker/nginx/logs/*-access.log
+maxretry = 10
+findtime = 10m
+bantime  = 1h

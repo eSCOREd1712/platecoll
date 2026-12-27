@@ -1,0 +1,14 @@
+# =============================================================================
+# Handlers роли security: перечитать сервисы после изменения конфигов.
+# reload (НЕ restart): существующие SSH-сессии не рвутся, конфиг подхватывается.
+# =============================================================================
+
+- name: Reload fail2ban
+  ansible.builtin.service:
+    name: fail2ban
+    state: reloaded
+
+- name: Reload ssh
+  ansible.builtin.service:
+    name: ssh
+    state: reloaded

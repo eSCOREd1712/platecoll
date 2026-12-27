@@ -1,26 +1,36 @@
 ---
 # =============================================================================
-# Основной плейбук деплоя Platecoll
-# Запускается НА целевом сервере (ansible_connection=local).
+# Основной плейбук Platecoll (деплой + базовая защита сервера).
+#
+# Режимы запуска:
+#   • НА СЕРВЕРE (основной поток, scripts/deploy/deploy.sh): хост localhost,
+#     connection=local ( берётся из inventory [app]).
+#   • С РАБОЧЕЙ МАШИНЫ (первичный провижининг): -e target=platecoll —
+#     хост 157.228.170.91 по SSH (inventory [platecoll]).
 #
 # Теги:
+#   security   — UFW (22/80/443 only), fail2ban (sshd+nginx), SSH-hardening,
+#                users (opt-in) — ПЕРВЫЙ запуск на новом сервере
 #   deps       — установка Docker Engine + compose-plugin
 #   proxy      — поднятие общего nginx-proxy + acme-companion (один раз)
-#   deploy     — распаковка архива, env, build/up приложения
-#   healthcheck — проверка здоровья (curl /api/users/count)
+#   deploy     — распаковка архива, env, GHCR pull, blue-green up приложения
+#   healthcheck — проверка здоровья (/api/users/count)
 #
-# Полный запуск:   ansible-playbook playbook.yml
-# Только deps:     ansible-playbook playbook.yml --tags deps
-# Только deploy:   ansible-playbook playbook.yml --tags deploy
-# С vars.yml:      ansible-playbook playbook.yml -e @vars.yml
+# Полный запуск:   ansible-playbook playbook.yml -e @vars.yml
+# Первый провижининг (с рабочей машины):
+#   ansible-playbook -i inventory.ini playbook.yml -e target=platecoll \
+#     -e @vars.yml --tags security,deps,proxy
+# Только security: ansible-playbook playbook.yml --tags security
 # =============================================================================
 
 - name: Деплой Platecoll на сервере
-  hosts: localhost
-  connection: local
+  hosts: "{{ target | default('localhost') }}"
   become: true
 
   roles:
+    - role: security
+      tags: [security]
+
     - role: docker
       tags: [deps]
 
@@ -39,10 +49,13 @@
             seconds: 15
 
         - name: Проверить /api/users/count внутри контейнера edge-nginx
-          # edge-nginx — единственный контейнер с полным путём edge → frontend → backend
-          # (backend наружу не торчит, имена слотов меняются blue/green).
+          # edge-nginx — единственный контейнер с полным путём
+          # edge → frontend → backend (backend наружу не торчит, имена
+          # слотов меняются blue/green).
           ansible.builtin.command:
-            cmd: docker compose -p {{ project_name }} -f docker-compose.prod.yml exec -T edge-nginx wget -qO- http://127.0.0.1/api/users/count
+            cmd: >-
+              docker compose -p {{ project_name }} -f docker-compose.prod.yml
+              exec -T edge-nginx wget -qO- http://127.0.0.1/api/users/count
             chdir: "{{ project_dir }}/docker"
           register: health_result
           changed_when: false
@@ -53,7 +66,7 @@
           ansible.builtin.debug:
             msg: "Healthcheck OK: {{ health_result.stdout }}"
 
-        - name: Проверить через nginx-proxy (https://{{ domain }}/api/users/count)
+        - name: Проверить через nginx-proxy (/api/users/count)
           ansible.builtin.uri:
             url: "https://{{ domain }}/api/users/count"
             method: GET
@@ -68,8 +81,9 @@
           ansible.builtin.debug:
             msg: >
               Прокси-healthcheck:
-              {% if proxy_health.status is defined and proxy_health.status == 200 %}
+              {% if proxy_health.status | default(0) == 200 %}
               OK ({{ proxy_health.json }})
               {% else %}
-              Сертификат ещё не выпущен или DNS не настроен — проверьте позже вручную.
+              Сертификат ещё не выпущен или DNS не настроен —
+              проверьте позже вручную.
               {% endif %}

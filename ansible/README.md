@@ -173,19 +173,39 @@ healthcheck'и, переключает upstream edge-nginx (`nginx -t` + reload)
 ```
 ansible/
   ansible.cfg              # Конфиг: inventory, host_key_checking=False
-  inventory.ini            # localhost, ansible_connection=local
+  inventory.ini            # [platecoll] 157.228.170.91 (SSH) + [app] localhost
   group_vars/all.yml       # Переменные (плейсхолдеры)
   vars.example.yml         # Пример заполнения (для копирования)
-  playbook.yml             # Основной плейбук (tags: deps, proxy, deploy, healthcheck)
+  playbook.yml             # Плейбук (tags: security, deps, proxy, deploy,
+                           #       healthcheck); hosts = target|localhost
   roles/
+    security/              # UFW (22/80/443), fail2ban (sshd+nginx),
+                           # SSH-hardening (пароль off), users (opt-in)
     docker/                # Установка Docker + compose-plugin
     nginx_proxy/           # Поднятие общего nginx-proxy + acme-companion
-    app/                   # Распаковка, env, postgres, вызов docker/deploy_0downtime.sh
+    app/                   # Распаковка, env, postgres, вызов
+                           # scripts/deploy/deploy_0downtime.sh (GHCR pull)
   templates/
-    env.j2                 # Шаблон docker/env (прод-env)
+    env.j2                 # Шаблон docker/env (прод-env, + S3/MinIO)
     compose-proxy.yml.j2   # docker-compose для nginx-proxy + acme
   README.md                # Этот файл
 ```
+
+## Режимы запуска (задача 14)
+
+1. **Основной поток** — `scripts/deploy/deploy.sh` (с рабочей машины): сам
+   ставит ansible на сервер, льёт архив и запускает плейбук ЛОКАЛЬНО на
+   сервере (группа `[app]`, localhost). Полный цикл: security → deps →
+   proxy → deploy → healthcheck.
+2. **Первичный провижининг** (альтернатива, с рабочей машины по SSH):
+   ```bash
+   cd ansible
+   ansible-playbook -i inventory.ini playbook.yml \
+     -e target=platecoll -e @vars.yml --tags security,deps,proxy
+   ```
+   Поднимает защиту (UFW/fail2ban/SSH-hardening), Docker и nginx-proxy.
+   Деплой приложения из этого режима не запускается — для него нужен архив
+   исходников (сделайте его через deploy.sh после настройки DNS).
 
 ## Зависимости
 

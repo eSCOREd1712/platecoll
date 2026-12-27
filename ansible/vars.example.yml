@@ -41,6 +41,12 @@ s3_access_key: "CHANGE_ME_minio_access_key"
 s3_secret_key: "CHANGE_ME_minio_secret_key"
 # Публичный S3-endpoint для browser-ссылок (сабдомен → MinIO, DNS у владельца):
 s3_public_url: "https://s3.example.com"
+
+# --- Системный пользователь deploy (opt-in, security-роль) ---
+# Если задан публичный ключ — роль создаёт пользователя deploy (sudo) с
+# authorized_keys. Пусто/не задан — пользователь не создаётся.
+# Сгенерировать: ssh-keygen -t ed25519 -f ~/.ssh/platecoll_deploy
+deploy_ssh_public_key: ""
 # Бакет и префикс app-загрузок (public/ — anonymous read; private/ — приватный):
 #s3_bucket: "my-project"
 #s3_key_prefix: "public"
