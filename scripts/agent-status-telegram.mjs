@@ -127,7 +127,7 @@ if (has('--notify')) {
 if (has('--watch')) {
   console.log('agent_status: watch каждые 60с, состояние —', STATE_FILE);
   await cycle();
-  setInterval(cycle, 60_000).unref?.();
+  setInterval(cycle, 60_000);
 } else {
   const ok = await cycle();
   process.exit(ok ? 0 : 1);

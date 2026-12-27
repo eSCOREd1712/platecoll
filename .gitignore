@@ -75,3 +75,4 @@ legacy/
 
 # Telegram-бот agent_status: state (создаётся локально, токен в env процесса)
 scripts/status-telegram-state.json
+.agent-status.env
