@@ -1,0 +1,195 @@
+# =============================================================================
+# CI Platecoll (задача 14) — gate → build образов → push GHCR → deploy.
+#
+# Поток:
+#   gate   (всегда: push/PR)  — lint + test:unit + typecheck + npm audit
+#                               (--omit=dev --audit-level=high: 0 critical/high
+#                               в prod-дереве — жёсткий гейт);
+#   build  (только main/master/теги) — сборка frontend+backend образов и push
+#                               в GHCR (ghcr.io/escored1712/platecoll/*);
+#   deploy (workflow_dispatch или тег; environment: production) — запуск
+#                               ТОЛЬКО после ручного approval (required
+#                               reviewers настраиваются в настройках репо):
+#                               scripts/deploy/deploy.sh (GHCR pull + ansible
+#                               + blue-green 0downtime на сервере).
+#
+# Node 22 — единый стандарт: engines в package.json (>=22), node:22-alpine в
+# Dockerfile.{frontend,backend}, NODE_VERSION здесь.
+#
+# Секреты репозитория (см. docs/deployment.md «Что нужно от пользователя»):
+#   DEPLOY_SSH_HOST, DEPLOY_SSH_USER, DEPLOY_SSH_KEY (приватный ключ),
+#   DEPLOY_SSH_KEY_PASSPHRASE (опц.), DEPLOY_DOMAIN, DEPLOY_LETSENCRYPT_EMAIL,
+#   DEPLOY_ADMIN_PASSWORD. GITHUB_TOKEN — встроенный (packages:write для
+#   push в GHCR; packages:read для login на деплое).
+# =============================================================================
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '22'
+
+jobs:
+  # ===========================================================================
+  # Gate: качество + безопасность. Деплой запрещён при любом падении.
+  # ===========================================================================
+  gate:
+    name: Gate (lint / unit / typecheck / audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm run test:unit
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      # prod-дерево (--omit=dev): 0 critical/high — иначе гейт красный.
+      - name: Audit (prod deps, high+)
+        run: npm audit --audit-level=high --omit=dev
+
+  # ===========================================================================
+  # Build + push GHCR: только main/master и теги (PR — только gate).
+  # ===========================================================================
+  build:
+    name: Build & push GHCR (${{ matrix.image }})
+    needs: gate
+    if: >-
+      github.event_name != 'pull_request' &&
+      (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main' ||
+      startsWith(github.ref, 'refs/tags/'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - image: frontend
+            dockerfile: docker/Dockerfile.frontend
+          - image: backend
+            dockerfile: docker/Dockerfile.backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Теги: :<sha> всегда; :latest на main/master; :<tag> при теговом push.
+      # Путь GHCR — в нижнем регистре (требование registry).
+      - name: Compute image tags
+        id: meta
+        run: |
+          REPO="${{ github.repository }}"
+          REPO_LC="$(echo "$REPO" | tr '[:upper:]' '[:lower:]')"
+          BASE="ghcr.io/${REPO_LC}/${{ matrix.image }}"
+          TAGS="${BASE}:${{ github.sha }}"
+          if [ "${{ github.ref }}" = "refs/heads/master" ] || \
+             [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            TAGS="${TAGS},${BASE}:latest"
+          fi
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            TAGS="${TAGS},${BASE}:${{ github.ref_name }}"
+          fi
+          echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: true
+          platforms: linux/amd64
+          tags: ${{ steps.meta.outputs.tags }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ===========================================================================
+  # Deploy: environment protection (production) — запуск после ручного
+  # approval (required reviewers в настройках репозитория) либо вручную
+  # через workflow_dispatch. Сервер НЕ собирает образы — только pull GHCR.
+  # ===========================================================================
+  deploy:
+    name: Deploy (production)
+    needs: build
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare SSH key
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+      # .env для scripts/deploy/deploy.sh из секретов (значения — через env,
+      # не интерполяцией в run-скрипте: защита от script injection).
+      - name: Write deploy .env
+        env:
+          DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
+          DEPLOY_SSH_KEY_PASSPHRASE: ${{ secrets.DEPLOY_SSH_KEY_PASSPHRASE }}
+          DEPLOY_DOMAIN: ${{ secrets.DEPLOY_DOMAIN }}
+          DEPLOY_LETSENCRYPT_EMAIL: ${{ secrets.DEPLOY_LETSENCRYPT_EMAIL }}
+          DEPLOY_ADMIN_PASSWORD: ${{ secrets.DEPLOY_ADMIN_PASSWORD }}
+        run: |
+          {
+            echo "SSH_HOST=$DEPLOY_SSH_HOST"
+            echo "SSH_USER=$DEPLOY_SSH_USER"
+            echo "SSH_KEY=$HOME/.ssh/deploy_key"
+            if [ -n "$DEPLOY_SSH_KEY_PASSPHRASE" ]; then
+              echo "SSH_KEY_PASSPHRASE=$DEPLOY_SSH_KEY_PASSPHRASE"
+            fi
+            echo "DOMAIN=$DEPLOY_DOMAIN"
+            echo "LETSENCRYPT_EMAIL=$DEPLOY_LETSENCRYPT_EMAIL"
+            echo "ADMIN_PASSWORD=$DEPLOY_ADMIN_PASSWORD"
+            echo "PROJECT_NAME=platecoll"
+          } > .env
+          chmod 600 .env
+
+      - name: Run deploy (GHCR pull + ansible + blue-green)
+        env:
+          # Встроенный токен: docker login ghcr.io на сервере (pull образов).
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Тег образов = SHA коммита (схема IMAGE_SHA каркаса).
+          IMAGE_TAG: ${{ github.sha }}
+        run: bash scripts/deploy/deploy.sh
