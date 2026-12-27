@@ -72,7 +72,7 @@ async function createUser(suffix: string): Promise<{ token: string; id: number }
   const token = await adminToken();
   await axios.post(
     `${API_URL}/users`,
-    { login, password: 'test1234', role: 'user' },
+    { login, email: `${login}@test.local`, password: 'test1234', role: 'user' },
     { headers: { Authorization: `Bearer ${token}` } },
   );
   const rows = await dbAll<{ id: number }>('SELECT id FROM "user" WHERE login = ?', [login]);
