@@ -167,7 +167,7 @@ export function taskChecklistProgress(num) {
     const rest = txt.slice(acIdx + '## Acceptance criteria'.length);
     const nextH = rest.indexOf('\n## ');
     const block = nextH === -1 ? rest : rest.slice(0, nextH);
-    const total = (block.match(/^-\s\[.\]/gm) ?? []).length;
+    const total = (block.match(/^-\s\[(x|X| )\]/gm) ?? []).length; // [→NN] перенесённые не считаются
     const checked = (block.match(/^-\s\[x\]/gim) ?? []).length;
     const inDone = f.includes('tasks/done/');
     const started = !inDone && taskHasFeatCommit(num);

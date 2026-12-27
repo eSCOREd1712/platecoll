@@ -1,7 +1,7 @@
 ---
 name: html-designer
 description: Визуальное обновление существующего интерфейса — редизайн, улучшение UI/UX, анимации, адаптивность. Используется ТОЛЬКО по явной просьбе пользователя (дорогая модель).
-model: wormsoft/openai/gpt-5.4
+model: inherit
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
