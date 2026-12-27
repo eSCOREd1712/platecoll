@@ -7,6 +7,7 @@ import {
   Param,
   Delete,
   UseGuards,
+  NotFoundException,
 } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
@@ -31,10 +32,18 @@ export class UsersController {
     return this.usersService.findAll();
   }
 
-  @UseGuards(JwtAuthGuard)
+  /**
+   * Публичный профиль (задача 07): ник, аватар, about — БЕЗ email.
+   * Полный объект (с email) не отдаётся никому; админ-список — GET /users.
+   */
+  @Public()
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.usersService.findOne(parseInt(id, 10));
+  async profile(@Param('id') id: string) {
+    const profile = await this.usersService.findPublicProfile(parseInt(id, 10));
+    if (!profile) {
+      throw new NotFoundException(`Пользователь #${id} не найден`);
+    }
+    return profile;
   }
 
   @UseGuards(JwtAuthGuard)

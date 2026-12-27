@@ -44,6 +44,8 @@ docker/.active-slot
 Thumbs.db
 apps/backend/dist/
 apps/backend/notifications-test/
+# Console-mailer outbox (задача 07): письма dev/test/e2e — не коммитить
+apps/backend/data/
 apps/frontend/.nuxt/
 apps/frontend/.output/
 apps/frontend/dist/

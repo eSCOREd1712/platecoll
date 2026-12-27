@@ -4,6 +4,7 @@ import {
   Body,
   UseGuards,
   Get,
+  Param,
   Request,
   Patch,
   Res,
@@ -13,8 +14,11 @@ import {
 import type { Response } from 'express';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
+import { RegisterDto } from './dto/register.dto';
+import { ResendActivationDto } from './dto/resend-activation.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { JwtAuthGuard } from './jwt-auth.guard';
+import { ThrottleGuard } from './throttle';
 import { Public } from './public.decorator';
 
 /**
@@ -46,10 +50,41 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   /**
+   * Регистрация по email (задача 07): создаёт user с emailVerified=false,
+   * токен активации на 24ч и письмо (RU/EN по Accept-Language).
+   */
+  @Public()
+  @UseGuards(ThrottleGuard)
+  @Post('register')
+  async register(@Body() registerDto: RegisterDto, @Request() req) {
+    return this.authService.register(registerDto, req.headers['accept-language']);
+  }
+
+  /** Активация email по токену из письма (одноразовый; повтор → 409, просрочен → 410). */
+  @Public()
+  @Get('activate/:token')
+  async activate(@Param('token') token: string) {
+    return this.authService.activate(token);
+  }
+
+  /** Повторная отправка письма активации (5/мин, см. ThrottleGuard). */
+  @Public()
+  @UseGuards(ThrottleGuard)
+  @Post('resend-activation')
+  @HttpCode(HttpStatus.OK)
+  async resendActivation(
+    @Body() resendDto: ResendActivationDto,
+    @Request() req,
+  ) {
+    return this.authService.resendActivation(resendDto.email, req.headers['accept-language']);
+  }
+
+  /**
    * Логин. Возвращает { access_token } (обратно-совместимо) И ставит
    * httpOnly cookie auth_token + visible-флаг auth_logged_in.
    */
   @Public()
+  @UseGuards(ThrottleGuard)
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(

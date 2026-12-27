@@ -49,9 +49,9 @@
 | `messages` | Внутренние сообщения пользователь↔пользователь | `message.entity.ts`, WebSocket не требуется (polling/refresh) |
 | `feedback` | Форма обратной связи (авторизованные) | сохранение в БД + письмо админу |
 | `rarity` | Автопересчёт редкости 0–10 + override админа | `rarity.service.ts` (event-based + ночной full recount) |
-| `mailer` | SMTP `sm48.hosting.reg.ru` | `nodemailer`, шаблоны активации/фидбека |
+| `mailer` | SMTP `sm48.hosting.reg.ru`. **Реализован (задача 07)** | `mailer.service.ts` (nodemailer; env SMTP_HOST/PORT/USER/PASS, MAIL_FROM noreply@platecoll.ru; MAIL_TRANSPORT=console|smtp), `templates.ts` (активация RU/EN). Console-режим (dev/test/e2e без SMTP): письмо JSON в `data/outbox/*.json` + строка в `data/mail.log` |
 | `i18n-content` | Автоперевод контента справочника (ru→en) | `translation.service.ts` (провайдер — см. §7.3), таблица `translations` |
-| `users`, `auth`, `files`, `health` | Из каркаса без изменений + расширение User (emailVerified, avatarFileId, about) | — |
+| `users`, `auth` | Каркасные login/me + **регистрация с подтверждением email (задача 07)**: User расширен (email, emailVerified, avatarFileId, about), токен активации 24ч одноразовый (`email_activation`), вход неактивированного → 403, resend throttled, in-memory троттлер 5/мин (IP+email/login, ThrottleGuard), публичный профиль GET /api/users/:id без email | `auth.service.ts` (register/activate/resendActivation), `throttle.ts`, `dto/register.dto.ts`; `files`, `health` — без изменений |
 
 Общие правила: все новые эндпоинты под `/api/*`; чтение каталога — публичное; запись — по ролям (`admin` — каталог/импорт/фидбек, `user` — коллекции/объявления/сообщения).
 
@@ -112,7 +112,10 @@ erDiagram
 | POST | `/api/collections/instances` | user (JwtAuthGuard) | создать экземпляр (фото 1–2, статус из набора, правила цены, дубликат → 409) |
 | PATCH/DELETE | `/api/collections/instances/:id` | owner (JwtAuthGuard, чужое → 403) | правка/удаление; мутации → audit_log |
 | GET | `/api/collections?userId=` | публично (@Public) | агрегаты по 4 статусам + total + список с photoFileIds |
-| GET | `/api/users/:id` | публично | профиль: ник, аватар, about, счётчики |
+| POST | `/api/auth/register` | публично (5/мин) | регистрация: email+пароль → user (emailVerified=false) + токен активации 24ч + письмо RU/EN |
+| GET | `/api/auth/activate/:token` | публично | активация email; повтор → 409, просрочен → 410, неизвестен → 404 |
+| POST | `/api/auth/resend-activation` | публично (5/мин) | повторная отправка письма активации |
+| GET | `/api/users/:id` | публично | профиль: ник, аватар, about — БЕЗ email (счётчики коллекций — позже) |
 | GET/POST | `/api/messages` | user | входящие/исходящие/отправка |
 | POST | `/api/feedback` | user | обратная связь (БД + email админу) |
 | GET | `/api/admin/feedback` | admin | список фидбеков |

@@ -34,6 +34,70 @@ export class UsersService {
     return this.usersRepo.findOne({ where: { login } });
   }
 
+  /** Поиск по e-mail (регистрация/вход/resend — задача 07). */
+  async findByEmail(email: string): Promise<UserEntity | null> {
+    return this.usersRepo.findOne({ where: { email } });
+  }
+
+  /**
+   * Регистрация с email (задача 07): user создаётся с emailVerified=false.
+   * Уникальность логина и email проверяется до записи (как в create()).
+   * Возвращает полную сущность (нужна auth для токена активации).
+   */
+  async createRegistered(input: {
+    login: string;
+    email: string;
+    password: string;
+  }): Promise<UserEntity> {
+    const byLogin = await this.usersRepo.findOne({ where: { login: input.login } });
+    if (byLogin) {
+      throw new ConflictException(`Пользователь "${input.login}" уже существует`);
+    }
+    const byEmail = await this.usersRepo.findOne({ where: { email: input.email } });
+    if (byEmail) {
+      throw new ConflictException('Пользователь с таким email уже зарегистрирован');
+    }
+
+    const passwordHash = await bcrypt.hash(input.password, 10);
+    const user = this.usersRepo.create({
+      login: input.login,
+      email: input.email,
+      passwordHash,
+      role: 'user',
+      emailVerified: false,
+    });
+    return this.usersRepo.save(user);
+  }
+
+  /** Отметить email подтверждённым (после успешной активации). */
+  async setEmailVerified(userId: number): Promise<void> {
+    await this.usersRepo.update(userId, { emailVerified: true });
+  }
+
+  /**
+   * Публичный профиль (задача 07, GET /api/users/:id): БЕЗ email и пароля.
+   * null, если пользователь не найден.
+   */
+  async findPublicProfile(
+    id: number,
+  ): Promise<{
+    id: number;
+    login: string;
+    avatarFileId: number | null;
+    about: string | null;
+    createdAt: Date;
+  } | null> {
+    const user = await this.usersRepo.findOne({ where: { id } });
+    if (!user) return null;
+    return {
+      id: user.id,
+      login: user.login,
+      avatarFileId: user.avatarFileId,
+      about: user.about,
+      createdAt: user.createdAt,
+    };
+  }
+
   async create(dto: CreateUserDto): Promise<Omit<UserEntity, 'passwordHash'>> {
     const exists = await this.usersRepo.findOne({ where: { login: dto.login } });
     if (exists) {
