@@ -220,7 +220,8 @@ export class CatalogService {
         form: row.form,
         region: row.region,
         rarity: row.rarity == null ? null : Number(row.rarity),
-        rarityManual: row.rarityManual,
+        // SQLite-сырой SELECT отдаёт boolean-колонку как 1/0 — нормализуем в boolean.
+        rarityManual: Boolean(row.rarityManual),
         attrsJsonb: row.attrsJsonb ?? null,
         sourceRef: row.sourceRef ?? null,
       },
