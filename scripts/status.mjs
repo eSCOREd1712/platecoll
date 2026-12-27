@@ -1016,6 +1016,15 @@ function generate() {
   writeFileSync(p('docs/tz-progress.html'), renderTzProgress(m), 'utf8');
   writeFileSync(p('docs/c4-matrix.html'), renderC4Matrix({ ...m, c4Matrix }), 'utf8');
   writeFileSync(p('docs/dashboard.html'), renderDashboard(m), 'utf8');
+  // Модель для Telegram-бота agent_status (scripts/agent-status-telegram.mjs) —
+  // только факты, нужные для diff: текущая задача, гейты, e2e, AC, время генерации.
+  writeFileSync(p('docs/status/status-model.json'), JSON.stringify({
+    generatedAt: m.generatedAt instanceof Date ? m.generatedAt.toISOString() : m.generatedAt,
+    current: m.current ? { num: m.current.num, title: m.current.title } : null,
+    acCovered: m.acCovered, acTotal: m.acTotal,
+    gates: m.gates, e2e: m.e2eResults,
+    tasks: (m.tasks ?? []).map((t) => ({ num: t.num, title: t.title, status: t.status })),
+  }, null, 2), 'utf8');
   // Оверлей для docs/c4.html: статусы/проценты по блокам C4 (обновляется watch'ем каждые 20с).
   const byLabel = {};
   for (const c of m.c4Components) byLabel[c.label] = { status: c.status, task: c.task };
