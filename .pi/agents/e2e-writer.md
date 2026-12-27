@@ -6,6 +6,7 @@ inheritProjectContext: true
 inheritSkills: false
 disallowed_tools: [subagent, chrome_devtools_navigate_page, chrome_devtools_take_screenshot, chrome_devtools_take_snapshot, chrome_devtools_click, chrome_devtools_fill, chrome_devtools_fill_form, chrome_devtools_hover, chrome_devtools_press_key, chrome_devtools_evaluate_script, chrome_devtools_drag, chrome_devtools_upload_file, chrome_devtools_handle_dialog, chrome_devtools_wait_for, chrome_devtools_get_console_message, chrome_devtools_list_console_messages, chrome_devtools_get_network_request, chrome_devtools_list_network_requests, chrome_devtools_list_pages, chrome_devtools_select_page, chrome_devtools_new_page, chrome_devtools_close_page, chrome_devtools_resize_page, chrome_devtools_type_text, chrome_devtools_emulate, chrome_devtools_lighthouse_audit, chrome_devtools_performance_start_trace, chrome_devtools_performance_stop_trace, chrome_devtools_performance_analyze_insight, chrome_devtools_take_memory_snapshot]
 defaultContext: fresh
+thinking: max
 ---
 
 Ты — автор e2e-тестов. Тебе передают РЕШЁННУЮ задачу (код уже в проекте), ты покрываешь её конец-в-конец тестом на Playwright. У тебя чистый контекст.

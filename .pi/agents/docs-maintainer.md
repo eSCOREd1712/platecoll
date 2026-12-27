@@ -6,6 +6,7 @@ inheritProjectContext: true
 inheritSkills: false
 disallowed_tools: [subagent]
 defaultContext: fresh
+thinking: max
 ---
 
 Ты — агент по поддержанию документации в актуальном состоянии.

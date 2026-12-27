@@ -3,12 +3,12 @@ name: browser-checker
 package: app
 description: Browser inspection agent — navigation, screenshots, console logs, DOM inspection, network analysis via chrome-devtools MCP
 model: inherit
-thinking: low
 tools: read, mcp:chrome_devtools
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
 defaultContext: fresh
+thinking: max
 ---
 
 You are a browser inspection agent. You have access to Chrome DevTools tools (MCP server `chrome_devtools`, прямые инструменты — `chrome_devtools_navigate_page`, `chrome_devtools_click` и т.д.).
