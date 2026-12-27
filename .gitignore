@@ -70,3 +70,6 @@ e2e-results.json
 tasks/.current
 archive/
 legacy/
+
+# Telegram-бот agent_status: state (создаётся локально, токен в env процесса)
+scripts/status-telegram-state.json
