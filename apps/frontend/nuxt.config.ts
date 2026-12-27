@@ -48,6 +48,8 @@ const DEV_PORT = Number(process.env.PORT) || 3000;
 export default defineNuxtConfig({
   compatibilityDate: '2024-11-01',
   dev: true,
+  // Nuxt DevTools выключены (решение пользователя 2026-12-27): плавающий бейдж мешает приёмке UI.
+  devtools: { enabled: false },
 
   ssr: true,
 
