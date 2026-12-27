@@ -2,8 +2,8 @@
 # Переменные для ansible-деплоя (плейсхолдеры — реальные значения в vars.yml).
 #
 # Портируемость по форкам: НЕТ хардкода слага проекта/имени БД.
-# project_name, db_username, db_name выводятся из project_name (задаётся в .env /
-# vars.yml). project_dir = /opt/<project_name>.
+# project_name, db_username, db_name выводятся из project_name
+# (задаётся в .env / vars.yml). project_dir = /opt/<project_name>.
 # =============================================================================
 
 # --- Сервер ---
@@ -11,7 +11,8 @@
 server_ip: "127.0.0.1"
 # Домен приложения (должен указывать DNS-записью на server_ip)
 domain: "app.example.com"
-# Слаг проекта: исходники в /opt/<project_name>, контейнеры/тома/сети с префиксом <project_name>
+# Слаг проекта: исходники в /opt/<project_name>, контейнеры/тома/сети
+# с префиксом <project_name>
 # ЗАПОЛНИТЬ в vars.yml (плейсхолдер — не дефолт для форка).
 project_name: "my-project"
 
@@ -23,13 +24,14 @@ archive_path: "/opt/{{ project_name }}.tar.gz"
 # Где живёт общий compose для nginx-proxy (один раз на сервере)
 proxy_dir: "/opt/nginx-proxy"
 
-# --- PostgreSQL (выводятся из project_name) ---
+# --- PostgreSQL (выводятся из project_name; Platecoll: БД platecoll) ---
 db_username: "{{ project_name }}"
 db_password: "CHANGE_ME_strong_password"
-db_name: "{{ project_name }}_db"
+db_name: "{{ project_name }}"
 
 # --- JWT ---
-# Сгенерировать: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+# Сгенерировать:
+#   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 jwt_secret: "CHANGE_ME_jwt_secret"
 
 # --- Первый админ (создаётся только на пустой БД) ---
@@ -43,6 +45,18 @@ brand_favicon_url: "/favicon.svg"
 # --- Let's Encrypt ---
 letsencrypt_email: "admin@example.com"
 
+# --- S3 / MinIO (prod object storage; docker/docker-compose.prod.yml) ---
+# Root-креды MinIO (= S3_ACCESS_KEY/S3_SECRET_KEY backend). deploy.sh
+# генерирует их в .app.secrets, если не заданы в vars.yml.
+# Сгенерировать: openssl rand -hex 10 / openssl rand -hex 20
+s3_access_key: "CHANGE_ME_minio_access_key"
+s3_secret_key: "CHANGE_ME_minio_secret_key"
+# Публичный S3-endpoint для browser-ссылок (сабдомен → MinIO; DNS у владельца):
+s3_public_url: "https://s3.{{ domain }}"
+# Бакет и префикс app-загрузок (public/ — anonymous read; private/ — приватный):
+s3_bucket: "{{ project_name }}"
+s3_key_prefix: "public"
+
 # --- Production compose / CORS ---
 # Compose-файл прод-деплоя (относительно docker/)
 prod_compose_file: "docker-compose.prod.yml"
@@ -50,7 +64,8 @@ prod_compose_file: "docker-compose.prod.yml"
 proxy_compose_file: "compose-proxy.yml"
 # Origin клиента за nginx-proxy (HTTPS-домен) — для backend CORS_ORIGIN
 cors_origin: "https://{{ domain }}"
-# --- Дополнительно прокидываемые переменные окружения (generic pass-through) ---
+# --- Дополнительно прокидываемые переменные окружения
+# (generic pass-through) ---
 # Наполняется деплой-скриптами (deploy.sh / deploy_ci.sh): любая переменная
 # из .env / .envs/<env>/*.yaml (кроме базовых ключей деплоя) попадает в
 # docker/env как "KEY=value". Форк управляет окружением из git.

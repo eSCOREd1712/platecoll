@@ -27,7 +27,8 @@
 services:
 
   # ===========================================================================
-  # Edge: nginx между nginx-proxy и слотами. Единственный сервис в reverse-proxy.
+  # Edge: nginx между nginx-proxy и слотами.
+  # Единственный сервис в reverse-proxy.
   # ===========================================================================
   edge-nginx:
     image: nginx:1.27-alpine
@@ -75,7 +76,9 @@ services:
     # 127.0.0.1 (НЕ localhost): в alpine localhost может резолвиться в ::1,
     # а Nitro/node слушают только IPv4 — healthcheck вечно unhealthy.
     healthcheck:
-      test: wget --no-verbose --tries=1 --spider http://127.0.0.1:3000/ || exit 1
+      test:
+        - CMD-SHELL
+        - wget --no-verbose --tries=1 --spider http://127.0.0.1:3000/ || exit 1
       timeout: 5s
       interval: 5s
       retries: 30
@@ -99,7 +102,9 @@ services:
     expose:
       - 3001
     healthcheck:
-      test: wget --no-verbose --tries=1 --spider http://127.0.0.1:3001/api/health || exit 1
+      test:
+        - CMD-SHELL
+        - wget -q --tries=1 --spider http://127.0.0.1:3001/api/health || exit 1
       timeout: 5s
       interval: 5s
       retries: 30
@@ -123,12 +128,71 @@ services:
           - backend
 
   # ===========================================================================
+  # Object storage: MinIO (S3-совместимое) + одnorазовая mc-инициализация.
+  # Бакет platecoll; префиксы public/ (anonymous read — публичные изображения
+  # витрины) и private/ (приватные объекты, доступ только по presigned URL).
+  # Наружу НЕ торчит: backend ходит к http://minio:9000 из сети слота;
+  # S3_PUBLIC_URL (внешние ссылки) настраивается отдельно — см.
+  # docs/deployment.md.
+  # Консоль :9001 — только внутренняя (доступ через SSH-туннель).
+  # ===========================================================================
+  minio:
+    image: minio/minio:latest
+    # shortcut: latest вместо pinned release — обновлять осознанно при апгрейдах
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY}
+    volumes:
+      - minio_data:/data
+    restart: unless-stopped
+    networks:
+      - slot_blue
+      - slot_green
+
+  # mc-инициализация: бакет + префиксы + anonymous-read на public/.
+  # Идемпотентна (mb --ignore-existing), one-shot (restart: "no").
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      - minio
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      S3_BUCKET: ${S3_BUCKET:-platecoll}
+    entrypoint: >
+      /bin/sh -c "
+      echo '→ Ожидание MinIO...';
+      i=0;
+      until mc alias set local http://minio:9000 \
+        \"$$S3_ACCESS_KEY\" \"$$S3_SECRET_KEY\" >/dev/null 2>&1; do
+        i=$$(($$i+1));
+        if [ $$i -gt 60 ]; then
+          echo '✗ MinIO недоступен (60 попыток)'; exit 1;
+        fi;
+        sleep 2;
+      done;
+      echo '→ Бакет $$S3_BUCKET:';
+      mc mb --ignore-existing local/$$S3_BUCKET;
+      echo '→ Префикс public/ — anonymous read (публичные объекты):';
+      mc anonymous set download local/$$S3_BUCKET/public;
+      echo '→ Заглушки префиксов public/ и private/:';
+      echo '' | mc pipe local/$$S3_BUCKET/public/.keep;
+      echo '' | mc pipe local/$$S3_BUCKET/private/.keep;
+      echo '✅ MinIO init готов: $$S3_BUCKET (public/ read, private/ private)';
+      "
+    networks:
+      - slot_blue
+      - slot_green
+    restart: "no"
+
+  # ===========================================================================
   # Общие зависимости (общие для обоих слотов)
   # ===========================================================================
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB: ${DB_DATABASE}
+      POSTGRES_DB: ${DB_DATABASE:-platecoll}
       POSTGRES_USER: ${DB_USERNAME}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
     # НЕТ проброса 5432 — только внутренние сети слотов.
@@ -148,6 +212,7 @@ services:
 
 volumes:
   pg_data:
+  minio_data:
 
 networks:
   slot_blue:

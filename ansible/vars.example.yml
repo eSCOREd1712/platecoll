@@ -1,5 +1,6 @@
 # =============================================================================
-# Пример заполнения переменных. Скопируйте в vars.yml и заполните реальные значения.
+# Пример заполнения переменных. Скопируйте в vars.yml и заполните
+# реальные значения.
 #   cp vars.example.yml vars.yml
 #   ansible-vault encrypt vars.yml
 # Запуск: ansible-playbook playbook.yml -e @vars.yml
@@ -14,7 +15,8 @@ domain: "app.example.com"
 # Слаг проекта (исходники → /opt/<project_name>, БД → <project_name>_db)
 project_name: "my-project"
 
-# Пути (по умолчанию выводятся из project_name; раскомментируйте для переопределения)
+# Пути (по умолчанию выводятся из project_name; раскомментируйте
+# для переопределения)
 # project_dir: "/opt/my-project"
 # archive_path: "/opt/my-project.tar.gz"
 proxy_dir: "/opt/nginx-proxy"
@@ -30,3 +32,15 @@ brand_title: "My App"
 brand_favicon_url: "/favicon.svg"
 
 letsencrypt_email: "devops@example.com"
+
+# --- S3 / MinIO (prod object storage; docker/docker-compose.prod.yml) ---
+# Root-креды MinIO (совпадают с S3_ACCESS_KEY/S3_SECRET_KEY backend).
+# Сгенерировать: openssl rand -hex 10 (access) / openssl rand -hex 20 (secret).
+# deploy.sh генерирует их автоматически в .app.secrets, если не заданы здесь.
+s3_access_key: "CHANGE_ME_minio_access_key"
+s3_secret_key: "CHANGE_ME_minio_secret_key"
+# Публичный S3-endpoint для browser-ссылок (сабдомен → MinIO, DNS у владельца):
+s3_public_url: "https://s3.example.com"
+# Бакет и префикс app-загрузок (public/ — anonymous read; private/ — приватный):
+#s3_bucket: "my-project"
+#s3_key_prefix: "public"
