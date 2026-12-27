@@ -150,6 +150,24 @@ function tasksText() {
   const lines = m.tasks.map((t) => `${t.status === 'done' ? '✅' : t.status === 'current' ? '🔨' : '⬜'} ${t.num}. ${t.title}`);
   return '📋 Задачи platecoll:\n' + lines.join('\n');
 }
+function taskDetailText(num) {
+  const m = readJson(MODEL_FILE);
+  if (!m?.tasks) return null;
+  const t = m.tasks.find((x) => String(x.num) === String(num));
+  if (!t) return null;
+  let extra = '';
+  try {
+    const f = existsSync(join(ROOT, 'tasks', 'done', `${num}.md`)) ? join(ROOT, 'tasks', 'done', `${num}.md`) : join(ROOT, 'tasks', `${num}.md`);
+    const txt = readFileSync(f, 'utf8');
+    const i = txt.indexOf('## Acceptance criteria');
+    const block = i >= 0 ? txt.slice(i, txt.indexOf('\n## ', i + 5) === -1 ? undefined : txt.indexOf('\n## ', i + 5)) : '';
+    const cbs = [...block.matchAll(/^-\s\[(.)\]\s(.+)$/gm)].map(([, mark, body]) => `${mark === 'x' ? '✅' : '⬜'} ${body.trim().slice(0, 80)}`);
+    if (cbs.length) extra = '\n' + cbs.join('\n');
+  } catch {}
+  const status = t.status === 'done' ? '✅ закрыта' : t.status === 'current' ? '🔨 в работе' : '⬜ в очереди';
+  return `🔧 Задача ${t.num}. ${t.title}\nСтатус: ${status}${extra}`;
+}
+
 const UPDATES_OFFSET_FILE = join(ROOT, 'scripts', 'status-telegram-offset.txt');
 async function pollUpdates() {
   const off = existsSync(UPDATES_OFFSET_FILE) ? readFileSync(UPDATES_OFFSET_FILE, 'utf8').trim() : '0';
@@ -159,10 +177,13 @@ async function pollUpdates() {
     const text = (u.message?.text ?? '').trim().toLowerCase();
     if (text) {
       let reply = null;
+      const mNum = text.match(/(?:задач[аеу]|task)\s*(\d{1,2})|детали(?:\s+по)?\s*(?:задач[аеу]\s*)?(\d{1,2})/);
+      const taskNum = mNum ? (mNum[1] || mNum[2]) : null;
       if (text.startsWith('статус') || text.includes('current status')) reply = statusText();
-      else if (text.includes('деньг') || text.startsWith('money')) { const m = moneyOf('platecoll'); reply = m ? `💰 platecoll: ${m}` : 'Учёт не привязан.'; }
+      else if (/(деньг|стоимост|затрат|money|cost)/.test(text)) { const m = moneyOf('platecoll'); reply = m ? `💰 platecoll: ${m}` : 'Учёт не привязан.'; }
       else if (text.startsWith('задачи') || text.startsWith('tasks')) reply = tasksText();
-      else if (text.startsWith('/help') || text === 'help') reply = 'Команды: «статус» · «деньги» · «задачи»';
+      else if (taskNum) reply = taskDetailText(taskNum) ?? `Задачи ${taskNum} нет в списке.`;
+      else if (text.startsWith('/help') || text === 'help') reply = 'Команды: «статус» · «деньги» · «задачи» · «детали по NN»';
       if (reply) await send(reply);
     }
     writeFileSync(UPDATES_OFFSET_FILE, String(u.update_id + 1));
