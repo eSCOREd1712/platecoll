@@ -30,6 +30,7 @@ import {
 } from './bulk.util';
 import { CollectionInstanceEntity } from '../collections/entities/collection-instance.entity';
 import { IMPORT_MANAGED_FIELDS } from '../import/import-apply.service';
+import { TranslationService } from '../i18n/translation.service';
 
 /**
  * Admin-CRUD справочника (задача 03 п.2): страны/периоды/типы/категории/группы/defs
@@ -56,6 +57,7 @@ export class CatalogAdminService {
     @InjectDataSource()
     private readonly dataSource: DataSource,
     private readonly audit: AuditService,
+    private readonly translations: TranslationService,
   ) {}
 
   // ---- Страны ----
@@ -65,6 +67,8 @@ export class CatalogAdminService {
     try {
       const saved = await this.countries.save(this.countries.create({ ...dto, slug }));
       await this.audit.log(actorId, 'create', 'country', saved.id, { slug });
+      // Автоперевод названия ru→en в фоне (задача 10); ошибки не валят CRUD.
+      this.translations.scheduleTranslate('country', saved.id, 'name', dto.nameRu);
       return saved;
     } catch (e) {
       this.rethrowDbError(e);
@@ -101,6 +105,7 @@ export class CatalogAdminService {
     try {
       const saved = await this.periods.save(this.periods.create({ ...dto }));
       await this.audit.log(actorId, 'create', 'period', saved.id, { countryId: dto.countryId });
+      this.translations.scheduleTranslate('period', saved.id, 'title', dto.titleRu);
       return saved;
     } catch (e) {
       this.rethrowDbError(e);
@@ -153,6 +158,7 @@ export class CatalogAdminService {
         this.categories.create({ ...dto, slug, nameEn: dto.nameEn ?? dto.nameRu }),
       );
       await this.audit.log(actorId, 'create', 'type_category', saved.id, { slug });
+      this.translations.scheduleTranslate('type_category', saved.id, 'name', dto.nameRu);
       return saved;
     } catch (e) {
       this.rethrowDbError(e);
@@ -210,6 +216,11 @@ export class CatalogAdminService {
       if (dto.rarity !== undefined) created.rarityManual = true;
       const saved = await this.plateTypes.save(created);
       await this.audit.log(actorId, 'create', 'plate_type', saved.id, { slug });
+      // Описание типа из attrsJsonb — в очередь автоперевода (задача 10).
+      const description = dto.attrsJsonb?.description;
+      if (typeof description === 'string') {
+        this.translations.scheduleTranslate('plate_type', saved.id, 'description', description);
+      }
       return saved;
     } catch (e) {
       this.rethrowDbError(e);

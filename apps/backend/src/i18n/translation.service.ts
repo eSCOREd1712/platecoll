@@ -1,0 +1,180 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { In, Repository } from 'typeorm';
+import { TranslationEntity } from './entities/translation.entity';
+import { TRANSLATION_PROVIDER, type TranslationProvider } from './translation.provider';
+
+/**
+ * Сущности, контент которых переводится (задача 10): названия стран/периодов/
+ * категорий и описания типов. Белый список — для валидации GET/PUT и enqueue.
+ */
+export const TRANSLATABLE_ENTITIES = ['country', 'period', 'plate_type', 'type_category'] as const;
+export type TranslatableEntity = (typeof TRANSLATABLE_ENTITIES)[number];
+
+/** Элемент очереди автоперевода (ключ дедупликации: entity:entityId:field). */
+interface QueueItem {
+  entity: TranslatableEntity;
+  entityId: number;
+  field: string;
+  value: string;
+}
+
+/** Ограничение IN-списка при пакетном чтении (зеркалит BULK_BATCH_LIMIT задачи 20). */
+export const CONTENT_IDS_LIMIT = 500;
+
+/**
+ * Переводы контента справочника (задача 10, architecture §5.4).
+ *
+ * - Автоперевод ru→en: фоновая очередь через setImmediate (паттерн RarityService
+ *   задачи 09) — дедупликация внутри тика event loop, ошибки логируются и НЕ
+ *   блокируют вызывающий код (импорт/CRUD не ждут перевод).
+ * - Приоритет manual: строка source='manual' (правка админа через PUT
+ *   /api/i18n/content) автопереводом НЕ перетирается; auto перезаписывается
+ *   только ручной правкой.
+ * - Провайдер disabled (нет LIBRETRANSLATE_URL) → очередь пропускается с логом.
+ *
+ * shortcut: триггеры — только СОЗДАНИЕ записей (import-apply + admin CRUD);
+ * повторный автоперевод при Update сущности не ставится — ручная правка
+ * контента идёт через PUT /api/i18n/content; расширить при необходимости.
+ */
+@Injectable()
+export class TranslationService {
+  private readonly logger = new Logger(TranslationService.name);
+  /** Очередь переводов на прогон (дедупликация по ключу внутри тика event loop). */
+  private pending = new Map<string, QueueItem>();
+  private scheduled = false;
+  /** «Провайдер отключён» логируем один раз, а не на каждую пачку. */
+  private disabledLogged = false;
+
+  constructor(
+    @InjectRepository(TranslationEntity)
+    private readonly translations: Repository<TranslationEntity>,
+    @Inject(TRANSLATION_PROVIDER)
+    private readonly provider: TranslationProvider,
+  ) {}
+
+  /**
+   * Постановка поля в очередь фонового автоперевода (fire-and-forget):
+   * пустое значение / неверный id / неизвестная сущность → тихий пропуск.
+   * Вызывается из import-apply и catalog-admin при создании записей.
+   */
+  scheduleTranslate(
+    entity: string,
+    entityId: number,
+    field: string,
+    value: string | null | undefined,
+  ): void {
+    if (!Number.isInteger(entityId) || entityId <= 0) return;
+    if (!(TRANSLATABLE_ENTITIES as readonly string[]).includes(entity)) return;
+    const trimmed = (value ?? '').trim();
+    if (!trimmed) return; // переводить нечего
+    const key = `${entity}:${entityId}:${field}`;
+    // entity проверен белым списком выше — сужение типов через каст.
+    this.pending.set(key, { entity: entity as TranslatableEntity, entityId, field, value: trimmed });
+    if (this.scheduled) return;
+    this.scheduled = true;
+    setImmediate(() => {
+      const items = [...this.pending.values()];
+      this.pending.clear();
+      this.scheduled = false;
+      void this.translateItems(items).catch((e: unknown) =>
+        this.logger.error(`auto-translate queue: ${e instanceof Error ? e.message : String(e)}`),
+      );
+    });
+  }
+
+  /** Прогон очереди: translate(ru→en) по каждому элементу, ошибка — лог и следующий. */
+  private async translateItems(items: QueueItem[]): Promise<void> {
+    if (items.length === 0) return;
+    if (!this.provider.enabled) {
+      if (!this.disabledLogged) {
+        this.disabledLogged = true;
+        this.logger.log(
+          'Автоперевод отключён (LIBRETRANSLATE_URL не задан) — очередь пропускается',
+        );
+      }
+      return;
+    }
+    for (const item of items) {
+      try {
+        const translated = await this.provider.translate(item.value, 'ru', 'en');
+        await this.saveAuto(item.entity, item.entityId, item.field, 'en', translated);
+      } catch (e) {
+        this.logger.error(
+          `translate ${item.entity}#${item.entityId}.${item.field}: ${
+            e instanceof Error ? e.message : String(e)
+          }`,
+        );
+      }
+    }
+  }
+
+  /**
+   *Upsert автоперевода: существующая manual-строка НЕ перетирается (приоритет
+   * ручной правки, ТЗ задачи 10). Возвращает true, если запись сохранена.
+   */
+  async saveAuto(
+    entity: TranslatableEntity,
+    entityId: number,
+    field: string,
+    lang: string,
+    value: string,
+  ): Promise<boolean> {
+    const existing = await this.translations.findOne({ where: { entity, entityId, field, lang } });
+    if (existing?.source === 'manual') return false;
+    await this.translations.save(
+      this.translations.create({ entity, entityId, field, lang, value, source: 'auto' }),
+    );
+    return true;
+  }
+
+  /** Ручная правка админа (PUT /api/i18n/content): upsert с source='manual'. */
+  async setManual(input: {
+    entity: TranslatableEntity;
+    entityId: number;
+    field: string;
+    lang?: string;
+    value: string;
+  }): Promise<TranslationEntity> {
+    const lang = input.lang || 'en';
+    const existing = await this.translations.findOne({
+      where: { entity: input.entity, entityId: input.entityId, field: input.field, lang },
+    });
+    if (existing) {
+      existing.value = input.value;
+      existing.source = 'manual';
+      return this.translations.save(existing);
+    }
+    return this.translations.save(
+      this.translations.create({
+        entity: input.entity,
+        entityId: input.entityId,
+        field: input.field,
+        lang,
+        value: input.value,
+        source: 'manual',
+      }),
+    );
+  }
+
+  /**
+   * Пакетное чтение для фронта (GET /api/i18n/content): карта
+   * «entity:entityId:field» → value. Нет перевода → ключа нет (фронт падает
+   * на русский fallback). ids — необязательный фильтр по id сущности.
+   */
+  async getContent(
+    entity?: string,
+    lang = 'en',
+    ids?: number[],
+  ): Promise<{ lang: string; count: number; translations: Record<string, string> }> {
+    const where: Record<string, unknown> = { lang };
+    if (entity) where.entity = entity;
+    if (ids && ids.length > 0) where.entityId = In(ids);
+    const rows = await this.translations.find({ where: where as never });
+    const translations: Record<string, string> = {};
+    for (const row of rows) {
+      translations[`${row.entity}:${row.entityId}:${row.field}`] = row.value;
+    }
+    return { lang, count: rows.length, translations };
+  }
+}

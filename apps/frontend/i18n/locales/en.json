@@ -1,0 +1,31 @@
+{
+  "nav": {
+    "home": "Home",
+    "login": "Sign in",
+    "logout": "Sign out",
+    "admin": "Admin",
+    "adminPanel": "Open admin panel",
+    "language": "Interface language"
+  },
+  "actions": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "submit": "Submit"
+  },
+  "common": {
+    "intro": "This is a public page showing general system statistics.",
+    "loadError": "Failed to load statistics",
+    "totalUsers": "Total users",
+    "admins": "Administrators"
+  },
+  "statuses": {
+    "in_collection": "In collection",
+    "want": "Want",
+    "for_exchange": "For exchange",
+    "for_sale": "For sale"
+  },
+  "rarity": {
+    "notRated": "Not rated"
+  }
+}

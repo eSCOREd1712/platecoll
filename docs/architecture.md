@@ -50,7 +50,7 @@
 | `feedback` | Форма обратной связи (авторизованные). **Реализован (задача 08)** | `feedback.controller.ts` (POST — user с троттлером 5/мин; GET/PATCH — admin JwtAuthGuard+AdminGuard; alias `/api/admin/feedback*` через двойной префикс контроллера), `feedback.service.ts` (запись БД status=new + письмо админу через MailerService; сбой почты не откатывает запись), `dto/feedback.dto.ts` (body ≤4000) |
 | `rarity` | Автопересчёт редкости 0–10 + override админа. **Реализован (задача 09)** | `rarity.module.ts`, `rarity.service.ts` (формула из `RARITY_CONFIG`; триггер `scheduleRecount` из collections + ночной `fullRecount` 03:00; см. §5.2) |
 | `mailer` | SMTP `sm48.hosting.reg.ru`. **Реализован (задача 07)** | `mailer.service.ts` (nodemailer; env SMTP_HOST/PORT/USER/PASS, MAIL_FROM noreply@platecoll.ru; MAIL_TRANSPORT=console|smtp), `templates.ts` (активация RU/EN). Console-режим (dev/test/e2e без SMTP): письмо JSON в `data/outbox/*.json` + строка в `data/mail.log` |
-| `i18n-content` | Автоперевод контента справочника (ru→en) | `translation.service.ts` (провайдер — см. §7.3), таблица `translations` |
+| `i18n-content` | Автоперевод контента справочника (ru→en). **Реализован (задача 10)** | `translation.service.ts` (очередь setImmediate как rarity; manual не перетирается auto), `translation.provider.ts` (LibreTranslate-адаптер, env `LIBRETRANSLATE_URL`, без env — disabled), GET `/api/i18n/content` (публичное пакетное чтение, карта «entity:id:field»), admin PUT `/api/i18n/content` (JwtAuthGuard+AdminGuard); хуки создания записей в catalog-admin + import-apply; таблица `translation` (миграция задачи 02) |
 | `users`, `auth` | Каркасные login/me + **регистрация с подтверждением email (задача 07)**: User расширен (email, emailVerified, avatarFileId, about), токен активации 24ч одноразовый (`email_activation`), вход неактивированного → 403, resend throttled, in-memory троттлер 5/мин (IP+email/login, ThrottleGuard; login — отдельный бакет 5/мин/IP через `@ThrottleIpOnly`, задача 19), публичный профиль GET /api/users/:id без email; **задача 19**: нейтральные ответы register/resend (анти-enumeration), атомарная активация, политика JWT_SECRET в prod | `auth.service.ts` (register/activate/resendActivation), `throttle.ts`, `dto/register.dto.ts`, `env.ts` (`assertJwtSecretPolicy`); `files` — владение и лимиты загрузки (задача 19, §5.6); `health` — без изменений |
 
 Общие правила: все новые эндпоинты под `/api/*`; чтение каталога — публичное; запись — по ролям (`admin` — каталог/импорт/фидбек, `user` — коллекции/объявления/сообщения).
@@ -175,7 +175,7 @@ erDiagram
 ### 5.4 i18n
 - Интерфейс: `@nuxtjs/i18n`, дефолт `ru` без префикса, EN — префикс `/en`. Словари в репозитории.
 - Контент (страны, типы): поля `*_ru` в основных таблицах, переводы в `translations` (en). На страницах SSR подставляется язык запроса; отсутствие перевода → русский.
-- Авто-перевод: фоновая задача после импорта/правки админом; провайдер — **открытое решение** (LibreTranslate self-host / API-провайдер); кэш результата, ручная правка админом не перетирается.
+- Авто-перевод: фоновая задача после импорта/правки админом; провайдер — LibreTranslate-адаптер (env `LIBRETRANSLATE_URL`, без env — disabled с логом; см. §10.1, решено задачей 10); кэш результата = таблица translations, ручная правка админом (source=manual) не перетирается автопереводом.
 
 ### 5.5 Коллекции (задача 05)
 - Права: два контроллера — `CollectionsInstancesController` (мутации POST/PATCH/DELETE `/api/collections/instances[/:id]`, JwtAuthGuard — чужой экземпляр → **403**, не 404) и `CollectionsController` (публичный GET `/api/collections?userId=`, `@Public`).
@@ -270,7 +270,7 @@ erDiagram
 
 ## 10. Открытые вопросы (архитектура)
 
-1. **Переводчик**: LibreTranslate self-host (без внешних ключей, качество среднее) vs внешний API (Google/DeepL/Yandex — качество выше, лимиты/оплата)? Рекомендую начать с self-host, заменить при необходимости.
+1. ~~**Переводчик**~~ — решено 2026-12-27 (задача 10): реализован интерфейс `TranslationProvider` + LibreTranslate-адаптер по умолчанию (self-host, без внешних ключей); включается env `LIBRETRANSLATE_URL`, иначе провайдер disabled и автоперевод пропускается с логом. Замена на внешний API — подмена провайдера через токен `TRANSLATION_PROVIDER` без правок сервиса.
 2. ~~**Формула редкости**~~ — решено 2026-12-27 (задача 09): реализована базовая `clamp(10 - floor(log2(owners+1)*2), 0, 10)`; пороги настраиваются через `RARITY_CONFIG` без изменения кода.
 3. ~~Курс «+10%»~~ — решено 2026-12-26: эффективный курс = курс ЦБ × (1 + %/100), дефолт 10%; админ может задать курс вручную и/или изменить процент (таблица `app_settings`).
 4. **MinIO self-host** на том же сервере — ок? (альтернатива: внешний S3, например Selectel/Timeweb).

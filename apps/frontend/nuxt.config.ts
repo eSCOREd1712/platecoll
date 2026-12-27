@@ -51,6 +51,27 @@ export default defineNuxtConfig({
 
   ssr: true,
 
+  // Задача 10: локализация RU/EN (@nuxtjs/i18n).
+  // ru — дефолт БЕЗ префикса; en — С префиксом /en (strategy prefix_except_default).
+  // SSR определяет язык запроса по маршруту (/en/** → en); cookie-редирект по
+  // Accept-Language отключён осознанно (детектор ломает deeplink-и и ботов) —
+  // переключение явное через URL; словари лежат в i18n/locales/*.json.
+  modules: ['@nuxtjs/i18n'],
+  i18n: {
+    locales: [
+      { code: 'ru', language: 'ru-RU', file: 'ru.json', name: 'Русский' },
+      { code: 'en', language: 'en-US', file: 'en.json', name: 'English' },
+    ],
+    defaultLocale: 'ru',
+    strategy: 'prefix_except_default',
+    lazy: true,
+    langDir: 'i18n/locales/',
+    // Путь к файлу опций vue-i18n комппозера (fallbackLocale: ru) — в v8 это
+    // именно строка-путь, объект здесь не поддерживается.
+    vueI18n: 'i18n.config',
+    detectBrowserLanguage: false,
+  },
+
   // Публичная часть (/, /login) — полноценный SSR.
   // /admin — целевой ориентир тоже SSR (меню/хром админки приходят готовыми).
   // Если cookie-auth окажется рискованным — можно переключить admin на CSR-shell

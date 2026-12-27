@@ -9,6 +9,7 @@ import { applyImportUpdate } from '../../src/import/import-apply.service';
 import { AdminGuard } from '../../src/auth/admin.guard';
 import { CountryGroupMemberEntity } from '../../src/catalog/entities/country-group-member.entity';
 import type { AuditService } from '../../src/audit/audit.service';
+import type { TranslationService } from '../../src/i18n/translation.service';
 import type { DataSource } from 'typeorm';
 
 /**
@@ -226,10 +227,15 @@ describe('CatalogAdminService (mock-репозитории, мутации + а�
     groups?: AnyRepo;
     dataSource?: DataSource;
     auditLog?: ReturnType<typeof vi.fn>;
+    translationsSchedule?: ReturnType<typeof vi.fn>;
   } = {}) {
     const auditLog = overrides.auditLog ?? vi.fn(async () => undefined);
     const audit = { log: auditLog } as unknown as AuditService;
     const dataSource = overrides.dataSource ?? ({ transaction: vi.fn() } as unknown as DataSource);
+    // Задача 10: хук автоперевода при создании — мок, очередь не дёргаем.
+    const translations = {
+      scheduleTranslate: overrides.translationsSchedule ?? vi.fn(),
+    } as unknown as TranslationService;
     const svc = new CatalogAdminService(
       overrides.countries ?? mockRepo(),
       overrides.periods ?? mockRepo(),
@@ -240,8 +246,9 @@ describe('CatalogAdminService (mock-репозитории, мутации + а�
       mockRepo(),
       dataSource,
       audit,
+      translations,
     );
-    return { svc, audit: { log: auditLog } };
+    return { svc, audit: { log: auditLog }, translations };
   }
 
   it('createCountry: slug явный и свободен → сохранение + audit.log(create)', async () => {
@@ -250,10 +257,12 @@ describe('CatalogAdminService (mock-репозитории, мутации + а�
       create: vi.fn((x: unknown) => x),
       save: vi.fn(async (x: object) => ({ id: 42, ...x })),
     });
-    const { svc, audit } = makeAdmin({ countries });
+    const { svc, audit, translations } = makeAdmin({ countries });
     const saved = await svc.createCountry({ slug: 'testland', nameRu: 'Тест' }, 7);
     expect(saved.id).toBe(42);
     expect(audit.log).toHaveBeenCalledWith(7, 'create', 'country', 42, { slug: 'testland' });
+    // Задача 10: создание страны ставит название в очередь автоперевода.
+    expect(translations.scheduleTranslate).toHaveBeenCalledWith('country', 42, 'name', 'Тест');
   });
 
   it('createCountry: slug занят → 409, аудит не пишется', async () => {

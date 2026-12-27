@@ -12,6 +12,7 @@ import { CountryGroupMemberEntity } from './entities/country-group-member.entity
 import { CollectionInstanceEntity } from '../collections/entities/collection-instance.entity';
 import { UserEntity } from '../users/entities/user.entity';
 import { AuditModule } from '../audit/audit.module';
+import { I18nModule } from '../i18n/i18n.module';
 import { CatalogService } from './catalog.service';
 import { CatalogAdminService } from './catalog-admin.service';
 import { CatalogController } from './catalog.controller';
@@ -70,6 +71,8 @@ export class CatalogSeedService implements OnModuleInit {
       UserEntity,
     ]),
     AuditModule,
+    // Автоперевод контента при создании записей (задача 10).
+    I18nModule,
   ],
   controllers: [CatalogController, CatalogAdminController],
   providers: [CatalogSeedService, CatalogService, CatalogAdminService],

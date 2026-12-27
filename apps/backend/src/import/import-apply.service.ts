@@ -8,6 +8,7 @@ import { PlateTypeEntity } from '../catalog/entities/plate-type.entity';
 import { TypeCategoryEntity } from '../catalog/entities/type-category.entity';
 import { FileEntity } from '../files/entities/file.entity';
 import { FileService } from '../files/file.service';
+import { TranslationService } from '../i18n/translation.service';
 import { slugify } from '../catalog/slug.util';
 import type { ParsedCountryRecord, ParsedTypeRecord } from './adapters/adapter.interface';
 
@@ -107,6 +108,7 @@ export class ImportApplyService {
     @InjectRepository(FileEntity)
     private readonly files: Repository<FileEntity>,
     private readonly fileService: FileService,
+    private readonly translations: TranslationService,
   ) {}
 
   /**
@@ -252,7 +254,7 @@ export class ImportApplyService {
       }
       const takenExact = await this.plateTypes.findOne({ where: { slug } });
       if (takenExact) slug = `${slug}-${Date.now().toString(36)}`;
-      await this.plateTypes.save(
+      const savedType = await this.plateTypes.save(
         this.plateTypes.create({
           periodId: period.id,
           typeCategoryId: category.id,
@@ -264,6 +266,11 @@ export class ImportApplyService {
           importedAt: new Date(),
         }),
       );
+      // Автоперевод описания типа ru→en (задача 10): fire-and-forget, ошибки не валят импорт.
+      const description = attrsJsonb?.description;
+      if (typeof description === 'string') {
+        this.translations.scheduleTranslate('plate_type', savedType.id, 'description', description);
+      }
       return 'created';
     }
 
@@ -295,7 +302,7 @@ export class ImportApplyService {
 
     const existing = await this.periods.findOne({ where: where as never });
     if (existing) return existing;
-    return this.periods.save(
+    const saved = await this.periods.save(
       this.periods.create({
         countryId,
         fromYear: type.fromYear,
@@ -304,6 +311,11 @@ export class ImportApplyService {
         titleEn: periodTitle(type),
       }),
     );
+    // Автоперевод названия периода ru→en (задача 10).
+    // У страны хука нет: ParsedCountryRecord приходит без nameRu (WLP — EN-источник),
+    // RU-названия стран заводит админ — его создание перехвачено в CatalogAdminService.
+    this.translations.scheduleTranslate('period', saved.id, 'title', saved.titleRu);
+    return saved;
   }
 }
 
