@@ -303,9 +303,11 @@ describe('RequestThrottleService / ThrottleGuard', () => {
 
   function ctx(body: Record<string, unknown>, ip = '127.0.0.1'): ExecutionContext {
     const handler = function registerStub(): void {};
+    const controller = class AuthControllerStub {};
     return {
       switchToHttp: () => ({ getRequest: () => ({ ip, body }) }),
       getHandler: () => handler,
+      getClass: () => controller,
     } as unknown as ExecutionContext;
   }
 

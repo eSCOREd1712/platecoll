@@ -62,15 +62,17 @@ export class ThrottleGuard implements CanActivate {
     if ((process.env.THROTTLE_DISABLED || '').toLowerCase() === 'true') return true;
 
     const req = context.switchToHttp().getRequest();
-    const route = context.getHandler()?.name ?? 'handler';
+    // Ключ маршрута — класс+метод: одноимённые create в разных контроллерах
+    // (MessagesController и FeedbackController) не должны делить счётчик.
+    const route = `${context.getClass().name}.${context.getHandler().name}`;
     const ip = req?.ip || req?.socket?.remoteAddress || 'unknown';
-    // Идентификатор: email/login (публичные auth-эндпоинты) либо id из JWT
-    // (auth-маршруты задачи 07 не имеют req.user — их поведение не меняется).
-    const ident = String(
-      req?.body?.email ??
-        req?.body?.login ??
-        (req?.user?.id != null ? `u:${req.user.id}` : ''),
-    );
+    // Идентификатор: для авторизованного запроса — ТОЛЬКО id из JWT (иначе
+    // подмена email/login в теле обходила бы лимит новым счётчиком); email/login
+    // из тела — только на публичных auth-маршрутах, где req.user нет (задача 07).
+    const ident =
+      req?.user?.id != null
+        ? `u:${req.user.id}`
+        : String(req?.body?.email ?? req?.body?.login ?? '');
     const limitRaw = Reflect.getMetadata(THROTTLE_LIMIT_METADATA, context.getHandler());
     const limit =
       typeof limitRaw === 'number' && limitRaw > 0 ? limitRaw : THROTTLE_LIMIT_PER_MINUTE;

@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import { DataSource, IsNull, Not, Repository } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { MailerService } from '../mailer/mailer.service';
 import { UserEntity } from '../users/entities/user.entity';
@@ -28,6 +28,8 @@ export class FeedbackService {
     @InjectRepository(UserEntity)
     private readonly users: Repository<UserEntity>,
     private readonly mailer: MailerService,
+    @InjectDataSource()
+    private readonly dataSource: DataSource,
     private readonly audit: AuditService,
   ) {}
 
@@ -73,12 +75,13 @@ export class FeedbackService {
     }
   }
 
-  /** ADMIN_EMAIL имеет приоритет; иначе — первый admin-пользователь с email. */
+  /** ADMIN_EMAIL имеет приоритет; иначе — первый admin-пользователь С EMAIL
+   *  (фильтр Not(IsNull): admin без email не «съедает» отправку у admin-ов с email). */
   private async resolveAdminEmail(): Promise<string | null> {
     const fromEnv = (process.env.ADMIN_EMAIL || '').trim();
     if (fromEnv) return fromEnv;
     const admin = await this.users.findOne({
-      where: { role: 'admin' },
+      where: { role: 'admin', email: Not(IsNull()) },
       order: { id: 'ASC' },
     });
     return admin?.email ?? null;
@@ -97,15 +100,19 @@ export class FeedbackService {
     return { items, total };
   }
 
-  /** PATCH /api/feedback/:id {status:'done'} (admin) — идемпотентно, мутация в audit_log. */
+  /** PATCH /api/feedback/:id {status:'done'} (admin) — идемпотентно, мутация в audit_log.
+   *  Статус и аудит — одной транзакцией: сбой аудита откатывает статус, и повторный
+   *  PATCH честно повторит мутацию с записью в audit_log (без транзакции статус
+   *  сохранялся раньше аудита, и при сбое аудита повтор пропускал его). */
   async markDone(id: number, actorId: number): Promise<FeedbackMessageEntity> {
     const record = await this.feedback.findOne({ where: { id } });
     if (!record) throw new NotFoundException(`Обратная связь #${id} не найдена`);
-    if (record.status !== 'done') {
+    if (record.status === 'done') return record;
+    await this.dataSource.transaction(async (manager) => {
       record.status = 'done';
-      await this.feedback.save(record);
+      await manager.save(record);
       await this.audit.log(actorId, 'update', 'feedback_message', id, { status: 'done' });
-    }
+    });
     return record;
   }
 }

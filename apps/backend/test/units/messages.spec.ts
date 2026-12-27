@@ -9,7 +9,7 @@ import {
   NotFoundException,
   ValidationPipe,
 } from '@nestjs/common';
-import { IsNull } from 'typeorm';
+import { DataSource, IsNull, Not } from 'typeorm';
 import { MessagesService } from '../../src/messages/messages.service';
 import {
   CreateMessageDto,
@@ -239,23 +239,50 @@ describe('MessagesService.getThread — права участников', () => 
 
 // ── FeedbackService ────────────────────────────────────────────────────
 
+/** Мок DataSource с transaction: запускает callback с manager; при ошибке
+ *  callback-а эмулирует rollback (сохранённые сущности отбрасываются). */
+function makeTxDataSource() {
+  const savedEntities: unknown[] = [];
+  const manager = {
+    save: vi.fn(async (x: unknown) => {
+      savedEntities.push(x);
+      return x;
+    }),
+    update: vi.fn(async (..._args: unknown[]) => ({ affected: 1 })),
+  };
+  const dataSource = {
+    transaction: vi.fn(async (fn: (m: typeof manager) => Promise<unknown>) => {
+      try {
+        return await fn(manager);
+      } catch (e) {
+        savedEntities.length = 0; // rollback: непрокоммиченные изменения отброшены
+        throw e;
+      }
+    }),
+  };
+  return { dataSource, manager, savedEntities };
+}
+
 function makeFeedback(o: {
   feedback?: AnyRepo;
   users?: AnyRepo;
   mailer?: { send: ReturnType<typeof vi.fn> };
   audit?: { log: ReturnType<typeof vi.fn> };
+  tx?: ReturnType<typeof makeTxDataSource>;
 } = {}) {
   const feedback = o.feedback ?? mockRepo();
   const users = o.users ?? mockRepo();
   const mailer = o.mailer ?? { send: vi.fn(async () => ({ mode: 'console' })) };
   const audit = o.audit ?? { log: vi.fn(async () => undefined) };
+  const tx = o.tx ?? makeTxDataSource();
   const svc = new FeedbackService(
     feedback,
     users,
     mailer as unknown as MailerService,
+    tx.dataSource as unknown as DataSource,
     audit as unknown as AuditService,
   );
-  return { svc, feedback, users, mailer, audit };
+  return { svc, feedback, users, mailer, audit, tx };
 }
 
 describe('FeedbackService.create — БД + письмо админу', () => {
@@ -277,7 +304,10 @@ describe('FeedbackService.create — БД + письмо админу', () => {
     expect(feedback.create).toHaveBeenCalledWith(
       expect.objectContaining({ userId: 3, body: 'не работает витрина', status: 'new' }),
     );
-    expect(users.findOne).toHaveBeenCalledWith({ where: { role: 'admin' }, order: { id: 'ASC' } });
+    expect(users.findOne).toHaveBeenCalledWith({
+      where: { role: 'admin', email: Not(IsNull()) },
+      order: { id: 'ASC' },
+    });
     expect(mailer.send).toHaveBeenCalledWith(
       expect.objectContaining({ to: 'admin@platecoll.ru', text: 'не работает витрина' }),
     );
@@ -301,6 +331,28 @@ describe('FeedbackService.create — БД + письмо админу', () => {
     expect(saved.id).toBe(1);
     expect(mailer.send).not.toHaveBeenCalled();
     expect(feedback.update).not.toHaveBeenCalled();
+  });
+
+  it('первый admin без email, второй с email — письмо уходит второму (фильтр email IS NOT NULL)', async () => {
+    // Эмуляция БД: findOne с фильтром Not(IsNull()) не вернёт admin-а без email.
+    const admins = [
+      { id: 1, role: 'admin', email: null },
+      { id: 2, role: 'admin', email: 'second@platecoll.ru' },
+    ];
+    const findOne = vi.fn(
+      async (opts: { where: { role?: string; email?: unknown } }) =>
+        admins.find((u) => u.role === opts.where.role && u.email != null) ?? null,
+    );
+    const { svc, users, mailer } = makeFeedback({ users: mockRepo({ findOne }) });
+    await svc.create(3, 'фидбек');
+    expect(findOne).toHaveBeenCalledWith({
+      where: { role: 'admin', email: Not(IsNull()) },
+      order: { id: 'ASC' },
+    });
+    expect(mailer.send).toHaveBeenCalledWith(
+      expect.objectContaining({ to: 'second@platecoll.ru' }),
+    );
+    expect(users.findOne).toHaveBeenCalledTimes(1);
   });
 
   it('сбой почты не откатывает запись (emailedAt остаётся null)', async () => {
@@ -331,22 +383,40 @@ describe('FeedbackService — admin список и статус', () => {
 
   it('markDone: статус done + аудит; повторный вызов идемпотентен', async () => {
     const record = { id: 5, status: 'new', userId: 3, body: 'x' };
-    const save = vi.fn(async (x: unknown) => x);
     const auditLog = vi.fn(async () => undefined);
+    const tx = makeTxDataSource();
     const { svc } = makeFeedback({
-      feedback: mockRepo({ findOne: vi.fn(async () => record), save }),
+      feedback: mockRepo({ findOne: vi.fn(async () => record) }),
       audit: { log: auditLog },
+      tx,
     });
 
     const done = await svc.markDone(5, 9);
     expect(done.status).toBe('done');
-    expect(save).toHaveBeenCalledTimes(1);
+    expect(tx.manager.save).toHaveBeenCalledTimes(1);
     expect(auditLog).toHaveBeenCalledWith(9, 'update', 'feedback_message', 5, { status: 'done' });
 
     // Повторно — без новой мутации и аудита.
     await svc.markDone(5, 9);
-    expect(save).toHaveBeenCalledTimes(1);
+    expect(tx.manager.save).toHaveBeenCalledTimes(1);
     expect(auditLog).toHaveBeenCalledTimes(1);
+  });
+
+  it('markDone: сбой аудита — статус НЕ сохранён (rollback), ошибка идёт наружу', async () => {
+    const record = { id: 5, status: 'new', userId: 3, body: 'x' };
+    const auditLog = vi.fn(async () => {
+      throw new Error('audit down');
+    });
+    const tx = makeTxDataSource();
+    const { svc } = makeFeedback({
+      feedback: mockRepo({ findOne: vi.fn(async () => record) }),
+      audit: { log: auditLog },
+      tx,
+    });
+
+    await expect(svc.markDone(5, 9)).rejects.toThrow('audit down');
+    // Транзакция откатана: статус не сохранён → повторный PATCH повторит аудит.
+    expect(tx.savedEntities).toHaveLength(0);
   });
 
   it('markDone: запись не найдена → 404', async () => {
@@ -357,18 +427,31 @@ describe('FeedbackService — admin список и статус', () => {
 
 // ── Троттлер (задача 07 guard, лимиты задачи 08) ───────────────────────
 
-class ThrottleStubs {
+// Стабы контроллеров: у Messages и Feedback одинаковое имя метода create —
+// счётчики троттлера должны быть раздельными (ключ содержит класс+метод).
+class MessagesControllerStub {
   @ThrottleLimit(10)
-  sendMessage(): void {}
-
-  submitFeedback(): void {}
+  create(): void {}
 }
 
-function guardCtx(handlerName: 'sendMessage' | 'submitFeedback', req: Record<string, unknown>) {
-  const handler = ThrottleStubs.prototype[handlerName];
+class FeedbackControllerStub {
+  create(): void {}
+}
+
+class AuthControllerStub {
+  login(): void {}
+}
+
+function guardCtx(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  controller: any,
+  handlerName: string,
+  req: Record<string, unknown>,
+) {
   return {
     switchToHttp: () => ({ getRequest: () => req }),
-    getHandler: () => handler,
+    getHandler: () => controller.prototype[handlerName],
+    getClass: () => controller,
   } as unknown as ExecutionContext;
 }
 
@@ -381,10 +464,10 @@ describe('ThrottleGuard — лимиты messages 10/мин и feedback 5/мин
     const guard = new ThrottleGuard(new RequestThrottleService());
     const req = { ip: '10.0.0.1', body: {}, user: { id: 7 } };
     for (let i = 0; i < 10; i++) {
-      expect(guard.canActivate(guardCtx('sendMessage', req))).toBe(true);
+      expect(guard.canActivate(guardCtx(MessagesControllerStub, 'create', req))).toBe(true);
     }
     try {
-      guard.canActivate(guardCtx('sendMessage', req));
+      guard.canActivate(guardCtx(MessagesControllerStub, 'create', req));
       expect.unreachable('11-й запрос должен быть отклонён');
     } catch (e) {
       expect(e).toBeInstanceOf(HttpException);
@@ -396,21 +479,79 @@ describe('ThrottleGuard — лимиты messages 10/мин и feedback 5/мин
     const guard = new ThrottleGuard(new RequestThrottleService());
     const req = { ip: '10.0.0.2', body: {}, user: { id: 7 } };
     for (let i = 0; i < 5; i++) {
-      expect(guard.canActivate(guardCtx('submitFeedback', req))).toBe(true);
+      expect(guard.canActivate(guardCtx(FeedbackControllerStub, 'create', req))).toBe(true);
     }
-    expect(() => guard.canActivate(guardCtx('submitFeedback', req))).toThrow(HttpException);
+    expect(() => guard.canActivate(guardCtx(FeedbackControllerStub, 'create', req))).toThrow(HttpException);
   });
 
   it('разные пользователи (id из JWT) не делят квоту', () => {
     const guard = new ThrottleGuard(new RequestThrottleService());
     const reqA = { ip: '10.0.0.3', body: {}, user: { id: 1 } };
     for (let i = 0; i < 10; i++) {
-      expect(guard.canActivate(guardCtx('sendMessage', reqA))).toBe(true);
+      expect(guard.canActivate(guardCtx(MessagesControllerStub, 'create', reqA))).toBe(true);
     }
-    expect(() => guard.canActivate(guardCtx('sendMessage', reqA))).toThrow(HttpException);
+    expect(() => guard.canActivate(guardCtx(MessagesControllerStub, 'create', reqA))).toThrow(HttpException);
 
     const reqB = { ip: '10.0.0.3', body: {}, user: { id: 2 } };
-    expect(guard.canActivate(guardCtx('sendMessage', reqB))).toBe(true);
+    expect(guard.canActivate(guardCtx(MessagesControllerStub, 'create', reqB))).toBe(true);
+  });
+
+  it('авторизованный запрос: ключ — только u:<id>; подмена email в теле не меняет ключ', () => {
+    const check = vi.fn((_key: string, _limit: number) => true);
+    const guard = new ThrottleGuard({ check } as unknown as RequestThrottleService);
+    const base = { ip: '10.0.0.9', user: { id: 42 } };
+    guard.canActivate(
+      guardCtx(MessagesControllerStub, 'create', { ...base, body: { email: 'victim@example.org' } }),
+    );
+    guard.canActivate(
+      guardCtx(MessagesControllerStub, 'create', {
+        ...base,
+        body: { email: 'attacker@example.org', login: 'x' },
+      }),
+    );
+
+    const keys = check.mock.calls.map((call) => call[0]);
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toContain('u:42');
+    expect(keys[0]).not.toContain('victim');
+    expect(keys[1]).toBe(keys[0]); // подмена email не создаёт новый счётчик
+  });
+
+  it('обход лимита подменой email закрыт: 11-й запрос того же юзера — 429', () => {
+    const guard = new ThrottleGuard(new RequestThrottleService());
+    for (let i = 0; i < 10; i++) {
+      const req = { ip: '10.0.0.8', body: { email: `m${i}@evil.ru` }, user: { id: 5 } };
+      expect(guard.canActivate(guardCtx(MessagesControllerStub, 'create', req))).toBe(true);
+    }
+    const req = { ip: '10.0.0.8', body: { email: 'fresh@evil.ru' }, user: { id: 5 } };
+    expect(() => guard.canActivate(guardCtx(MessagesControllerStub, 'create', req))).toThrow(HttpException);
+  });
+
+  it('публичный auth-маршрут (req.user нет): ключ — email из тела', () => {
+    const check = vi.fn(() => true);
+    const guard = new ThrottleGuard({ check } as unknown as RequestThrottleService);
+    guard.canActivate(
+      guardCtx(AuthControllerStub, 'login', { ip: '10.0.0.7', body: { email: 'Brute@Example.ORG' } }),
+    );
+    expect(check).toHaveBeenCalledWith(
+      expect.stringContaining('brute@example.org'),
+      expect.any(Number),
+    );
+  });
+
+  it('разные контроллеры с методом create — независимые счётчики', () => {
+    const guard = new ThrottleGuard(new RequestThrottleService());
+    const req = { ip: '10.0.0.6', body: {}, user: { id: 7 } };
+    // MessagesController.create — лимит 10 (декоратор).
+    for (let i = 0; i < 10; i++) {
+      expect(guard.canActivate(guardCtx(MessagesControllerStub, 'create', req))).toBe(true);
+    }
+    expect(() => guard.canActivate(guardCtx(MessagesControllerStub, 'create', req))).toThrow(HttpException);
+    // FeedbackController.create — тот же IP/пользователь/имя метода, счётчик свой (5/мин).
+    for (let i = 0; i < 5; i++) {
+      expect(guard.canActivate(guardCtx(FeedbackControllerStub, 'create', req))).toBe(true);
+    }
+    expect(() => guard.canActivate(guardCtx(FeedbackControllerStub, 'create', req))).toThrow(HttpException);
   });
 
   it('THROTTLE_DISABLED=true отключает проверку (как в задаче 07)', () => {
@@ -418,7 +559,7 @@ describe('ThrottleGuard — лимиты messages 10/мин и feedback 5/мин
     const guard = new ThrottleGuard(new RequestThrottleService());
     const req = { ip: '10.0.0.4', body: {}, user: { id: 7 } };
     for (let i = 0; i < 15; i++) {
-      expect(guard.canActivate(guardCtx('sendMessage', req))).toBe(true);
+      expect(guard.canActivate(guardCtx(MessagesControllerStub, 'create', req))).toBe(true);
     }
   });
 });
