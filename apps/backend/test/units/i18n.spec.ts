@@ -1,5 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { TranslationService } from '../../src/i18n/translation.service';
+import { plainToInstance } from 'class-transformer';
+import { validateSync } from 'class-validator';
+import { BadRequestException } from '@nestjs/common';
+import {
+  TRANSLATABLE_ENTITIES,
+  TRANSLATABLE_FIELDS,
+  TranslationService,
+  type TranslatableEntity,
+} from '../../src/i18n/translation.service';
+import { UpsertTranslationDto } from '../../src/i18n/dto/translations.dto';
 import type { TranslationEntity } from '../../src/i18n/entities/translation.entity';
 import type { TranslationProvider } from '../../src/i18n/translation.provider';
 
@@ -197,5 +206,115 @@ describe('TranslationService.getContent — пакетное чтение (за�
     const res = await svc.getContent('country', 'en', [999]);
     expect(res.count).toBe(0);
     expect(res.translations['country:999:name']).toBeUndefined();
+  });
+});
+
+// ── Фиксы дуальной проверки задачи 10 ────────────────────────────────
+
+describe('UpsertTranslationDto — валидация value (PUT manual; фикс @Min→@MinLength)', () => {
+  const base = { entity: 'country', entityId: 1, field: 'name', lang: 'en' };
+
+  it('валидный текст проходит → PUT manual вернёт 200 (числовой @Min на строке давал 400 всегда)', () => {
+    const errors = validateSync(
+      plainToInstance(UpsertTranslationDto, { ...base, value: 'Manualland' }),
+    );
+    expect(errors).toHaveLength(0);
+  });
+
+  it('пустое значение → ошибка валидации (400)', () => {
+    const errors = validateSync(
+      plainToInstance(UpsertTranslationDto, { ...base, value: '' }),
+    );
+    expect(errors.length).toBeGreaterThan(0);
+  });
+
+  it('значение длиннее 2000 символов → ошибка валидации (400)', () => {
+    const errors = validateSync(
+      plainToInstance(UpsertTranslationDto, { ...base, value: 'x'.repeat(2001) }),
+    );
+    expect(errors.length).toBeGreaterThan(0);
+  });
+});
+
+describe('TranslationService.saveAuto — повторный перевод обновляет строку (фикс unique-violation)', () => {
+  it('вторая saveAuto той же записи → UPDATE найденной строки с id, а не вторая вставка', async () => {
+    // Мок-хранилище в духе TypeORM: save без id = INSERT, save с id = UPDATE.
+    type Row = Record<string, unknown> & { id?: number };
+    const store: Row[] = [];
+    let nextId = 1;
+    const repo = {
+      findOne: vi.fn(async (opts: { where: Record<string, unknown> }) => {
+        const w = opts.where;
+        return (
+          store.find(
+            (r) =>
+              r.entity === w.entity &&
+              r.entityId === w.entityId &&
+              r.field === w.field &&
+              r.lang === w.lang,
+          ) ?? null
+        );
+      }),
+      create: vi.fn((x: unknown) => ({ ...(x as Row) })),
+      save: vi.fn(async (row: Row) => {
+        if (!row.id) {
+          row.id = nextId++;
+          store.push(row);
+        }
+        return row;
+      }),
+    };
+    const svc = new TranslationService(repo as never, fakeProvider());
+
+    expect(await svc.saveAuto('country', 1, 'name', 'en', 'Russia v1')).toBe(true);
+    expect(await svc.saveAuto('country', 1, 'name', 'en', 'Russia v2')).toBe(true);
+
+    expect(store).toHaveLength(1); // второй INSERT не было (иначе unique-violation по UQ_translation_*)
+    expect(store[0].value).toBe('Russia v2');
+    expect(store[0].source).toBe('auto');
+    // Второй save получил ту же строку С id → это UPDATE, а не новая вставка.
+    const secondSaveArg = repo.save.mock.calls[1][0] as Row;
+    expect(secondSaveArg.id).toBeDefined();
+    expect(secondSaveArg).toBe(store[0]);
+  });
+});
+
+describe('setManual — белый список пар entity→field (PUT: невалидная пара → 400)', () => {
+  it.each([
+    ['country', 'title'],
+    ['period', 'name'],
+    ['plate_type', 'name'],
+    ['type_category', 'description'],
+  ])('пара %s/%s вне белого списка → BadRequestException', async (entity, field) => {
+    const repo = translationsRepo();
+    const svc = new TranslationService(repo, fakeProvider());
+
+    await expect(
+      svc.setManual({ entity: entity as TranslatableEntity, entityId: 1, field, value: 'текст' }),
+    ).rejects.toThrow(BadRequestException);
+    expect(repo.save).not.toHaveBeenCalled();
+  });
+
+  it('белый список согласован с TRANSLATABLE_ENTITIES и содержит пары всех хуков enqueue', () => {
+    expect([...Object.keys(TRANSLATABLE_FIELDS)].sort()).toEqual([...TRANSLATABLE_ENTITIES].sort());
+    // Фактические вызовы scheduleTranslate: country/name, period/title,
+    // type_category/name, plate_type/description — все должны быть в списке.
+    expect(TRANSLATABLE_FIELDS.country).toContain('name');
+    expect(TRANSLATABLE_FIELDS.period).toContain('title');
+    expect(TRANSLATABLE_FIELDS.type_category).toContain('name');
+    expect(TRANSLATABLE_FIELDS.plate_type).toContain('description');
+  });
+
+  it('валидная пара проходит — manual сохраняется', async () => {
+    const repo = translationsRepo();
+    const svc = new TranslationService(repo, fakeProvider());
+
+    const saved = await svc.setManual({
+      entity: 'country',
+      entityId: 1,
+      field: 'name',
+      value: 'Новое название',
+    });
+    expect(saved.source).toBe('manual');
   });
 });

@@ -254,7 +254,7 @@ export class ImportApplyService {
       }
       const takenExact = await this.plateTypes.findOne({ where: { slug } });
       if (takenExact) slug = `${slug}-${Date.now().toString(36)}`;
-      const savedType = await this.plateTypes.save(
+      await this.plateTypes.save(
         this.plateTypes.create({
           periodId: period.id,
           typeCategoryId: category.id,
@@ -266,11 +266,10 @@ export class ImportApplyService {
           importedAt: new Date(),
         }),
       );
-      // Автоперевод описания типа ru→en (задача 10): fire-and-forget, ошибки не валят импорт.
-      const description = attrsJsonb?.description;
-      if (typeof description === 'string') {
-        this.translations.scheduleTranslate('plate_type', savedType.id, 'description', description);
-      }
+      // Решение (дуальная проверка задачи 10): описание из импорта НЕ ставим в очередь
+      // ru→en — WLP — EN-источник, текст уже английский (native EN); автоперевод из RU
+      // только испортил бы его. RU-описания заводит админ через catalog-admin CRUD —
+      // его создание перехвачено хуком в CatalogAdminService.createPlateType.
       return 'created';
     }
 

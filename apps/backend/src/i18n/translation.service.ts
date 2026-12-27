@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { TranslationEntity } from './entities/translation.entity';
@@ -10,6 +10,18 @@ import { TRANSLATION_PROVIDER, type TranslationProvider } from './translation.pr
  */
 export const TRANSLATABLE_ENTITIES = ['country', 'period', 'plate_type', 'type_category'] as const;
 export type TranslatableEntity = (typeof TRANSLATABLE_ENTITIES)[number];
+
+/**
+ * Белый список полей сущностей — единый источник истины для enqueue
+ * (scheduleTranslate) и ручных правок (setManual/PUT /api/i18n/content):
+ * пара вне списка → запись отклоняется (BadRequest → 400).
+ */
+export const TRANSLATABLE_FIELDS: Record<TranslatableEntity, readonly string[]> = {
+  country: ['name'],
+  period: ['title'],
+  plate_type: ['description'],
+  type_category: ['name'],
+};
 
 /** Элемент очереди автоперевода (ключ дедупликации: entity:entityId:field). */
 interface QueueItem {
@@ -65,7 +77,9 @@ export class TranslationService {
     value: string | null | undefined,
   ): void {
     if (!Number.isInteger(entityId) || entityId <= 0) return;
-    if (!(TRANSLATABLE_ENTITIES as readonly string[]).includes(entity)) return;
+    // Сущность И пара entity→field проверяются одним белым списком TRANSLATABLE_FIELDS.
+    const allowedFields = TRANSLATABLE_FIELDS[entity as TranslatableEntity];
+    if (!allowedFields?.includes(field)) return;
     const trimmed = (value ?? '').trim();
     if (!trimmed) return; // переводить нечего
     const key = `${entity}:${entityId}:${field}`;
@@ -110,8 +124,10 @@ export class TranslationService {
   }
 
   /**
-   *Upsert автоперевода: существующая manual-строка НЕ перетирается (приоритет
-   * ручной правки, ТЗ задачи 10). Возвращает true, если запись сохранена.
+   * Upsert автоперевода: существующая manual-строка НЕ перетирается (приоритет
+   * ручной правки, ТЗ задачи 10). Найденная auto-строка обновляется СО своим id
+   * (иначе save без id = INSERT и unique-violation по UQ_translation_*).
+   * Возвращает true, если запись сохранена.
    */
   async saveAuto(
     entity: TranslatableEntity,
@@ -122,13 +138,21 @@ export class TranslationService {
   ): Promise<boolean> {
     const existing = await this.translations.findOne({ where: { entity, entityId, field, lang } });
     if (existing?.source === 'manual') return false;
+    if (existing) {
+      existing.value = value;
+      await this.translations.save(existing);
+      return true;
+    }
     await this.translations.save(
       this.translations.create({ entity, entityId, field, lang, value, source: 'auto' }),
     );
     return true;
   }
 
-  /** Ручная правка админа (PUT /api/i18n/content): upsert с source='manual'. */
+  /**
+   * Ручная правка админа (PUT /api/i18n/content): upsert с source='manual'.
+   * Пара entity→field вне белого списка TRANSLATABLE_FIELDS → 400.
+   */
   async setManual(input: {
     entity: TranslatableEntity;
     entityId: number;
@@ -136,6 +160,11 @@ export class TranslationService {
     lang?: string;
     value: string;
   }): Promise<TranslationEntity> {
+    if (!(TRANSLATABLE_FIELDS[input.entity] ?? []).includes(input.field)) {
+      throw new BadRequestException(
+        `Поле "${input.field}" не переводится для сущности "${input.entity}"`,
+      );
+    }
     const lang = input.lang || 'en';
     const existing = await this.translations.findOne({
       where: { entity: input.entity, entityId: input.entityId, field: input.field, lang },

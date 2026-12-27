@@ -175,7 +175,7 @@
       "text": "Интерфейс RU по умолчанию; переключение EN переводит интерфейс; контент справочника на EN через автоматический перевод",
       "tzSection": "§4",
       "task": "10",
-      "e2eSpec": "i18n-locale.spec.ts",
+      "e2eSpec": "i18n.spec.ts",
       "c4": {
         "container": "Backend API",
         "component": "I18nContentModule"

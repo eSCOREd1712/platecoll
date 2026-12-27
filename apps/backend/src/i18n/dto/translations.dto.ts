@@ -1,4 +1,4 @@
-import { IsIn, IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, MaxLength, Min, MinLength } from 'class-validator';
 import { Type } from 'class-transformer';
 import { TRANSLATABLE_ENTITIES, type TranslatableEntity } from '../translation.service';
 
@@ -31,7 +31,10 @@ export class UpsertTranslationDto {
   @Min(1)
   entityId: number;
 
-  /** Имя переводимого поля (name|title|description — см. хуки scheduleTranslate). */
+  /**
+   * Имя переводимого поля; допустимы только пары entity→field из белого списка
+   * TRANSLATABLE_FIELDS (сервис отклоняет остальные — BadRequest → 400).
+   */
   @IsString()
   @MaxLength(64)
   field: string;
@@ -41,8 +44,10 @@ export class UpsertTranslationDto {
   @IsIn(['en'])
   lang?: string;
 
+  // Минимальная длина строкой измеряется @MinLength, а не @Min (числовой
+  // валидатор на строке всегда false → PUT manual давал 400; фикс дуальной проверки 10).
   @IsString()
-  @Min(1)
+  @MinLength(1)
   @MaxLength(2000)
   value: string;
 }

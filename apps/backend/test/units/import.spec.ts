@@ -19,6 +19,7 @@ import {
   ssrfRejection,
 } from '../../src/import/safe-fetch';
 import {
+  ImportApplyService,
   applyImportUpdate,
   detectImageContentType,
   photoFileKey,
@@ -417,6 +418,61 @@ describe('applyImportUpdate (edited_fields не перетираются)', () =
     const plain = {} as unknown as PlateTypeEntity;
     const out = applyImportUpdate(plain, { periodId: 1, typeCategoryId: 2 });
     expect(out).toEqual({ periodId: 1, typeCategoryId: 2 });
+  });
+});
+
+describe('ImportApplyService.applyCountry — хук автоперевода (фикс дуальной проверки задачи 10)', () => {
+  it('импортное описание типа НЕ ставится в очередь ru→en (WLP — EN-источник, текст native EN)', async () => {
+    const translations = { scheduleTranslate: vi.fn() };
+    // Страна и период уже существуют (поля совпадают с rec → без update); create только у типа; фото нет.
+    const countries = {
+      findOne: vi.fn(async () => ({ id: 1, nameEn: 'TESTLAND', continent: 'eu', status: 'current' })),
+    };
+    const periods = { findOne: vi.fn(async () => ({ id: 5 })) };
+    const typeCategories = { findOne: vi.fn(async () => ({ id: 9 })) };
+    const plateTypes = {
+      findOne: vi.fn(async () => null), // sourceRef и slug свободны → ветка create
+      create: vi.fn((x: unknown) => x),
+      save: vi.fn(async (x: Record<string, unknown>) => ({ ...x, id: 77 })),
+    };
+    const svc = new ImportApplyService(
+      countries as never,
+      periods as never,
+      typeCategories as never,
+      plateTypes as never,
+      {} as never, // files не используется (photoUrl: null)
+      {} as never, // fileService не используется
+      translations as never,
+    );
+
+    const res = await svc.applyCountry(
+      {
+        nameEn: 'TESTLAND',
+        continent: 'eu',
+        status: 'current',
+        pageUrl: 'https://wlp/world/EU_TEST.html',
+        info: {},
+        types: [
+          {
+            anchor: '#GI',
+            title: 'Private',
+            categorySlug: 'civil',
+            fromYear: 1993,
+            toYear: null,
+            description: 'EN-native description from WLP',
+            photoUrl: null,
+            sourceRef: 'https://wlp/world/EU_TEST.html#GI',
+          },
+        ],
+      },
+      async () => null,
+    );
+
+    expect(res.created).toBe(1);
+    expect(res.errors).toHaveLength(0);
+    // Решение: импортные описания уже английские — очередь НЕ ставим; RU-описание
+    // заводит админ, его создание перехватит хук CatalogAdminService.createPlateType.
+    expect(translations.scheduleTranslate).not.toHaveBeenCalled();
   });
 });
 
