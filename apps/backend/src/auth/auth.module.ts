@@ -24,6 +24,8 @@ import { UsersModule } from '../users/users.module';
   ],
   controllers: [AuthController],
   providers: [AuthService, JwtStrategy, JwtAuthGuard, RequestThrottleService, ThrottleGuard],
-  exports: [AuthService, JwtAuthGuard],
+  // RequestThrottleService/ThrottleGuard экспортируются для переиспользования
+  // на маршрутах задач 08 (messages/feedback) — общий in-memory счётчик.
+  exports: [AuthService, JwtAuthGuard, RequestThrottleService, ThrottleGuard],
 })
 export class AuthModule {}

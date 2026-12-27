@@ -4,6 +4,7 @@ import {
   HttpException,
   HttpStatus,
   Injectable,
+  SetMetadata,
 } from '@nestjs/common';
 
 /**
@@ -20,13 +21,20 @@ import {
 export const THROTTLE_LIMIT_PER_MINUTE = 5;
 const THROTTLE_WINDOW_MS = 60_000;
 
+/** Ключ метаданных для переопределения лимита маршрута (задача 08). */
+export const THROTTLE_LIMIT_METADATA = 'throttleLimit';
+
+/** Лимит на маршрут: @ThrottleLimit(10) — например, POST /api/messages (задача 08).
+ *  Без декоратора действует общий лимит 5/мин (задача 07). */
+export const ThrottleLimit = (limit: number) => SetMetadata(THROTTLE_LIMIT_METADATA, limit);
+
 @Injectable()
 export class RequestThrottleService {
   private readonly hits = new Map<string, { count: number; resetAt: number }>();
   private lastPrune = Date.now();
 
-  /** true — запрос разрешён; false — лимит 5/мин превышен. */
-  check(key: string): boolean {
+  /** true — запрос разрешён; false — лимит превышен (по умолчанию 5/мин). */
+  check(key: string, limit: number = THROTTLE_LIMIT_PER_MINUTE): boolean {
     const now = Date.now();
     // Периодическая очистка протухших записей, чтобы карта не росла бесконечно.
     if (now - this.lastPrune > THROTTLE_WINDOW_MS) {
@@ -42,7 +50,7 @@ export class RequestThrottleService {
       return true;
     }
     rec.count += 1;
-    return rec.count <= THROTTLE_LIMIT_PER_MINUTE;
+    return rec.count <= limit;
   }
 }
 
@@ -56,8 +64,17 @@ export class ThrottleGuard implements CanActivate {
     const req = context.switchToHttp().getRequest();
     const route = context.getHandler()?.name ?? 'handler';
     const ip = req?.ip || req?.socket?.remoteAddress || 'unknown';
-    const ident = String(req?.body?.email ?? req?.body?.login ?? '');
-    if (!this.throttle.check(`${route}:${ip}:${ident.toLowerCase()}`)) {
+    // Идентификатор: email/login (публичные auth-эндпоинты) либо id из JWT
+    // (auth-маршруты задачи 07 не имеют req.user — их поведение не меняется).
+    const ident = String(
+      req?.body?.email ??
+        req?.body?.login ??
+        (req?.user?.id != null ? `u:${req.user.id}` : ''),
+    );
+    const limitRaw = Reflect.getMetadata(THROTTLE_LIMIT_METADATA, context.getHandler());
+    const limit =
+      typeof limitRaw === 'number' && limitRaw > 0 ? limitRaw : THROTTLE_LIMIT_PER_MINUTE;
+    if (!this.throttle.check(`${route}:${ip}:${ident.toLowerCase()}`, limit)) {
       // В этой версии @nestjs/common нет TooManyRequestsException — 429 вручную.
       throw new HttpException(
         'Слишком много запросов — попробуйте через минуту',
