@@ -104,7 +104,8 @@ erDiagram
 | GET | `/api/catalog/types` | публично | фильтры: country (slug или id), period, category (slug или id), form, region, rarityMin/rarityMax, q; пагинация (limit/offset) → `{items, total}` |
 | GET | `/api/catalog/types/:slug` | публично | тип + категория + период + страна + фото-эталон (`referenceFile`) + витрина (агрегаты/списки по статусам) |
 | POST/PATCH/DELETE | `/api/catalog/countries[/:id]`, `/periods[/:id]`, `/types[/:id]`, `/categories[/:id]`, `/country-groups[/:id]` (+ `/country-groups/:id/members`), `/attribute-defs[/:id]` | admin (JwtAuthGuard+AdminGuard) | CRUD справочника; мутации пишутся в audit_log |
-| GET | `/api/catalog/categories[/:id]`, `/country-groups[/:id]`, `/attribute-defs[/:id]` | admin (JwtAuthGuard+AdminGuard) | чтение справочников для админ-UI |
+| GET | `/api/catalog/categories` | публично (решение оркестратора задачи 12) | список категорий `{id, slug, nameRu, nameEn}` — UI-фильтры витрины и админ-каталог; дубль в CatalogAdminController убран (раньше читался только под AdminGuard — заметка чекера задачи 03) |
+| GET | `/api/catalog/country-groups[/:id]`, `/attribute-defs[/:id]` | admin (JwtAuthGuard+AdminGuard) | чтение справочников для админ-UI |
 | POST | `/api/catalog/types/:id/rarity` | admin (JwtAuthGuard+AdminGuard) | ручная редкость (rarity_manual=true) |
 | POST | `/api/catalog/types/rarity/bulk` | admin (JwtAuthGuard+AdminGuard) | bulk ручная редкость (задача 20): `{items (1–500), override?}`; override=true по умолчанию → rarity+rarity_manual=true, override=false → только снять флаг; ответ `{updated, notFound}`; проблемный элемент → 400 списком problems (батч целиком); аудит — одна запись на батч (§5.7) |
 | DELETE | `/api/catalog/types/bulk` | admin (JwtAuthGuard+AdminGuard) | bulk удаление (задача 20): `{ids (1–500)}`; занятыми экземплярами → 409 `{blocked, deleted, notFound}` (свободные удаляются в той же транзакции); успех → `{deleted, notFound}` (§5.7) |
@@ -129,8 +130,12 @@ erDiagram
 | GET/PUT | `/api/admin/settings/rates` | admin (JwtAuthGuard+AdminGuard) | чтение настроек+эффективных курсов / правка ручного курса и % (DTO camelCase: rateUsdManual/rateEurManual/rateMarginPercent; null = сброс override → строка удаляется); мутация → audit_log |
 | GET | `/api/i18n/content?entity=&lang=en[&ids]` | публично (@Public) | пакетная карта переводов `{lang, count, translations}`, ключи «entity:entityId:field»; lang только `en` (ru — исходник, не хранится); ids ≤500 через запятую, битое значение → 400; нет перевода → нет ключа (RU-fallback на фронте) (задача 10) |
 | PUT | `/api/i18n/content` | admin (JwtAuthGuard+AdminGuard) | ручная правка перевода: upsert source='manual' (`{entity, entityId, field, value ≤2000}`; entity — из белого списка country\|period\|plate_type\|type_category); автоперевод manual не перетирает (задача 10) |
+| GET | `/api/audit` | admin (JwtAuthGuard+AdminGuard) | список audit_log (задача 12): `{items, total}`, новые первыми, limit≤200/offset; поля кто (`actorId`+резолв `actorLogin` одним IN-запросом)/что (`action`+`entity`+`entityId`+`detailsJsonb`)/когда (`createdAt`) |
+| GET | `/api/files/:id/meta` | JwtAuthGuard (владелец или admin) | метаданные файла по id `{id, fileKey, contentType}` (задача 12): резолв fileId→fileKey для отрисовки аватара/фото экземпляра через /files/stream; чужой файл (userId чужой, не admin) → 403 |
 
-Витрина по типу (`CatalogService.getType`) НЕ дублируется в модуле collections. Публичные агрегаты пользователя (`GET /api/collections?userId=`) собираются за два запроса (instances + photos одним `IN`), без N+1.
+Витрина по типу (`CatalogService.getType`) НЕ дублируется в модуле collections. Публичные агрегаты пользователя (`GET /api/collections?userId=`) собираются батчами без N+1 (instances + photos одним `IN`; задача 12: + инфо о типе — типы → категории/периоды → страны тремя IN-запросами через manager, поле `item.type {id, slug, region, rarity, category, country} | null` — удалённый тип → null).
+
+Создание юзера админом (POST /api/users, задача 12 — решение оркестратора): если передан email, отправляется письмо активации тем же механизмом, что и register (`AuthService.issueAndSendActivation` — теперь публичный, принимает `Pick<UserEntity,'id'|'email'>`); `emailVerified` остаётся false до клика по ссылке; сбой почты не откатывает создание (warn в лог, повтор через POST /auth/resend-activation). Цикл модулей Users↔Auth закрыт forwardRef (UsersController использует AuthService).
 
 Витрина (`/api/catalog/types/:slug`) отдаёт агрегаты одним запросом: `{type, category, period, country, referenceFile, showcase: {ownersCount, owners[], want[], sale[]}}` — без N+1. Статусы экземпляров в витрине маппятся из единого набора `in_collection/want/for_exchange/for_sale`: `in_collection` → owners (дедуп по пользователю), `want` → want, `for_sale` → sale.
 
@@ -235,8 +240,10 @@ erDiagram
 | `/register` | email-регистрация (POST /auth/register) | реализована (задача 11) |
 | `/activate/:token` | активация **только на клиенте** (onMounted → GET /auth/activate/:token): SSR-рендер и краулеры НЕ консюмируют одноразовый токен, сервер отдаёт нейтральное состояние «проверяем…» | реализована (задача 11) |
 | `/login` | вход (каркас) | есть |
-| `/me`, `/feedback` | ЛК; форма обратной связи | planned |
-| `/admin/**` | админка (разделы: Каталог, Импорт, Фидбек) | есть |
+| `/me/collection`, `/me/messages`, `/me/profile` (+ редирект `/me`) | ЛК (задача 12): коллекция (фильтры по статусам, CRUD экземпляров с поиском типа и фото через /files), сообщения (incoming/outgoing, unread-бейдж, thread+ответ), профиль (аватар upload + about PATCH); клиентская загрузка под middleware auth, no-store | реализованы |
+| `/users/:id` + «Написать» | композер сообщения на публичном профиле (POST /messages, только залогиненным, не себе; ClientOnly) | реализовано (задача 12) |
+| `/feedback` | форма обратной связи | planned |
+| `/admin/**` | админка: Пользователи/Файлы (каркас) + задачa 12: Каталог (CRUD стран/периодов/типов/категорий, фото-эталон, bulk-редкость/bulk-удаление), Импорт (источники CRUD + джобы dry-run/apply с поллингом и отчётом), Фидбек (список/done), Валюты (PUT настроек + эффективные курсы), Аудит (GET /api/audit), Переводы (RU/EN, PUT manual) | реализовано |
 
 Компоненты: `CountryCard`/`PlateCard` (карточки стран/типов), `ShowcaseTabs` (owners/want/sale — панели рендерятся ВСЕГДА через v-show, не v-if: весь контент витрины внутри SSR-HTML), `InstanceCard` (статус+цена; аватар — бейдж с инициалами вместо фото: публичного резолва fileId→fileKey нет), `PriceTag` (RUB + USD/EUR = ceil2(priceRub/rates.usd|eur); курс грузится ОДИН раз на страницу под общим key 'rates-current'), `LanguageSwitch` смонтирован в `layouts/default`. SEO: useHead title/description (ключи i18n RU/EN) на стране/периоде/типе/профиле/регистрации.
 

@@ -166,9 +166,12 @@ export class ImportApplyService {
     const baseSlug = slugify(rec.nameEn) || 'country';
     let country = await this.countries.findOne({ where: { slug: baseSlug } });
     if (!country) {
-      // Занятый slug — суффикс (как CatalogAdminService.uniqueSlug).
-      for (let attempt = 2; attempt <= 50; attempt++) {
-        const candidate = `${baseSlug}-${attempt}`;
+      // Новая страна: БАЗОВЫЙ slug, если свободен; суффикс только при занятом
+      // (architecture §5.1: «страна — по slug(nameEn) (занятый slug → суффикс)»).
+      // Фикс задачи 12: раньше цикл начинался с attempt=2, и новая страна всегда
+      // получала 'X-2' даже на пустой БД — ломало e2e-фильтры country='russia'.
+      for (let attempt = 1; attempt <= 51; attempt++) {
+        const candidate = attempt === 1 ? baseSlug : `${baseSlug}-${attempt}`;
         const taken = await this.countries.findOne({ where: { slug: candidate } });
         if (!taken) {
           country = await this.countries.save(

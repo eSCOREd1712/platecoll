@@ -153,8 +153,15 @@ export class AuthService {
   /**
    * Новый токен активации + письмо. Один активный токен на пользователя:
    * предыдущие неиспользованные токены отзываются (иначе старые ссылки жили бы параллельно).
+   *
+   * Публичный метод (задача 12, решение оркестратора): тот же механизм используется
+   * при создании юзера админом через POST /api/users (UsersController) — юзер
+   * получает ссылку, emailVerified остаётся false до клика.
    */
-  private async issueAndSendActivation(user: UserEntity, lang: 'ru' | 'en'): Promise<void> {
+  async issueAndSendActivation(
+    user: Pick<UserEntity, 'id' | 'email'>,
+    lang: 'ru' | 'en',
+  ): Promise<void> {
     await this.activationRepo.delete({ userId: user.id, usedAt: IsNull() });
     const token = randomBytes(32).toString('hex');
     const expiresAt = new Date(Date.now() + ACTIVATION_TTL_MS);

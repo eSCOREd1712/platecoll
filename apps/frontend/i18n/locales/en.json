@@ -7,7 +7,8 @@
     "adminPanel": "Open admin panel",
     "language": "Interface language",
     "catalog": "Catalog",
-    "register": "Sign up"
+    "register": "Sign up",
+    "me": "Account"
   },
   "actions": {
     "save": "Save",

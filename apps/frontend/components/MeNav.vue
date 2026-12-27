@@ -1,0 +1,66 @@
+<script setup lang="ts">
+import { useApi } from '~/composables/useApi';
+
+/**
+ * MeNav — вкладки личного кабинета (задача 12): Коллекция / Сообщения / Профиль.
+ * Бейдж непрочитанных на «Сообщениях» — клиентский GET /messages/unread-count
+ * под <ClientOnly>: SSR-HTML одинаков для всех пользователей (как в default layout).
+ */
+const props = defineProps<{ active: 'collection' | 'messages' | 'profile' }>();
+
+const unread = ref<number | null>(null);
+
+const loadUnread = async () => {
+  try {
+    const res = await useApi().request<{ unread: number }>('/messages/unread-count');
+    unread.value = res.unread;
+  } catch {
+    unread.value = null; // не залогинены / API недоступен — бейджа нет
+  }
+};
+
+onMounted(() => {
+  void loadUnread();
+});
+
+// После входа/выхода или перехода между вкладками ЛК счётчик обновляется.
+const route = useRoute();
+watch(() => route.fullPath, () => {
+  void loadUnread();
+});
+
+const tabs = [
+  { key: 'collection', label: 'Коллекция', path: '/me/collection' },
+  { key: 'messages', label: 'Сообщения', path: '/me/messages' },
+  { key: 'profile', label: 'Профиль', path: '/me/profile' },
+] as const;
+</script>
+
+<template>
+  <nav
+    class="mb-6 flex flex-wrap items-center gap-2"
+    aria-label="Личный кабинет"
+  >
+    <NuxtLink
+      v-for="tab in tabs"
+      :key="tab.key"
+      :to="tab.path"
+      class="relative inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition"
+      :class="props.active === tab.key
+        ? 'bg-brand-600 text-white shadow-sm'
+        : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'"
+      :aria-current="props.active === tab.key ? 'page' : undefined"
+    >
+      {{ tab.label }}
+      <ClientOnly>
+        <span
+          v-if="tab.key === 'messages' && unread"
+          class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-xs font-semibold text-white"
+          :title="`Непрочитанных: ${unread}`"
+        >
+          {{ unread > 99 ? '99+' : unread }}
+        </span>
+      </ClientOnly>
+    </NuxtLink>
+  </nav>
+</template>

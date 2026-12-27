@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import InstanceCard from '~/components/InstanceCard.vue';
+import { useApi } from '~/composables/useApi';
+import { useAuth } from '~/composables/useAuth';
 
 /**
  * /users/:id — публичный профиль (задача 11): GET /users/:id (ник/about/аватар,
@@ -8,6 +10,8 @@ import InstanceCard from '~/components/InstanceCard.vue';
  */
 const route = useRoute();
 const { t, locale } = useI18n();
+const api = useApi();
+const { isAuthenticated, user: me } = useAuth();
 
 interface UserProfile {
   id: number;
@@ -64,6 +68,41 @@ const joinedDate = computed(() => {
 
 const STATUS_KEYS = ['in_collection', 'want', 'for_exchange', 'for_sale'] as const;
 
+// ── Написать пользователю (задача 12): POST /api/messages из его профиля ──
+// Только для залогиненных и не на своём профиле; под ClientOnly ( SSR-HTML
+// персональной страницы не должен зависеть от cookies гостя/владельца).
+const canCompose = computed(
+  () => isAuthenticated.value && !!me.value && String(me.value.id) !== userId.value,
+);
+const composing = ref(false);
+const composeBody = ref('');
+const composeSending = ref(false);
+const composeError = ref<string | null>(null);
+const composeOk = ref<string | null>(null);
+
+const sendCompose = async () => {
+  const body = composeBody.value.trim();
+  if (!body) {
+    composeError.value = 'Введите текст сообщения';
+    return;
+  }
+  composeSending.value = true;
+  composeError.value = null;
+  composeOk.value = null;
+  try {
+    await api.request('/messages', {
+      method: 'POST',
+      body: { toUserId: Number(userId.value), body },
+    });
+    composeBody.value = '';
+    composeOk.value = 'Сообщение отправлено — ответ придёт в личном кабинете.';
+  } catch (e: any) {
+    composeError.value = e?.data?.message || 'Не удалось отправить сообщение';
+  } finally {
+    composeSending.value = false;
+  }
+};
+
 useHead({
   title: () => (displayName.value ? `${displayName.value} — Platecoll` : t('users.collection')),
 });
@@ -106,7 +145,62 @@ useHead({
             {{ $t('users.joined') }} {{ joinedDate }}
           </p>
         </div>
+
+        <!-- Кнопка «Написать» (задача 12): только залогиненным, не себе. -->
+        <ClientOnly>
+          <button
+            v-if="canCompose"
+            class="btn-secondary ml-auto shrink-0"
+            @click="composing = !composing"
+          >
+            {{ composing ? 'Скрыть' : 'Написать' }}
+          </button>
+        </ClientOnly>
       </div>
+
+      <!-- Композер сообщения (задача 12, API задачи 08). -->
+      <ClientOnly>
+        <div
+          v-if="canCompose && composing"
+          class="surface-card mt-4 p-5"
+        >
+          <label
+            for="compose-body"
+            class="mb-2 block text-sm font-medium text-slate-600 dark:text-slate-300"
+          >
+            Сообщение пользователю {{ displayName }} (до 2000 символов)
+          </label>
+          <textarea
+            id="compose-body"
+            v-model="composeBody"
+            rows="3"
+            maxlength="2000"
+            class="input-base"
+            placeholder="Текст сообщения…"
+          />
+          <div
+            v-if="composeError"
+            class="mt-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200"
+          >
+            {{ composeError }}
+          </div>
+          <div
+            v-if="composeOk"
+            class="mt-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200"
+          >
+            {{ composeOk }}
+          </div>
+          <div class="mt-3">
+            <button
+              class="btn-primary"
+              :disabled="composeSending"
+              @click="sendCompose"
+            >
+              {{ composeSending ? 'Отправка…' : 'Отправить' }}
+            </button>
+          </div>
+        </div>
+      </ClientOnly>
 
       <div class="mt-4 grid gap-4 lg:grid-cols-3">
         <div class="surface-card p-6 lg:col-span-1">

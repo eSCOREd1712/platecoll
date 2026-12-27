@@ -145,6 +145,25 @@ export class FileService {
 
   // ───────────────────────── чтение / удаление ─────────────────────────
 
+  /**
+   * Метаданные файла по id для UI (задача 12): fileId → fileKey/contentType,
+   * чтобы отрисовать аватар/фото экземпляра через /files/stream. Права: владелец
+   * записи ИЛИ admin; сирота (userId=null, напр. прямые insert-записи e2e) —
+   * доступен любому аутентифицированному (ключ не секрет, стрим всё равно под JWT).
+   */
+  async getMetaForOwner(
+    id: number,
+    caller: { id?: number; role?: string },
+  ): Promise<{ id: number; fileKey: string; contentType: string | null }> {
+    const file = await this.files.findOne({ where: { id } });
+    if (!file) throw new NotFoundException(`File #${id} not found`);
+    const isOwner = file.userId != null && file.userId === caller.id;
+    if (!isOwner && file.userId != null && caller.role !== 'admin') {
+      throw new ForbiddenException('Чужой файл');
+    }
+    return { id: file.id, fileKey: file.fileKey, contentType: file.contentType };
+  }
+
   /** Стрим объекта из S3. */
   async getFileStream(fileKey: string): Promise<Readable> {
     const key = this.normalizeKey(fileKey);

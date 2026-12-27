@@ -9,6 +9,7 @@ import {
   UseGuards,
   Request,
   NotFoundException,
+  Logger,
 } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
@@ -16,10 +17,14 @@ import { UpdateUserDto } from './dto/update-user.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AdminGuard } from '../auth/admin.guard';
 import { Public } from '../auth/public.decorator';
+import { AuthService } from '../auth/auth.service';
 
 @Controller('users')
 export class UsersController {
-  constructor(private readonly usersService: UsersService) {}
+  constructor(
+    private readonly usersService: UsersService,
+    private readonly authService: AuthService,
+  ) {}
 
   /** Public: get current user count */
   @Public()
@@ -51,11 +56,28 @@ export class UsersController {
   /**
    * Фикс task07: создание юзеров и удаление — только admin (AdminGuard).
    * PATCH :id — admin ЛИБО владелец; права внутри UsersService.update.
+   *
+   * Задача 12 (решение оркестратора): юзер, созданный админом с email, получает
+   * письмо активации тем же механизмом, что и register (issueAndSendActivation);
+   * emailVerified остаётся false до клика по ссылке — иначе такой юзер не мог
+   * войти вовсе (заметка чеkера задачи 09 → задача 12).
    */
   @UseGuards(JwtAuthGuard, AdminGuard)
   @Post()
-  create(@Body() dto: CreateUserDto) {
-    return this.usersService.create(dto);
+  async create(@Body() dto: CreateUserDto) {
+    const user = await this.usersService.create(dto);
+    if (dto.email) {
+      try {
+        await this.authService.issueAndSendActivation(user, 'ru');
+      } catch (e) {
+        // Юзер создан — сбой почты не откатывает создание (как feedback→письмо
+        // админу): флаг активации можно перевыпустить POST /auth/resend-activation.
+        Logger.warn(
+          `Не отправлено письмо активации юзеру #${user.id} (${dto.email}): ${e instanceof Error ? e.message : e}`,
+        );
+      }
+    }
+    return user;
   }
 
   @UseGuards(JwtAuthGuard)

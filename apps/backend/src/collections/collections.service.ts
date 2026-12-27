@@ -10,6 +10,10 @@ import { In, Repository } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { RarityService } from '../rarity/rarity.service';
 import { FileEntity } from '../files/entities/file.entity';
+import { PlateTypeEntity } from '../catalog/entities/plate-type.entity';
+import { PeriodEntity } from '../catalog/entities/period.entity';
+import { CountryEntity } from '../catalog/entities/country.entity';
+import { TypeCategoryEntity } from '../catalog/entities/type-category.entity';
 import { CollectionInstanceEntity } from './entities/collection-instance.entity';
 import { InstancePhotoEntity } from './entities/instance-photo.entity';
 import { CreateInstanceDto, InstanceStatus, UpdateInstanceDto } from './dto/instance.dto';
@@ -30,6 +34,18 @@ export interface CollectionView {
     comment: string | null;
     photoFileIds: number[];
     createdAt: Date;
+    /**
+     * Информация о типе для UI ЛК (задача 12): slug/регион/редкость + названия
+     * категории и страны. null — если тип удалён (мягкая ссылка).
+     */
+    type: {
+      id: number;
+      slug: string;
+      region: string | null;
+      rarity: number | null;
+      category: string | null;
+      country: string | null;
+    } | null;
   }>;
 }
 
@@ -134,6 +150,10 @@ export class CollectionsService {
       list.push(p.fileId);
       byInstance.set(p.instanceId, list);
     }
+
+    // Типы для UI (задача 12): батч without N+1.
+    const typeInfos = await this.loadTypeInfos(rows.map((r) => r.plateTypeId));
+
     return {
       userId,
       counts,
@@ -147,11 +167,57 @@ export class CollectionsService {
         comment: r.comment,
         photoFileIds: byInstance.get(r.id) ?? [],
         createdAt: r.createdAt,
+        type: typeInfos.get(r.plateTypeId) ?? null,
       })),
     };
   }
 
   // ---- внутреннее ----
+
+  /**
+   * Инфо о типах для списка экземпляров (задача 12): plateTypeId → карточка типа.
+   * Батч-IN-запросы без N+1: типы → категории/периоды → страны (через manager
+   * репозитория экземпляров — без новых DI-зависимостей сервиса). Удалённый тип
+   * → null (мягкая ссылка, architecture §3).
+   */
+  private async loadTypeInfos(
+    plateTypeIds: number[],
+  ): Promise<Map<number, CollectionView['items'][number]['type']>> {
+    const result = new Map<number, CollectionView['items'][number]['type']>();
+    const ids = [...new Set(plateTypeIds)];
+    if (!ids.length) return result;
+    const types = await this.instances.manager.find(PlateTypeEntity, { where: { id: In(ids) } });
+    const catIds = [...new Set(types.map((t) => t.typeCategoryId).filter((x): x is number => x != null))];
+    const cats = catIds.length
+      ? await this.instances.manager.find(TypeCategoryEntity, { where: { id: In(catIds) } })
+      : [];
+    const catById = new Map(cats.map((c) => [c.id, c]));
+    const periodIds = [...new Set(types.map((t) => t.periodId).filter((x): x is number => x != null))];
+    const periods = periodIds.length
+      ? await this.instances.manager.find(PeriodEntity, { where: { id: In(periodIds) } })
+      : [];
+    const periodById = new Map(periods.map((p) => [p.id, p]));
+    const countryIds = [...new Set(periods.map((p) => p.countryId).filter((x): x is number => x != null))];
+    const countries = countryIds.length
+      ? await this.instances.manager.find(CountryEntity, { where: { id: In(countryIds) } })
+      : [];
+    const countryById = new Map(countries.map((c) => [c.id, c]));
+    for (const id of ids) result.set(id, null); // удалённые типы — явный null
+    for (const t of types) {
+      const cat = catById.get(t.typeCategoryId);
+      const per = periodById.get(t.periodId);
+      const cty = per ? countryById.get(per.countryId) : undefined;
+      result.set(t.id, {
+        id: t.id,
+        slug: t.slug,
+        region: t.region,
+        rarity: t.rarity == null ? null : Number(t.rarity),
+        category: cat?.nameRu ?? null,
+        country: cty?.nameRu ?? null,
+      });
+    }
+    return result;
+  }
 
   /**
    * Правила цены (совпадают с CHECK в БД: CK_ci_price_only_for_sale, CK_ci_price_positive):

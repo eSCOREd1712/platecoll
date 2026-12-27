@@ -1,0 +1,695 @@
+<script setup lang="ts">
+import { useApi } from '~/composables/useApi';
+import { useAuth } from '~/composables/useAuth';
+import MeNav from '~/components/MeNav.vue';
+
+/**
+ * /me/collection — коллекция в ЛК (задача 12): список своих экземпляров
+ * (GET /collections?userId=*** фильтром по статусам, CRUD через
+ * POST/PATCH/DELETE /collections/instances. Создание/правка: тип — поиск по
+ * GET /catalog/types?q=*** номер, статус, цена (для «Продам»), фото 1–2
+ * (сначала загрузка через POST /api/files → photoFileIds).
+ *
+ * Смена статуса сразу отражается в витрине типа (агрегаты GET /catalog/types/:slug);
+ * редкость пересчитывается асинхронно (задача 09) — просто перезагружаем данные.
+ */
+definePageMeta({ middleware: ['auth'] });
+
+type InstanceStatus = 'in_collection' | 'want' | 'for_exchange' | 'for_sale';
+
+interface TypeBrief {
+  id: number;
+  slug: string;
+  region: string | null;
+  rarity: number | null;
+  category: string | null;
+  country: string | null;
+}
+interface InstanceItem {
+  id: number;
+  plateTypeId: number;
+  number: string;
+  status: InstanceStatus;
+  priceRub: number | null;
+  comment: string | null;
+  photoFileIds: number[];
+  createdAt: string;
+  type: TypeBrief | null;
+}
+interface CollectionView {
+  userId: number;
+  counts: Record<string, number>;
+  total: number;
+  items: InstanceItem[];
+}
+/** Элемент поиска типов (GET /catalog/types → items). */
+interface TypeSearchItem {
+  id: number;
+  slug: string;
+  region: string | null;
+  rarity: number | null;
+  category: { nameRu: string } | null;
+}
+/** Выбранный тип (нормализован из поиска или из экземпляра при правке). */
+interface SelectedType {
+  id: number;
+  slug: string;
+  region: string | null;
+  category: string | null;
+}
+
+const api = useApi();
+const { user } = useAuth();
+
+const STATUS_LABELS: Record<InstanceStatus, string> = {
+  in_collection: 'В коллекции',
+  want: 'Хочу',
+  for_exchange: 'В обмен',
+  for_sale: 'Продам',
+};
+const STATUS_BADGES: Record<InstanceStatus, string> = {
+  in_collection: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
+  want: 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300',
+  for_exchange: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
+  for_sale: 'bg-brand-100 text-brand-700 dark:bg-brand-600/20 dark:text-brand-300',
+};
+const FILTERS: Array<{ key: 'all' | InstanceStatus; label: string }> = [
+  { key: 'all', label: 'Все' },
+  { key: 'in_collection', label: STATUS_LABELS.in_collection },
+  { key: 'want', label: STATUS_LABELS.want },
+  { key: 'for_exchange', label: STATUS_LABELS.for_exchange },
+  { key: 'for_sale', label: STATUS_LABELS.for_sale },
+];
+
+// ── Список ──────────────────────────────────────────────────────────
+
+const collection = ref<CollectionView | null>(null);
+const loading = ref(true);
+const error = ref<string | null>(null);
+const statusFilter = ref<'all' | InstanceStatus>('all');
+
+const loadCollection = async () => {
+  if (!user.value) return;
+  loading.value = true;
+  error.value = null;
+  try {
+    collection.value = await api.request<CollectionView>('/collections', {
+      params: { userId: user.value.id },
+    });
+  } catch (e) {
+    error.value = 'Не удалось загрузить коллекцию';
+    console.error(e);
+  } finally {
+    loading.value = false;
+  }
+};
+
+onMounted(loadCollection);
+
+const filteredItems = computed(() => {
+  const items = collection.value?.items ?? [];
+  return statusFilter.value === 'all'
+    ? items
+    : items.filter((i) => i.status === statusFilter.value);
+});
+
+// ── Фото-превью: fileId → fileKey через /files/:id/meta (задача 12) ──
+
+const photoUrls = reactive<Record<number, string>>({});
+const resolvePhoto = async (fileId: number) => {
+  if (photoUrls[fileId]) return;
+  try {
+    const meta = await api.request<{ fileKey: string }>(`/files/${fileId}/meta`);
+    photoUrls[fileId] = `/api/files/stream?fileKey=${encodeURIComponent(meta.fileKey)}`;
+  } catch {
+    // нет доступа/файл удалён — превью не показываем
+  }
+};
+watch(
+  filteredItems,
+  (items) => {
+    for (const item of items) {
+      for (const fid of item.photoFileIds) void resolvePhoto(fid);
+    }
+  },
+  { immediate: true },
+);
+
+// ── Форма создания/правкки ──────────────────────────────────────────
+
+const showForm = ref(false);
+const editingId = ref<number | null>(null);
+const formError = ref<string | null>(null);
+const saving = ref(false);
+const emptyForm = () => ({
+  plateTypeId: null as number | null,
+  number: '',
+  status: 'in_collection' as InstanceStatus,
+  priceRub: '',
+  comment: '',
+  photoFileIds: [] as number[],
+});
+const form = ref(emptyForm());
+const selectedType = ref<SelectedType | null>(null);
+
+// Поиск типа (q → GET /catalog/types?q=***
+const typeQuery = ref('');
+const typeResults = ref<TypeSearchItem[]>([]);
+const searchingTypes = ref(false);
+let typeSearchTimer: ReturnType<typeof setTimeout> | null = null;
+
+const searchTypes = () => {
+  if (typeSearchTimer) clearTimeout(typeSearchTimer);
+  typeSearchTimer = setTimeout(async () => {
+    const q = typeQuery.value.trim();
+    if (!q) {
+      typeResults.value = [];
+      return;
+    }
+    searchingTypes.value = true;
+    try {
+      const res = await api.request<{ items: TypeSearchItem[] }>('/catalog/types', {
+        params: { q, limit: 8 },
+      });
+      typeResults.value = res.items;
+    } catch {
+      typeResults.value = [];
+    } finally {
+      searchingTypes.value = false;
+    }
+  }, 350);
+};
+
+const selectType = (t: TypeSearchItem) => {
+  selectedType.value = {
+    id: t.id,
+    slug: t.slug,
+    region: t.region,
+    category: t.category?.nameRu ?? null,
+  };
+  form.value.plateTypeId = t.id;
+  typeQuery.value = '';
+  typeResults.value = [];
+};
+
+const clearType = () => {
+  selectedType.value = null;
+  form.value.plateTypeId = null;
+};
+
+// Фото: multipart POST /api/files → id в photoFileIds (максимум 2).
+const uploadingPhotos = ref(false);
+const photoInput = ref<HTMLInputElement | null>(null);
+const onPhotosPicked = async (e: Event) => {
+  const input = e.target as HTMLInputElement;
+  const files = Array.from(input.files ?? []);
+  input.value = '';
+  if (!files.length) return;
+  formError.value = null;
+  const slots = 2 - form.value.photoFileIds.length;
+  if (slots <= 0) {
+    formError.value = 'Максимум 2 фото на экземпляр';
+    return;
+  }
+  uploadingPhotos.value = true;
+  try {
+    for (const f of files.slice(0, slots)) {
+      const fd = new FormData();
+      fd.append('file', f);
+      const res = await api.request<{ fileId: number }>('/files', { method: 'POST', body: fd });
+      form.value.photoFileIds.push(res.fileId);
+      void resolvePhoto(res.fileId);
+    }
+  } catch (err: any) {
+    formError.value = err?.data?.message || 'Не удалось загрузить фото';
+  } finally {
+    uploadingPhotos.value = false;
+  }
+};
+const removePhoto = (idx: number) => {
+  form.value.photoFileIds.splice(idx, 1);
+};
+
+const openCreate = () => {
+  closeForm();
+  showForm.value = true;
+};
+
+const startEdit = (item: InstanceItem) => {
+  closeForm();
+  editingId.value = item.id;
+  form.value = {
+    plateTypeId: item.plateTypeId,
+    number: item.number,
+    status: item.status,
+    priceRub: item.priceRub != null ? String(item.priceRub) : '',
+    comment: item.comment ?? '',
+    photoFileIds: [...item.photoFileIds],
+  };
+  selectedType.value = item.type
+    ? {
+        id: item.type.id,
+        slug: item.type.slug,
+        region: item.type.region,
+        category: item.type.category,
+      }
+    : null;
+  for (const fid of item.photoFileIds) void resolvePhoto(fid);
+  showForm.value = true;
+  formError.value = null;
+};
+
+const closeForm = () => {
+  showForm.value = false;
+  editingId.value = null;
+  form.value = emptyForm();
+  selectedType.value = null;
+  typeQuery.value = '';
+  typeResults.value = [];
+  formError.value = null;
+};
+
+const submitForm = async () => {
+  formError.value = null;
+  if (!form.value.plateTypeId) {
+    formError.value = 'Выберите тип номера (поиск выше)';
+    return;
+  }
+  if (!form.value.number.trim()) {
+    formError.value = 'Укажите номер';
+    return;
+  }
+  if (!form.value.photoFileIds.length) {
+    formError.value = 'Добавьте хотя бы одно фото (1–2 шт., JPG/PNG/WEBP)';
+    return;
+  }
+  let priceRub: number | undefined;
+  if (form.value.status === 'for_sale') {
+    const parsed = Number(form.value.priceRub);
+    if (!form.value.priceRub.trim() || !Number.isFinite(parsed) || parsed <= 0) {
+      formError.value = 'Для статуса «Продам» укажите цену больше нуля';
+      return;
+    }
+    priceRub = parsed;
+  }
+  const body: Record<string, unknown> = {
+    plateTypeId: form.value.plateTypeId,
+    number: form.value.number.trim(),
+    status: form.value.status,
+    photoFileIds: form.value.photoFileIds,
+  };
+  if (priceRub !== undefined) body.priceRub = priceRub;
+  if (form.value.comment.trim()) body.comment = form.value.comment.trim();
+  saving.value = true;
+  try {
+    if (editingId.value != null) {
+      await api.request(`/collections/instances/${editingId.value}`, {
+        method: 'PATCH',
+        body,
+      });
+    } else {
+      await api.request('/collections/instances', { method: 'POST', body });
+    }
+    closeForm();
+    await loadCollection();
+  } catch (e: any) {
+    formError.value = e?.data?.message || 'Не удалось сохранить экземпляр';
+  } finally {
+    saving.value = false;
+  }
+};
+
+const deletingId = ref<number | null>(null);
+const handleDelete = async (item: InstanceItem) => {
+  if (!confirm(`Удалить экземпляр «${item.number}»? Действие необратимо.`)) return;
+  error.value = null;
+  deletingId.value = item.id;
+  try {
+    await api.request(`/collections/instances/${item.id}`, { method: 'DELETE' });
+    await loadCollection();
+  } catch (e: any) {
+    error.value = e?.data?.message || 'Не удалось удалить экземпляр';
+  } finally {
+    deletingId.value = null;
+  }
+};
+
+const formatDate = (iso: string): string => {
+  try {
+    return new Date(iso).toLocaleDateString('ru-RU');
+  } catch {
+    return iso;
+  }
+};
+</script>
+
+<template>
+  <div class="px-4 py-8 sm:px-6 lg:px-8">
+    <MeNav active="collection" />
+
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <h1 class="text-2xl font-semibold text-slate-950 dark:text-white">
+        Моя коллекция
+      </h1>
+      <button
+        class="btn-primary"
+        @click="openCreate"
+      >
+        + Добавить экземпляр
+      </button>
+    </div>
+
+    <!-- Статистика и фильтр по статусам -->
+    <div
+      v-if="collection"
+      class="mb-4 flex flex-wrap items-center gap-2"
+    >
+      <button
+        v-for="f in FILTERS"
+        :key="f.key"
+        class="rounded-xl px-3 py-1.5 text-sm font-medium transition"
+        :class="statusFilter === f.key
+          ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+          : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'"
+        @click="statusFilter = f.key"
+      >
+        {{ f.label }}
+        <span class="ml-1 opacity-70">
+          {{ f.key === 'all' ? collection.total : collection.counts[f.key] ?? 0 }}
+        </span>
+      </button>
+    </div>
+
+    <div
+      v-if="error"
+      class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200"
+    >
+      {{ error }}
+    </div>
+
+    <!-- Форма создания/правкки -->
+    <div
+      v-if="showForm"
+      class="surface-card mb-6 p-5"
+    >
+      <h2 class="mb-4 text-lg font-semibold text-slate-950 dark:text-white">
+        {{ editingId != null ? 'Редактирование экземпляра' : 'Новый экземпляр' }}
+      </h2>
+
+      <div class="grid gap-4 md:grid-cols-2">
+        <!-- Тип номера: поиск по slug/региону -->
+        <div class="md:col-span-2">
+          <label class="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">
+            Тип номера
+          </label>
+          <div
+            v-if="selectedType"
+            class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+          >
+            <span class="truncate text-slate-800 dark:text-slate-200">
+              <span class="font-mono">{{ selectedType.slug }}</span>
+              <span
+                v-if="selectedType.category"
+                class="text-slate-500 dark:text-slate-400"
+              > · {{ selectedType.category }}</span>
+              <span
+                v-if="selectedType.region"
+                class="text-slate-500 dark:text-slate-400"
+              > · {{ selectedType.region }}</span>
+            </span>
+            <button
+              class="shrink-0 text-sm text-red-600 hover:underline dark:text-red-300"
+              @click="clearType"
+            >
+              Сбросить
+            </button>
+          </div>
+          <template v-else>
+            <input
+              v-model="typeQuery"
+              type="text"
+              class="input-base"
+              placeholder="Поиск типа: slug или регион…"
+              @input="searchTypes"
+            >
+            <ul
+              v-if="typeResults.length"
+              class="mt-1 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900"
+            >
+              <li
+                v-for="t in typeResults"
+                :key="t.id"
+              >
+                <button
+                  class="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800"
+                  @click="selectType(t)"
+                >
+                  <span class="truncate font-mono text-slate-800 dark:text-slate-200">{{ t.slug }}</span>
+                  <span class="shrink-0 text-xs text-slate-500 dark:text-slate-400">
+                    {{ t.category?.nameRu }}<template v-if="t.region"> · {{ t.region }}</template>
+                  </span>
+                </button>
+              </li>
+            </ul>
+            <p
+              v-else-if="typeQuery.trim() && !searchingTypes"
+              class="mt-1 text-sm text-slate-500 dark:text-slate-400"
+            >
+              Ничего не найдено — уточните запрос или создайте тип в админке (Каталог).
+            </p>
+          </template>
+        </div>
+
+        <div>
+          <label class="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">Номер</label>
+          <input
+            v-model="form.number"
+            type="text"
+            maxlength="32"
+            class="input-base"
+            placeholder="Напр. А123ВС 77"
+          >
+        </div>
+
+        <div>
+          <label class="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">Статус</label>
+          <select
+            v-model="form.status"
+            class="input-base"
+          >
+            <option
+              v-for="(label, key) in STATUS_LABELS"
+              :key="key"
+              :value="key"
+            >
+              {{ label }}
+            </option>
+          </select>
+        </div>
+
+        <div v-if="form.status === 'for_sale'">
+          <label class="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">
+            Цена, ₽ <span class="text-red-500">*</span>
+          </label>
+          <input
+            v-model="form.priceRub"
+            type="number"
+            min="1"
+            step="1"
+            class="input-base"
+            placeholder="Только для статуса «Продам»"
+          >
+        </div>
+
+        <div class="md:col-span-2">
+          <label class="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">Комментарий</label>
+          <textarea
+            v-model="form.comment"
+            rows="2"
+            maxlength="2000"
+            class="input-base"
+            placeholder="Необязательно"
+          />
+        </div>
+
+        <!-- Фото 1–2 -->
+        <div class="md:col-span-2">
+          <label class="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">
+            Фото (1–2 шт., JPG/PNG/WEBP, до 10 МБ)
+          </label>
+          <div class="flex flex-wrap items-center gap-2">
+            <div
+              v-for="(fid, idx) in form.photoFileIds"
+              :key="fid"
+              class="relative h-20 w-20 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700"
+            >
+              <img
+                v-if="photoUrls[fid]"
+                :src="photoUrls[fid]"
+                alt="Фото экземпляра"
+                class="h-full w-full object-cover"
+              >
+              <div
+                v-else
+                class="flex h-full w-full items-center justify-center bg-slate-100 text-xs text-slate-400 dark:bg-slate-800"
+              >
+                #{{ fid }}
+              </div>
+              <button
+                class="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-xs text-white"
+                title="Удалить фото"
+                @click="removePhoto(idx)"
+              >
+                ×
+              </button>
+            </div>
+            <button
+              v-if="form.photoFileIds.length < 2"
+              class="btn-secondary h-20 w-20 !px-0"
+              :disabled="uploadingPhotos"
+              @click="photoInput?.click()"
+            >
+              {{ uploadingPhotos ? '…' : '+ Фото' }}
+            </button>
+            <input
+              ref="photoInput"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              multiple
+              class="hidden"
+              @change="onPhotosPicked"
+            >
+          </div>
+        </div>
+      </div>
+
+      <div
+        v-if="formError"
+        class="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200"
+      >
+        {{ formError }}
+      </div>
+
+      <div class="mt-4 flex gap-2">
+        <button
+          class="btn-primary"
+          :disabled="saving"
+          @click="submitForm"
+        >
+          {{ saving ? 'Сохранение…' : 'Сохранить' }}
+        </button>
+        <button
+          class="btn-secondary"
+          @click="closeForm"
+        >
+          Отмена
+        </button>
+      </div>
+    </div>
+
+    <!-- Список экземпляров -->
+    <div
+      v-if="loading"
+      class="flex justify-center py-10"
+    >
+      <div class="h-10 w-10 animate-spin rounded-full border-b-2 border-brand-600" />
+    </div>
+
+    <p
+      v-else-if="!filteredItems.length"
+      class="surface-muted px-4 py-10 text-center text-sm text-slate-500 dark:text-slate-400"
+    >
+      {{ statusFilter === 'all' ? 'Коллекция пуста — добавьте первый экземпляр.' : 'Нет экземпляров с этим статусом.' }}
+    </p>
+
+    <ul
+      v-else
+      class="grid grid-cols-1 gap-3 xl:grid-cols-2"
+    >
+      <li
+        v-for="item in filteredItems"
+        :key="item.id"
+        class="surface-card flex gap-4 p-4"
+      >
+        <!-- Первое фото -->
+        <div class="h-24 w-24 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800">
+          <img
+            v-if="photoUrls[item.photoFileIds[0]]"
+            :src="photoUrls[item.photoFileIds[0]]"
+            :alt="`Фото ${item.number}`"
+            class="h-full w-full object-cover"
+          >
+          <div
+            v-else
+            class="flex h-full w-full items-center justify-center text-xs text-slate-400"
+          >
+            {{ item.photoFileIds.length ? `#${item.photoFileIds[0]}` : 'нет фото' }}
+          </div>
+        </div>
+
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-mono text-lg font-semibold text-slate-950 dark:text-white">{{ item.number }}</span>
+            <span
+              class="rounded-lg px-2 py-0.5 text-xs font-medium"
+              :class="STATUS_BADGES[item.status]"
+            >
+              {{ STATUS_LABELS[item.status] }}
+            </span>
+            <span
+              v-if="item.status === 'for_sale' && item.priceRub != null"
+              class="text-sm font-semibold text-slate-900 dark:text-white"
+            >
+              {{ item.priceRub.toLocaleString('ru-RU') }} ₽
+            </span>
+          </div>
+          <p class="mt-1 truncate text-sm text-slate-600 dark:text-slate-300">
+            <template v-if="item.type">
+              <span
+                v-if="item.type.country"
+                class="font-medium"
+              >{{ item.type.country }}</span>
+              <span v-if="item.type.category"> · {{ item.type.category }}</span>
+              · <span class="font-mono">{{ item.type.slug }}</span>
+              <span v-if="item.type.region"> · {{ item.type.region }}</span>
+              <span v-if="item.type.rarity != null"> · редкость {{ item.type.rarity }}/10</span>
+              <span v-else> · не оценён</span>
+            </template>
+            <template v-else>
+              Тип #{{ item.plateTypeId }} (удалён из каталога)
+            </template>
+          </p>
+          <p
+            v-if="item.comment"
+            class="mt-1 line-clamp-2 text-sm text-slate-500 dark:text-slate-400"
+          >
+            {{ item.comment }}
+          </p>
+          <p class="mt-1 text-xs text-slate-400 dark:text-slate-500">
+            Добавлен {{ formatDate(item.createdAt) }}
+            <span v-if="item.photoFileIds.length > 1"> · фото: {{ item.photoFileIds.length }}</span>
+          </p>
+          <div class="mt-2 flex gap-3 text-sm">
+            <button
+              class="text-brand-700 hover:underline dark:text-brand-300"
+              @click="startEdit(item)"
+            >
+              Редактировать
+            </button>
+            <button
+              class="text-red-600 hover:underline dark:text-red-300"
+              :disabled="deletingId === item.id"
+              @click="handleDelete(item)"
+            >
+              {{ deletingId === item.id ? 'Удаление…' : 'Удалить' }}
+            </button>
+          </div>
+        </div>
+      </li>
+    </ul>
+
+    <p class="mt-6 text-xs text-slate-400 dark:text-slate-500">
+      Смена статуса сразу видна в витрине типа (владельцы/«Хочу»/«Продам»). Редкость пересчитывается автоматически, с задержкой.
+    </p>
+  </div>
+</template>

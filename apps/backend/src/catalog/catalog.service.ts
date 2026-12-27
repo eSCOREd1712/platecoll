@@ -40,7 +40,18 @@ export class CatalogService {
     private readonly plateTypes: Repository<PlateTypeEntity>,
     @InjectRepository(CollectionInstanceEntity)
     private readonly instances: Repository<CollectionInstanceEntity>,
+    @InjectRepository(TypeCategoryEntity)
+    private readonly typeCategories: Repository<TypeCategoryEntity>,
   ) {}
+
+  /**
+   * Публичный список категорий (задача 12): минимум полей для UI-фильтров.
+   * Полный CRUD-лист остаётся в CatalogAdminService (админ-мутации).
+   */
+  async getPublicCategories(): Promise<Array<{ id: number; slug: string; nameRu: string; nameEn: string }>> {
+    const rows = await this.typeCategories.find({ order: { id: 'ASC' } });
+    return rows.map((c) => ({ id: c.id, slug: c.slug, nameRu: c.nameRu, nameEn: c.nameEn }));
+  }
 
   /** GET /api/catalog/countries — список стран со счётчиком типов (join Period+PlateType, groupBy). */
   async getCountries(): Promise<Array<Record<string, unknown>>> {

@@ -32,6 +32,10 @@ export default tseslint.config(
       '**/.nuxt/**',
       '**/.output/**',
       'docs/**',
+      // Генерируемый вывод тестов (в .gitignore): trace-ассеты HTML-репорта
+      // не должны ломать корневой линт (задача 12).
+      'playwright-report/**',
+      'test-results/**',
     ],
   },
   ...shared,

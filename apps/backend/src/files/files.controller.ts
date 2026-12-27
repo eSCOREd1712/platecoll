@@ -3,6 +3,8 @@ import {
   Controller,
   Delete,
   Get,
+  Param,
+  ParseIntPipe,
   BadRequestException,
   NotFoundException,
   Post,
@@ -39,6 +41,7 @@ import {
  *   GET    /api/files/presigned-url?fileKey=&disposition=&expiresIn=&filename=
  *   GET    /api/files/stream?fileKey=...       → стрим (inline)
  *   GET    /api/files/download?fileKey=...     → стрим (attachment)
+ *   GET    /api/files/:id/meta                 → метаданные (владелец/admin, задача 12)
  *   DELETE /api/files?fileKey=...
  */
 @Controller('files')
@@ -68,6 +71,20 @@ export class FilesController {
       contentType: file.mimetype,
       originalFileName: file.originalname,
       userId: req.user?.['id'],
+    });
+  }
+
+  /**
+   * Метаданные по id (задача 12): для отрисовки аватара/фото экземпляра в ЛК
+   * (fileId → fileKey → /files/stream). Только владелец записи или admin.
+   */
+  @Get(':id/meta')
+  @UseGuards(JwtAuthGuard)
+  getFileMeta(@Param('id', ParseIntPipe) id: number, @Req() req: ExpressRequest) {
+    const user = req.user as { id?: number; role?: string } | undefined;
+    return this.fileService.getMetaForOwner(id, {
+      id: user?.id,
+      role: user?.role,
     });
   }
 

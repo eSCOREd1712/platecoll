@@ -118,17 +118,10 @@ export class CatalogAdminController {
     return this.admin.setRarity(parseInt(id, 10), dto.rarity, req.user.id);
   }
 
-  // ---- Категории типов ----
-
-  @Get('categories')
-  listCategories() {
-    return this.admin.listCategories();
-  }
-
-  @Get('categories/:id')
-  getCategory(@Param('id') id: string) {
-    return this.admin.getCategory(parseInt(id, 10));
-  }
+  // ---- Категории типы ----
+  // GET /catalog/categories перенесён в публичный CatalogController (задача 12,
+  // решение оркестратора) — дубль маршрута в admin-контроллере убран, иначе
+  // express-роутинг оставил бы только первый зарегистрированный.
 
   @Post('categories')
   createCategory(@Body() dto: CreateTypeCategoryDto, @Request() req: AdminRequest) {

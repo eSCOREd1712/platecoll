@@ -22,6 +22,16 @@ export class CatalogController {
     return this.catalog.getCountries();
   }
 
+  /**
+   * Публичный список категорий типов (решение оркестратора, задача 12):
+   * id/slug/nameRu/nameEn — нужен UI-фильтрам витрины и админ-каталогу.
+   * Раньше категории читались только под AdminGuard (задача 03, заметка чеkера).
+   */
+  @Get('categories')
+  getCategories() {
+    return this.catalog.getPublicCategories();
+  }
+
   @Get('countries/:slug')
   getCountry(@Param('slug') slug: string) {
     return this.catalog.getCountry(slug);

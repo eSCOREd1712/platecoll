@@ -32,6 +32,8 @@ function mockRepo(overrides: Record<string, unknown> = {}): AnyRepo {
     delete: vi.fn(async () => ({ affected: 1 })),
     insert: vi.fn(async () => undefined),
     createQueryBuilder: vi.fn(() => mockQb({})),
+    // manager — для loadTypeInfos в getCollection (задача 12): по умолчанию пусто.
+    manager: { find: vi.fn(async () => []) },
     ...overrides,
   };
 }

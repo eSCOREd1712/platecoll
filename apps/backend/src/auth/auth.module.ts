@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -13,7 +13,9 @@ import { UsersModule } from '../users/users.module';
 
 @Module({
   imports: [
-    UsersModule,
+    // forwardRef: UsersModule тоже импортирует AuthModule (цикл) — задача 12
+    // (активационное письмо при admin-создании юзера, UsersController).
+    forwardRef(() => UsersModule),
     MailerModule,
     TypeOrmModule.forFeature([EmailActivationEntity]),
     PassportModule.register({}),
