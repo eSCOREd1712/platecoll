@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   GoneException,
@@ -11,7 +12,7 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, IsNull, MoreThan, Repository } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
-import { randomBytes } from 'crypto';
+import { randomBytes, randomInt } from 'crypto';
 import { UsersService } from '../users/users.service';
 import { UserEntity } from '../users/entities/user.entity';
 import { EmailActivationEntity } from './email-activation.entity';
@@ -33,6 +34,24 @@ const ACTIVATION_TTL_MS = 24 * 60 * 60 * 1000;
 const REGISTER_OK_MESSAGE =
   'Регистрация завершена. Подтвердите email — ссылка отправлена на ваш почтовый ящик.';
 const RESEND_OK_MESSAGE = 'Письмо с ссылкой активации отправлено';
+
+/**
+ * Алфавит временных паролей: без двусмысленных символов (0/O, 1/l/I) —
+ * пароль читаем, когда его продиктовали/перепечатали.
+ */
+const TEMP_PASSWORD_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+
+/**
+ * Генерация одноразового временного пароля (сброс админом): длина 12,
+ * криптостойкий случайный выбор из алфавита. Экспортируется для unit-тестов.
+ */
+export function generateTempPassword(length = 12): string {
+  let out = '';
+  for (let i = 0; i < length; i++) {
+    out += TEMP_PASSWORD_ALPHABET[randomInt(TEMP_PASSWORD_ALPHABET.length)];
+  }
+  return out;
+}
 
 @Injectable()
 export class AuthService {
@@ -172,7 +191,7 @@ export class AuthService {
     await this.mailer.sendActivation(user.email, `${base}/activate/${token}`, lang);
   }
 
-  async validateLogin(dto: LoginDto): Promise<{ access_token: string }> {
+  async validateLogin(dto: LoginDto): Promise<{ access_token: string; mustChangePassword: boolean }> {
     // Вход по логину или по email (при регистрации логин по умолчанию = email).
     let user = await this.usersService.findByLogin(dto.login);
     if (!user && dto.login.includes('@')) {
@@ -190,14 +209,53 @@ export class AuthService {
       );
     }
 
-    const payload = { sub: user.id, login: user.login };
+    // tokenVersion в payload — jwt.strategy сверяет его с версией в БД:
+    // смена пароля / админ-сброс инкрементируют версию, старые токены отклоняются.
+    const payload = { sub: user.id, login: user.login, tokenVersion: user.tokenVersion };
     return {
       access_token: this.jwtService.sign(payload),
+      // Флаг принудительной смены (после сброса админом): фронт ведёт юзера
+      // на /me/force-password вместо обычной страницы.
+      mustChangePassword: user.mustChangePassword,
     };
   }
 
-  async validateJwtPayload(payload: { sub: number; login: string }) {
-    return this.usersService.findByLogin(payload.login);
+  async validateJwtPayload(payload: { sub: number; login: string; tokenVersion?: number }) {
+    const user = await this.usersService.findByLogin(payload.login);
+    if (!user) return null;
+    // Расхождение версии токена (пароль сменили / админ сбросил пароль) → отклонить:
+    // JwtStrategy превратит null в 401. Токены, выпущенные до введения поля
+    // tokenVersion, считаются версией 0 (дефолт колонки) — обратная совместимость.
+    if ((payload.tokenVersion ?? 0) !== (user.tokenVersion ?? 0)) {
+      return null;
+    }
+    return user;
+  }
+
+  /**
+   * Сброс пароля админом (POST /users/:id/reset-password, БЕЗ тела): backend сам
+   * генерирует временный пароль и отправляет его на email юзера — админ не
+   * видит ни чей пароль, ни временный (требование пользователя 2026-12-27).
+   *
+   * Порядок: сначала письмо, потом смена пароля. При сбое отправки (SMTP лежит)
+   * пароль НЕ тронут — админ повторяет сброс; обратный порядок при сбое оставил
+   * бы юзера без доступа и без способа восстановить пароль. После успеха:
+   * passwordHash=hash(temp), mustChangePassword=true, tokenVersion++ (все сессии
+   * юзера разлогиниваются — старые JWT не проходят jwt.strategy).
+   */
+  async resetUserPassword(targetUserId: number, acceptLanguage?: string): Promise<void> {
+    const user = await this.usersService.findOne(targetUserId);
+    if (!user) {
+      throw new NotFoundException(`Пользователь #${targetUserId} не найден`);
+    }
+    if (!user.email) {
+      throw new BadRequestException(
+        'У пользователя не указан email — временный пароль некуда отправить',
+      );
+    }
+    const tempPassword = generateTempPassword();
+    await this.mailer.sendPasswordReset(user.email, tempPassword, resolveLang(acceptLanguage));
+    await this.usersService.applyPasswordReset(targetUserId, tempPassword);
   }
 
   async changePassword(userId: number | string, dto: ChangePasswordDto): Promise<void> {

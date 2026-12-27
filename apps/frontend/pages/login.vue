@@ -5,7 +5,7 @@ import { useBranding } from '~/composables/useBranding';
 // /login — гостевая страница: если уже авторизован, редирект в /admin.
 definePageMeta({ middleware: ['guest'] });
 
-const { login, loading, error } = useAuth();
+const { login, loading, error, mustChangePassword } = useAuth();
 const { title } = useBranding();
 
 const loginForm = ref({ login: '', password: '' });
@@ -14,7 +14,9 @@ const submit = async () => {
   if (!loginForm.value.login || !loginForm.value.password) return;
   const ok = await login(loginForm.value);
   if (ok) {
-    await navigateTo('/admin');
+    // После сброса пароля админом backend отвечает mustChangePassword=true —
+    // юзера ведём на принудительную смену (старый пароль = временный из письма).
+    await navigateTo(mustChangePassword.value ? '/me/force-password' : '/admin');
   }
 };
 </script>

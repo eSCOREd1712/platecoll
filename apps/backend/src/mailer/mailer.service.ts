@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as nodemailer from 'nodemailer';
-import { activationTemplate, MailLang } from './templates';
+import { activationTemplate, passwordResetTemplate, MailLang } from './templates';
 
 /**
  * Отправка писем (задача 07).
@@ -86,6 +86,12 @@ export class MailerService {
   /** Письмо активации email (шаблон RU/EN). */
   async sendActivation(to: string, activateUrl: string, lang: MailLang): Promise<SendResult> {
     const tpl = activationTemplate(lang, activateUrl);
+    return this.send({ to, subject: tpl.subject, text: tpl.text, html: tpl.html });
+  }
+
+  /** Письмо с временным паролем после сброса админом (шаблон RU/EN). */
+  async sendPasswordReset(to: string, tempPassword: string, lang: MailLang): Promise<SendResult> {
+    const tpl = passwordResetTemplate(lang, tempPassword);
     return this.send({ to, subject: tpl.subject, text: tpl.text, html: tpl.html });
   }
 

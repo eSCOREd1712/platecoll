@@ -3,9 +3,12 @@ import * as bcrypt from 'bcrypt';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   HttpException,
+  NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import type { ExecutionContext } from '@nestjs/common';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
@@ -15,8 +18,9 @@ import { CreateUserDto } from '../../src/users/dto/create-user.dto';
 import { UpdateUserDto } from '../../src/users/dto/update-user.dto';
 import { AdminGuard } from '../../src/auth/admin.guard';
 import { JwtAuthGuard } from '../../src/auth/jwt-auth.guard';
-import { AuthService } from '../../src/auth/auth.service';
+import { AuthService, generateTempPassword } from '../../src/auth/auth.service';
 import { AuditService } from '../../src/audit/audit.service';
+import { passwordResetTemplate } from '../../src/mailer/templates';
 
 /**
  * Unit-тесты фиксов task07 (приватность + привилегии users-CRUD):
@@ -339,5 +343,241 @@ describe('PATCH /users/:id (контроллер) — activation-письмо п
     });
     const res = await ctrl.update('5', { email: 'new@test.local' }, { user: { id: 1, role: 'admin' } });
     expect(res!.email).toBe('new@test.local');
+  });
+});
+
+// ── Фича «сброс пароля админом + принудительная смена» ────────────────
+
+describe('generateTempPassword — временный пароль', () => {
+  it('12 символов из алфавита без двусмысленных (0/O, 1/l/I), значения различаются', () => {
+    const a = generateTempPassword();
+    const b = generateTempPassword();
+    expect(a).toMatch(/^[A-HJ-NP-Za-km-z2-9]{12}$/);
+    expect(b).toMatch(/^[A-HJ-NP-Za-km-z2-9]{12}$/);
+    expect(a).not.toBe(b);
+  });
+});
+
+describe('UsersService.applyPasswordReset — сброс пароля админом', () => {
+  it('хэш от temp-пароля, mustChangePassword=true, tokenVersion++', async () => {
+    const target = fakeUser({ id: 5, tokenVersion: 2, mustChangePassword: false });
+    const { svc, repo } = makeSvc(target);
+    await svc.applyPasswordReset(5, 'TempPass123');
+    const saved = repo.save.mock.calls[0][0] as {
+      passwordHash: string;
+      mustChangePassword: boolean;
+      tokenVersion: number;
+    };
+    expect(saved.mustChangePassword).toBe(true);
+    expect(saved.tokenVersion).toBe(3);
+    expect(await bcrypt.compare('TempPass123', saved.passwordHash)).toBe(true);
+    // Старый пароль больше не работает.
+    expect(await bcrypt.compare(passwordHash, saved.passwordHash)).toBe(false);
+  });
+
+  it('несуществующий пользователь → NotFoundException', async () => {
+    const { svc } = makeSvc(null);
+    await expect(svc.applyPasswordReset(99, 'TempPass123')).rejects.toThrow(NotFoundException);
+  });
+});
+
+describe('UsersService.changePassword — принудительная смена после сброса', () => {
+  it('mustChangePassword=true: флаг сбрасывается, tokenVersion++ (инвалидируются все токены, включая текущий)', async () => {
+    const target = fakeUser({ id: 5, tokenVersion: 1, mustChangePassword: true });
+    const { svc, repo } = makeSvc(target, { update: vi.fn(async () => ({ affected: 1 })) });
+    await svc.changePassword(5, 'owner-pass1', 'newpass1');
+    const patch = repo.update.mock.calls[0][1] as Record<string, unknown>;
+    expect(patch.mustChangePassword).toBe(false);
+    expect(patch.tokenVersion).toBe(2);
+    expect(await bcrypt.compare('newpass1', patch.passwordHash as string)).toBe(true);
+  });
+
+  it('обычная смена (без флага): только passwordHash — токен сессии живёт', async () => {
+    const target = fakeUser({ id: 5, tokenVersion: 1, mustChangePassword: false });
+    const { svc, repo } = makeSvc(target, { update: vi.fn(async () => ({ affected: 1 })) });
+    await svc.changePassword(5, 'owner-pass1', 'newpass1');
+    const patch = repo.update.mock.calls[0][1] as Record<string, unknown>;
+    expect(Object.keys(patch)).toEqual(['passwordHash']);
+  });
+
+  it('неверный текущий пароль → UnauthorizedException, обновление не происходит', async () => {
+    const target = fakeUser({ id: 5 });
+    const { svc, repo } = makeSvc(target, { update: vi.fn(async () => ({ affected: 1 })) });
+    await expect(svc.changePassword(5, 'wrong-pass', 'newpass1')).rejects.toThrow(
+      UnauthorizedException,
+    );
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('jwt tokenVersion — AuthService.validateJwtPayload', () => {
+  function authSvcWith(user: unknown | null) {
+    const usersService = { findByLogin: vi.fn(async () => user) };
+    return new AuthService(
+      usersService as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+  }
+
+  it('tokenVersion совпадает → пользователь возвращён', async () => {
+    const svc = authSvcWith(fakeUser({ id: 5, tokenVersion: 3 }));
+    const user = await svc.validateJwtPayload({ sub: 5, login: 'u@test.local', tokenVersion: 3 });
+    expect(user).toBeTruthy();
+  });
+
+  it('старая версия токена (пароль сменили/сброс был) → null → JwtStrategy даёт 401', async () => {
+    const svc = authSvcWith(fakeUser({ id: 5, tokenVersion: 3 }));
+    expect(
+      await svc.validateJwtPayload({ sub: 5, login: 'u@test.local', tokenVersion: 2 }),
+    ).toBeNull();
+  });
+
+  it('токен без поля tokenVersion + версия пользователя 0 → пропущен (обратная совместимость)', async () => {
+    const svc = authSvcWith(fakeUser({ id: 5, tokenVersion: 0 }));
+    expect(await svc.validateJwtPayload({ sub: 5, login: 'u@test.local' })).toBeTruthy();
+  });
+
+  it('токен без версии, но пользователя уже поднимали (version>0) → null', async () => {
+    const svc = authSvcWith(fakeUser({ id: 5, tokenVersion: 1 }));
+    expect(await svc.validateJwtPayload({ sub: 5, login: 'u@test.local' })).toBeNull();
+  });
+});
+
+describe('AuthService.validateLogin — tokenVersion в payload + флаг mustChangePassword', () => {
+  it('payload подписи содержит tokenVersion; ответ отдаёт флаг', async () => {
+    const user = fakeUser({
+      id: 5,
+      emailVerified: true,
+      tokenVersion: 4,
+      mustChangePassword: true,
+    });
+    const usersService = { findByLogin: vi.fn(async () => user) };
+    const jwtService = { sign: vi.fn((p: Record<string, unknown>) => `signed:${p.tokenVersion}`) };
+    const svc = new AuthService(
+      usersService as never,
+      jwtService as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    const res = await svc.validateLogin({ login: 'u@test.local', password: 'owner-pass1' });
+    expect(res.access_token).toBe('signed:4');
+    expect(res.mustChangePassword).toBe(true);
+  });
+
+  it('без сброса → mustChangePassword=false', async () => {
+    const user = fakeUser({ id: 5, emailVerified: true, tokenVersion: 0, mustChangePassword: false });
+    const usersService = { findByLogin: vi.fn(async () => user) };
+    const svc = new AuthService(
+      usersService as never,
+      { sign: vi.fn(() => 'jwt') } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    const res = await svc.validateLogin({ login: 'u@test.local', password: 'owner-pass1' });
+    expect(res.mustChangePassword).toBe(false);
+  });
+});
+
+describe('AuthService.resetUserPassword — письмо первым, смена пароля потом', () => {
+  function makeResetSvc(o: { user?: unknown | null; mailThrows?: boolean } = {}) {
+    const calls: string[] = [];
+    const defaultUser = o.user === undefined ? fakeUser({ id: 5, email: 'u@test.local' }) : o.user;
+    const usersService = {
+      findOne: vi.fn(async () => {
+        calls.push('findOne');
+        return defaultUser;
+      }),
+      applyPasswordReset: vi.fn(async () => {
+        calls.push('apply');
+      }),
+    };
+    const mailer = {
+      sendPasswordReset: vi.fn(async () => {
+        calls.push('mail');
+        if (o.mailThrows) throw new Error('smtp down');
+      }),
+    };
+    const svc = new AuthService(
+      usersService as never,
+      {} as never,
+      {} as never,
+      mailer as never,
+      {} as never,
+    );
+    return { svc, usersService, mailer, calls };
+  }
+
+  it('письмо уходит ДО смены пароля; applyPasswordReset получает тот же temp-пароль', async () => {
+    const { svc, usersService, mailer, calls } = makeResetSvc();
+    await svc.resetUserPassword(5);
+    expect(calls).toEqual(['findOne', 'mail', 'apply']);
+    const [, temp] = mailer.sendPasswordReset.mock.calls[0] as unknown as [string, string];
+    expect(temp).toMatch(/^[A-HJ-NP-Za-km-z2-9]{12}$/);
+    const appliedTemp = (usersService.applyPasswordReset.mock.calls[0] as unknown as [
+      number,
+      string,
+    ])[1];
+    expect(appliedTemp).toBe(temp);
+  });
+
+  it('сбой отправки письма → пароль НЕ тронут (applyPasswordReset не вызывался)', async () => {
+    const { svc, usersService, calls } = makeResetSvc({ mailThrows: true });
+    await expect(svc.resetUserPassword(5)).rejects.toThrow('smtp down');
+    expect(usersService.applyPasswordReset).not.toHaveBeenCalled();
+    expect(calls).toEqual(['findOne', 'mail']);
+  });
+
+  it('у пользователя нет email → BadRequestException (временный пароль некуда слать)', async () => {
+    const { svc, usersService } = makeResetSvc({ user: fakeUser({ id: 5, email: null }) });
+    await expect(svc.resetUserPassword(5)).rejects.toThrow(BadRequestException);
+    expect(usersService.applyPasswordReset).not.toHaveBeenCalled();
+  });
+
+  it('пользователь не найден → NotFoundException', async () => {
+    const { svc } = makeResetSvc({ user: null });
+    await expect(svc.resetUserPassword(99)).rejects.toThrow(NotFoundException);
+  });
+});
+
+describe('POST /users/:id/reset-password (контроллер)', () => {
+  it('wiring: JwtAuthGuard+AdminGuard (только админ, без тела)', () => {
+    const guards = Reflect.getMetadata(
+      GUARDS_METADATA,
+      UsersController.prototype.resetPassword,
+    ) as unknown[];
+    expect(guards).toEqual([JwtAuthGuard, AdminGuard]);
+  });
+
+  it('вызывает resetUserPassword(id, accept-language) и пишет аудит update_user_password_reset', async () => {
+    const reset = vi.fn(async () => undefined);
+    const auditLog = vi.fn(async () => undefined);
+    const usersService = { findOne: vi.fn(async () => fakeUser({ id: 5 })) } as unknown as UsersService;
+    const authService = { resetUserPassword: reset } as unknown as AuthService;
+    const ctrl = new UsersController(
+      usersService,
+      authService,
+      { log: auditLog } as unknown as AuditService,
+    );
+    const res = await ctrl.resetPassword('5', {
+      user: { id: 1 },
+      headers: { 'accept-language': 'en' },
+    });
+    expect(res.message).toContain('email');
+    expect(reset).toHaveBeenCalledWith(5, 'en');
+    expect(auditLog).toHaveBeenCalledWith(1, 'update_user_password_reset', 'user', 5);
+  });
+});
+
+describe('passwordResetTemplate — письмо со временным паролем', () => {
+  it('RU/EN содержат временный пароль одной строкой (e2e извлекает из текста)', () => {
+    const ru = passwordResetTemplate('ru', 'Abcdefghij23');
+    expect(ru.text).toContain('Временный пароль: Abcdefghij23');
+    const en = passwordResetTemplate('en', 'Abcdefghij23');
+    expect(en.text).toContain('Temporary password: Abcdefghij23');
   });
 });

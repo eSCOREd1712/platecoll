@@ -224,7 +224,12 @@ export class UsersService {
     return this.usersRepo.findOne({ where: { login } });
   }
 
-  /** Change password for a user by ID */
+  /**
+   * Смена пароля владельцем (PATCH /auth/password). При принудительной смене
+   * (mustChangePassword после админ-сброса) дополнительно сбрасывает флаг и
+   * инкрементит tokenVersion — инвалидируются ВСЕ токены, включая текущий:
+   * юзер логинится заново уже новым паролем (осознанное решение оркестратора).
+   */
   async changePassword(id: number, currentPassword: string, newPassword: string): Promise<void> {
     const user = await this.usersRepo.findOne({ where: { id } });
     if (!user) {
@@ -234,6 +239,28 @@ export class UsersService {
     if (!isValid) {
       throw new UnauthorizedException('Неверный текущий пароль');
     }
-    await this.usersRepo.update(id, { passwordHash: await bcrypt.hash(newPassword, 10) });
+    const patch: Partial<UserEntity> = { passwordHash: await bcrypt.hash(newPassword, 10) };
+    if (user.mustChangePassword) {
+      patch.mustChangePassword = false;
+      patch.tokenVersion = (user.tokenVersion ?? 0) + 1;
+    }
+    await this.usersRepo.update(id, patch);
+  }
+
+  /**
+   * Применение сброса пароля админом (фича «сброс пароля админом»): хэш от
+   * сгенерированного временного пароля + mustChangePassword=true + tokenVersion++
+   * (все сессии юзера разлогиниваются — старый JWT больше не проходит jwt.strategy).
+   * Вызывается AuthService.resetUserPassword ПОСЛЕ успешной отправки письма.
+   */
+  async applyPasswordReset(id: number, tempPassword: string): Promise<void> {
+    const user = await this.usersRepo.findOne({ where: { id } });
+    if (!user) {
+      throw new NotFoundException(`Пользователь #${id} не найден`);
+    }
+    user.passwordHash = await bcrypt.hash(tempPassword, 10);
+    user.mustChangePassword = true;
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+    await this.usersRepo.save(user);
   }
 }

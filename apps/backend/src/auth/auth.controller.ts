@@ -80,8 +80,10 @@ export class AuthController {
   }
 
   /**
-   * Логин. Возвращает { access_token } (обратно-совместимо) И ставит
-   * httpOnly cookie auth_token + visible-флаг auth_logged_in.
+   * Логин. Возвращает { access_token, mustChangePassword } (обратно-совместимо:
+   * поле добавлено сверх прежнего access_token) И ставит httpOnly cookie
+   * auth_token + visible-флаг auth_logged_in. mustChangePassword=true — после
+   * сброса админом: фронт ведёт юзера на принудительную смену пароля.
    */
   @Public()
   @UseGuards(ThrottleGuard)
@@ -92,7 +94,7 @@ export class AuthController {
     @Body() loginDto: LoginDto,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const { access_token } = await this.authService.validateLogin(loginDto);
+    const { access_token, mustChangePassword } = await this.authService.validateLogin(loginDto);
     res.cookie(AUTH_COOKIE_NAME, access_token, {
       httpOnly: true,
       sameSite: 'lax',
@@ -108,7 +110,7 @@ export class AuthController {
       maxAge: COOKIE_MAX_AGE_SECONDS * 1000,
       path: '/',
     });
-    return { access_token };
+    return { access_token, mustChangePassword };
   }
 
   /** Текущий пользователь (JWT из cookie или Bearer). */

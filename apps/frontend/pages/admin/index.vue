@@ -34,6 +34,21 @@ const deletingId = ref<number | null>(null);
 /** Юзер в модалке подтверждения удаления (вместо window.confirm). */
 const deleteTarget = ref<PublicUser | null>(null);
 
+/**
+ * Состояние секции «Сбросить пароль» в модалке редактирования (фича
+ * «сброс пароля админом»): без поля ввода — backend сам генерирует временный
+ * пароль и шлёт его на email юзера. Сбрасывается при открытии/закрытии модалки.
+ */
+const resetBusy = ref(false);
+const resetDone = ref(false);
+const resetError = ref<string | null>(null);
+
+const clearResetState = () => {
+  resetBusy.value = false;
+  resetDone.value = false;
+  resetError.value = null;
+};
+
 const isEditMode = computed(() => editingId.value !== null);
 
 const loadUsers = async () => {
@@ -54,6 +69,7 @@ const resetForm = () => {
   editingId.value = null;
   formError.value = null;
   showForm.value = false;
+  clearResetState();
 };
 
 /** Открытие модалки создания (чистая форма). */
@@ -64,10 +80,27 @@ const openCreate = () => {
 
 const handleEdit = (u: PublicUser) => {
   editingId.value = u.id;
-  // Предзаполняем логин и email из списка (GET /users); пароль — пустой («не менять»).
+  // Предзаполняем логин и email из списка (GET /users); пароль — пустой («не менять»). 
   form.value = { login: u.login, email: u.email ?? '', password: '', role: u.role };
   formError.value = null;
+  clearResetState();
   showForm.value = true;
+};
+
+/** Сброс пароля юзера открытой модалки: POST без тела (временный пароль — на email юзера). */
+const submitReset = async () => {
+  if (!editingId.value || resetBusy.value) return;
+  resetBusy.value = true;
+  resetDone.value = false;
+  resetError.value = null;
+  try {
+    await api.request(`/users/${editingId.value}/reset-password`, { method: 'POST' });
+    resetDone.value = true;
+  } catch (e: any) {
+    resetError.value = e?.data?.message || 'Ошибка сброса пароля';
+  } finally {
+    resetBusy.value = false;
+  }
 };
 
 const submit = async () => {
@@ -263,6 +296,41 @@ watch(pending, (p) => { loading.value = p; }, { immediate: true });
                 Администратор
               </option>
             </select>
+          </div>
+          <!-- Сброс пароля админом (без поля ввода): backend сам генерирует
+               временный пароль и отправляет его на email юзера. -->
+          <div
+            v-if="isEditMode"
+            class="md:col-span-2 rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-900/40"
+          >
+            <p class="text-sm font-medium text-slate-700 dark:text-slate-300">
+              Сброс пароля
+            </p>
+            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Временный пароль будет отправлен на email пользователя.
+              Пользователь будет разлогинен и при входе должен будет придумать новый пароль.
+            </p>
+            <button
+              type="button"
+              :disabled="resetBusy"
+              class="btn-secondary mt-3"
+              @click="submitReset"
+            >
+              <span v-if="resetBusy">Отправка...</span>
+              <span v-else>Сбросить пароль</span>
+            </button>
+            <p
+              v-if="resetDone"
+              class="mt-2 text-xs text-green-700 dark:text-green-300"
+            >
+              Готово: письмо с временным паролем отправлено пользователю.
+            </p>
+            <p
+              v-else-if="resetError"
+              class="mt-2 text-xs text-red-700 dark:text-red-300"
+            >
+              {{ resetError }}
+            </p>
           </div>
         </div>
         <div

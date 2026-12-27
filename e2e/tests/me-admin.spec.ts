@@ -460,6 +460,84 @@ test.describe('задача 12: ЛК + админка', () => {
     if (rows[0]) createdUsers.push({ id: rows[0].id });
   });
 
+  // ── Админка: сброс пароля юзера (фича «сброс пароля админом + принудительная смена») ──
+
+  test('Сброс пароля админом: temp в outbox → старые токены 401 → вход с temp (mustChangePassword) → смена → вход новым', async () => {
+    const login = `e2e-ma-reset-${uniq}`;
+    const email = `${login}@test.local`;
+    const u = await createUser('reset');
+
+    // До сброса старый токен юзера работает.
+    expect((await axios.get(`${API_URL}/auth/me`, auth(u))).status).toBe(200);
+
+    // Не-админу сброс закрыт (403), анониму — 401.
+    expect(
+      await statusOf(axios.post(`${API_URL}/users/${u.id}/reset-password`, {}, auth(u))),
+    ).toBe(403);
+    expect(await statusOf(axios.post(`${API_URL}/users/${u.id}/reset-password`, {}))).toBe(401);
+
+    // Админ сбрасывает пароль — БЕЗ тела: временный пароль генерит и шлёт сам backend.
+    const reset = await axios.post(
+      `${API_URL}/users/${u.id}/reset-password`,
+      {},
+      await adminHeaders(),
+    );
+    expect([200, 201]).toContain(reset.status);
+
+    // Старый JWT юзера невалиден (tokenVersion++ — все сессии сброшены).
+    expect(await statusOf(axios.get(`${API_URL}/auth/me`, auth(u)))).toBe(401);
+
+    // Письмо сброса во outbox console-транспорта: временный пароль из текста.
+    let files: string[] = [];
+    try {
+      files = fs.readdirSync(OUTBOX_DIR).filter((f) => f.endsWith('.json'));
+    } catch {
+      throw new Error(`Outbox не найден: ${OUTBOX_DIR}`);
+    }
+    interface ResetMail { sentAt: string; to: string; text: string; html: string }
+    const mails: ResetMail[] = [];
+    for (const f of files) {
+      try {
+        const rec = JSON.parse(fs.readFileSync(path.join(OUTBOX_DIR, f), 'utf8')) as ResetMail;
+        if (rec.to === email && rec.text.includes('Временный пароль:')) mails.push(rec);
+      } catch {
+        // чужие/битые файлы пропускаем
+      }
+    }
+    expect(mails.length, `письмо сброса для ${email}`).toBeGreaterThan(0);
+    mails.sort((a, b) => (a.sentAt < b.sentAt ? 1 : -1));
+    const m = mails[0].text.match(/Временный пароль:\s*([A-Za-z0-9]{12})/);
+    expect(m, 'временный пароль в тексте письма').not.toBeNull();
+    const tempPassword = m![1];
+
+    // Вход с временным паролем → 200 + флаг mustChangePassword.
+    const loginTemp = await axios.post(`${API_URL}/auth/login`, { login, password: tempPassword });
+    expect(loginTemp.status).toBe(200);
+    expect(loginTemp.data.mustChangePassword).toBe(true);
+    const tempToken = loginTemp.data.access_token as string;
+
+    // Принудительная смена: текущий (=временный) + новый (PATCH /auth/password — эндпоинт каркаса).
+    const changed = await axios.patch(
+      `${API_URL}/auth/password`,
+      { currentPassword: tempPassword, newPassword: 'newpass1234' },
+      { headers: { Authorization: `Bearer ${tempToken}` } },
+    );
+    expect(changed.status).toBe(200);
+
+    // Токен после смены тоже отозван (при mustChangePassword tokenVersion++ — юзер логинится заново).
+    expect(
+      await statusOf(
+        axios.get(`${API_URL}/auth/me`, { headers: { Authorization: `Bearer ${tempToken}` } }),
+      ),
+    ).toBe(401);
+
+    // Вход новым паролем → 200, флага нет.
+    const loginNew = await axios.post(`${API_URL}/auth/login`, { login, password: 'newpass1234' });
+    expect(loginNew.status).toBe(200);
+    expect(loginNew.data.mustChangePassword).toBeFalsy();
+    expect(loginNew.data.access_token).toBeTruthy();
+  });
+
   // ── Админка: импорт (fixture) ─────────────────────────────────────
 
   test('Админ: dry-run и apply джобы по fixture-источнику, отчёт', async () => {

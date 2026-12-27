@@ -125,6 +125,26 @@ export class UsersController {
     return updated;
   }
 
+  /**
+   * Сброс пароля админом (фича «сброс пароля админом + принудительная смена»):
+   * БЕЗ тела — backend сам генерирует временный пароль и отправляет его на email
+   * юзера (письмо шлётся ПЕРЕД сменой хеша: при сбое почты пароль не тронут),
+   * ставит mustChangePassword=true и tokenVersion++ (юзер разлогинен во всех
+   * сессиях, при входе попадёт на принудительную смену). Админ ни чей пароль
+   * не видит и не вводит. Аудит: update_user_password_reset.
+   */
+  @UseGuards(JwtAuthGuard, AdminGuard)
+  @Post(':id/reset-password')
+  async resetPassword(
+    @Param('id') id: string,
+    @Request() req: { user: { id: number }; headers: Record<string, string | undefined> },
+  ) {
+    const userId = parseInt(id, 10);
+    await this.authService.resetUserPassword(userId, req.headers?.['accept-language']);
+    await this.audit.log(req.user.id, 'update_user_password_reset', 'user', userId);
+    return { message: 'Пароль сброшен: временный пароль отправлен на email пользователя' };
+  }
+
   @UseGuards(JwtAuthGuard, AdminGuard)
   @Delete(':id')
   async remove(

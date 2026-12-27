@@ -36,6 +36,18 @@ export class UserEntity {
   @Column({ type: 'text', nullable: true })
   about: string | null;
 
+  /**
+   * Версия выданных JWT (фича «сброс пароля админом»): увеличивается при смене
+   * пароля и админ-сбросе. JwtStrategy сверяет tokenVersion из payload — токен
+   * со старым version отклоняется (401), юзер разлогинивается во всех сессиях.
+   */
+  @Column({ type: 'integer', default: 0 })
+  tokenVersion: number;
+
+  /** Принудительная смена пароля (ставит админ-сброс): после входа юзер обязан задать новый. */
+  @Column({ type: 'boolean', default: false })
+  mustChangePassword: boolean;
+
   @CreateDateColumn()
   createdAt: Date;
 

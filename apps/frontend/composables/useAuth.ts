@@ -32,6 +32,9 @@ export function useAuth() {
   const user = useState<AuthUser | null>('auth:user', () => null);
   const loading = useState<boolean>('auth:loading', () => false);
   const error = useState<string | null>('auth:error', () => null);
+  // Флаг принудительной смены пароля из ответа /auth/login (после сброса админом):
+  // login.vue ведёт юзера на /me/force-password вместо /admin.
+  const mustChangePassword = useState<boolean>('auth:mustChangePassword', () => false);
   // httpOnly JWT — читается только на сервере (SSR). На клиенте всегда null
   // (httpOnly cookies не видны через document.cookie / useCookie).
   const token = useCookie<string | null>(TOKEN_COOKIE);
@@ -71,14 +74,20 @@ export function useAuth() {
   const login = async (data: { login: string; password: string }) => {
     loading.value = true;
     error.value = null;
+    mustChangePassword.value = false;
     try {
-      // /api/auth/login ставит httpOnly auth_token + visible auth_logged_in.
-      await useApi().request('/auth/login', { method: 'POST', body: data });
+      // /api/auth/login ставит httpOnly auth_token + visible auth_logged_in
+      // и возвращает { access_token, mustChangePassword }.
+      const res = await useApi().request<{ mustChangePassword?: boolean }>('/auth/login', {
+        method: 'POST',
+        body: data,
+      });
       // useCookie на клиенте не авто-обновляется из Set-Cookie ответа —
       // синхронизируем флаг вручную (browser уже хранит cookie; пишем то же).
       if (import.meta.client) {
         loggedInFlag.value = '1';
       }
+      mustChangePassword.value = !!res?.mustChangePassword;
       await fetchUser();
       return true;
     } catch (e: any) {
@@ -110,6 +119,7 @@ export function useAuth() {
     user,
     loading,
     error,
+    mustChangePassword,
     isAuthenticated,
     login,
     logout,
