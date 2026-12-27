@@ -75,12 +75,12 @@
 <body>
 <div class="wrap">
   <h1>platecoll — статус проекта и трассировка ТЗ</h1>
-  <div class="sub">Генерируется <code>scripts/status.mjs</code> из фактов репозитория · генерация: 2026-12-27T13:25:30.083Z · AC: <code>tz/01-portal-mvp.md</code> §4 · C4: <code>docs/architecture-c4.md</code></div>
+  <div class="sub">Генерируется <code>scripts/status.mjs</code> из фактов репозитория · генерация: 2026-12-27T14:36:21.239Z · AC: <code>tz/01-portal-mvp.md</code> §4 · C4: <code>docs/architecture-c4.md</code></div>
 
   <h2>Прогресс</h2>
   <div class="card upd"><span class="upd-badge">UPD</span>
     <div class="bars">
-      <div class="bar-row"><span class="bar-label">Задачи (done/всего)</span><div class="bar"><div class="bar-fill" style="width:75%"></div></div><b>15/20</b> <small>(75%)</small></div>
+      <div class="bar-row"><span class="bar-label">Задачи (done/всего)</span><div class="bar"><div class="bar-fill" style="width:80%"></div></div><b>16/20</b> <small>(80%)</small></div>
       <div class="bar-row"><span class="bar-label">Acceptance criteria (ТЗ §4)</span><div class="bar"><div class="bar-fill" style="width:88%"></div></div><b>15/17</b> <small>(88%)</small></div>
       <div class="bar-row"><span class="bar-label">E2E (passed/спланировано)</span><div class="bar"><div class="bar-fill" style="width:88%"></div></div><b>14/16</b> <small>(88%)</small></div>
     </div>
@@ -89,17 +89,17 @@
   <h2>Выполнение проекта: длительность и %</h2>
   <div class="card upd"><span class="upd-badge">UPD</span>
     <div class="bars">
-      <div class="bar-row"><span class="bar-label">Задачи (done/всего)</span><div class="bar"><div class="bar-fill" style="width:75%"></div></div><b>15/20</b> <small>(75%)</small></div>
+      <div class="bar-row"><span class="bar-label">Задачи (done/всего)</span><div class="bar"><div class="bar-fill" style="width:80%"></div></div><b>16/20</b> <small>(80%)</small></div>
       <div class="bar-row"><span class="bar-label">Acceptance criteria (ТЗ §4)</span><div class="bar"><div class="bar-fill" style="width:88%"></div></div><b>15/17</b> <small>(88%)</small></div>
       <div class="bar-row"><span class="bar-label">E2E (passed/спланировано)</span><div class="bar"><div class="bar-fill" style="width:88%"></div></div><b>14/16</b> <small>(88%)</small></div>
-      <div class="bar-row"><span class="bar-label">Время (старт 2026-12-26 · прошло 20ч из ~14ч)</span><div class="bar"><div class="bar-fill" style="width:100%"></div></div><b>100/100</b> <small>(100%)</small></div>
+      <div class="bar-row"><span class="bar-label">Время (старт 2026-12-26 · прошло 21.2ч из ~14ч)</span><div class="bar"><div class="bar-fill" style="width:100%"></div></div><b>100/100</b> <small>(100%)</small></div>
     </div>
     <p><small>Оценка полного объёма — <code>estimatedTotalHours</code> в <code>scripts/status-state.json</code>; % времени = прошло/оценка. Остальные % — по фактам (done-файлы, e2e-отчёт).</small></p>
   </div>
 
   <h2>C4: прогресс реализации (блоки заполняются по мере задач)</h2>
   <div class="c4grid upd"><span class="upd-badge">UPD</span><div class="c4blk done"><b>edge-nginx (LB)</b><small>каркас ✅</small></div>
-<div class="c4blk partial"><b>Frontend (Nuxt SSR)</b><div class="bar"><div class="bar-fill" style="width:50%"></div></div><small>2/4</small></div>
+<div class="c4blk partial"><b>Frontend (Nuxt SSR)</b><div class="bar"><div class="bar-fill" style="width:75%"></div></div><small>3/4</small></div>
 <div class="c4blk done"><b>Backend API (Nest)</b><div class="bar"><div class="bar-fill" style="width:100%"></div></div><small>8/8</small></div>
 <div class="c4blk done"><b>PostgreSQL 16</b><div class="bar"><div class="bar-fill" style="width:100%"></div></div><small>1/1</small></div>
 <div class="c4blk todo"><b>MinIO (S3)</b><div class="bar"><div class="bar-fill" style="width:0%"></div></div><small>0/1</small></div>
@@ -113,7 +113,7 @@
 <div class="c4comp done"><span>RarityModule</span><small>✅ 09</small></div>
 <div class="c4comp done"><span>I18nContentModule</span><small>✅ 10</small></div>
 <div class="c4comp done"><span>Frontend: публичные</span><small>✅ 11</small></div>
-<div class="c4comp todo"><span>ЛК + админка</span><small>⬜ 12</small></div>
+<div class="c4comp done"><span>ЛК + админка</span><small>✅ 12</small></div>
 <div class="c4comp todo"><span>Visual polish</span><small>⬜ 15</small></div>
 <div class="c4comp todo"><span>E2E suite</span><small>⬜ 13</small></div>
 <div class="c4comp todo"><span>Deploy инфра</span><small>⬜ 14</small></div>
@@ -303,7 +303,7 @@
 <tr><td>09</td><td>Редкость: автопересчёт + override админа</td><td>✅ 2026-12-27</td></tr>
 <tr><td>10</td><td>Локализация RU/EN + авто-перевод контента (backend; виджет → задача 11)</td><td>✅ 2026-12-27</td></tr>
 <tr><td>11</td><td>Frontend: публичные страницы</td><td>✅ 2026-12-27</td></tr>
-<tr><td>12</td><td>ЛК + админка (новые разделы)</td><td>⬜</td></tr>
+<tr><td>12</td><td>ЛК + админка</td><td>✅ 2026-12-27</td></tr>
 <tr><td>13</td><td>E2E-покрытие сквозных сценариев</td><td>⬜</td></tr>
 <tr><td>14</td><td>Инфраструктура и первый деплой</td><td>⬜</td></tr>
 <tr><td>15</td><td>Visual polish (перед стартом — выбор визуала у пользователя!)</td><td>⬜</td></tr>
@@ -317,16 +317,16 @@
   <h2>Последние коммиты</h2>
   <table>
     <tr><th>Хеш</th><th>Дата</th><th>Сообщение</th></tr>
-    <tr><td><code>8a61a37</code></td><td>2026-12-27</td><td>chore(task11): закрытие — 8 страниц SSR, витрина, SWR/SEO; публичный эталон-эндпоинт (27 e2e, 304 unit)</td></tr>
+    <tr><td><code>03c5f76</code></td><td>2026-12-27</td><td>chore(task12): закрытие — ЛК/админка 25 e2e, 304 unit; аудит users/i18n, i18n v10 конфиг-фикс</td></tr>
+<tr><td><code>41d6e0a</code></td><td>2026-12-27</td><td>fix(task12): фиксы дуальной проверки — i18n v10 vueI18n-путь, no-store /en/me/**, аудит users+i18n, bulk-hint, мёртвые методы, e2e активация/403-meta</td></tr>
+<tr><td><code>9454402</code></td><td>2026-12-27</td><td>docs(task12): архитектура под факт — ЛК+админка, i18n v10, фикс upsertCountry, email обязателен в admin-форме</td></tr>
+<tr><td><code>d5cac44</code></td><td>2026-12-27</td><td>fix: @nuxtjs/i18n 8→10 (несовместимость unhead v2 ломала гидрацию всех страниц); форма admin-создания юзера с email (задача 07)</td></tr>
+<tr><td><code>e402706</code></td><td>2026-12-27</td><td>feat(task12): ЛК /me/* + админка (каталог/импорт/фидбек/валюты/аудит/переводы)</td></tr>
+<tr><td><code>b02f97d</code></td><td>2026-12-27</td><td>docs: заметки из задачи 11 в задачу 15 (UI-фильтры, unhead, мобильный хедер)</td></tr>
+<tr><td><code>fb581ef</code></td><td>2026-12-27</td><td>chore: сгенераты дашборда после закрытия задачи 11</td></tr>
+<tr><td><code>8a61a37</code></td><td>2026-12-27</td><td>chore(task11): закрытие — 8 страниц SSR, витрина, SWR/SEO; публичный эталон-эндпоинт (27 e2e, 304 unit)</td></tr>
 <tr><td><code>d99b6ec</code></td><td>2026-12-27</td><td>chore: сгенераты дашборда (финал апдейта)</td></tr>
 <tr><td><code>1ea1844</code></td><td>2026-12-27</td><td>fix: lint no-useless-escape в status.mjs; сгенераты</td></tr>
-<tr><td><code>54d95de</code></td><td>2026-12-27</td><td>fix(task11): публичный эталон-фото, «Хочу купить», ClientOnly auth-хедера, локале-ссылки</td></tr>
-<tr><td><code>1e8dec4</code></td><td>2026-12-27</td><td>docs(task11): architecture.md + c4 md под публичные SSR-страницы (коммит fa8ca11)</td></tr>
-<tr><td><code>fa8ca11</code></td><td>2026-12-27</td><td>feat(task11): публичные SSR-страницы — каталог, витрины, профиль, регистрация</td></tr>
-<tr><td><code>874a4d5</code></td><td>2026-12-27</td><td>agent_status: закрытия задач по статусам в model (не терять при быстрых сменах current)</td></tr>
-<tr><td><code>a6f227b</code></td><td>2026-12-27</td><td>chore: сгенераты дашборда после закрытия задачи 10</td></tr>
-<tr><td><code>54ce799</code></td><td>2026-12-27</td><td>chore(task10): закрытие — i18n e2e 3/3, 301 unit; EN-native семантика импорта; виджет → задача 11</td></tr>
-<tr><td><code>448b7ca</code></td><td>2026-12-27</td><td>fix(task10): фиксы дуальной проверки — PUT manual value, очередь импорта, saveAuto update, whitelist полей, traceability</td></tr>
   </table>
 
   <h2>Открытые вопросы (ТЗ §15)</h2>

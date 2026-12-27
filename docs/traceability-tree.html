@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>platecoll — трассировка требований: диаграмма потоков</title>
+<style>
+  :root{
+    --bg:#f4f6fa; --card:#ffffff; --ink:#1a2332; --muted:#64748b;
+    --accent:#2563eb; --accent-soft:#dbeafe; --green:#059669; --green-soft:#d1fae5;
+    --orange:#d97706; --orange-soft:#fef3c7; --purple:#7c3aed; --purple-soft:#ede9fe;
+    --red:#dc2626; --red-soft:#fee2e2; --border:#e2e8f0; --radius:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--ink);padding:32px 16px;line-height:1.45}
+  .wrap{max-width:1280px;margin:0 auto}
+  h1{font-size:26px;margin-bottom:4px}
+  .sub{color:var(--muted);font-size:14px;margin-bottom:20px}
+  .summary{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px}
+  .sum{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:10px 16px;box-shadow:0 1px 3px rgba(16,24,40,.06)}
+  .sum b{font-size:20px}
+  .sum span{color:var(--muted);font-size:12px;display:block}
+  .diagram{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);box-shadow:0 1px 3px rgba(16,24,40,.06);padding:10px;overflow:auto}
+  svg{display:block;min-width:1260px}
+  .n-tz{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.2}
+  .n-tz.n-out{fill:var(--red-soft);stroke:var(--red);stroke-dasharray:4 3}
+  .t-tz{font-size:12px;fill:var(--ink)}
+  .sid{fill:var(--accent);font-weight:700;font-family:ui-monospace,Menlo,monospace}
+  .n-task{stroke-width:1.3}
+  .t-task{font-size:12.5px;fill:var(--ink)}
+  .n-it{fill:#f8fafc;stroke:var(--border);stroke-width:1}
+  .n-it.it-done{fill:var(--green-soft);stroke:#a7f3d0}
+  .n-it.it-cur{fill:var(--orange-soft);stroke:#fcd34d}
+  .n-it.it-queue{fill:#f8fafc;stroke:var(--border)}
+  .t-it{font-size:11.5px;fill:var(--ink)}
+  .st-it{font-size:10px;font-family:ui-monospace,Menlo,monospace}
+  .st-done{fill:var(--green)}
+  .st-cur{fill:var(--orange)}
+  .st-queue{fill:#94a3b8}
+  .iid{fill:var(--purple);font-weight:700;font-family:ui-monospace,Menlo,monospace}
+  .it-struck .t-it{text-decoration:line-through}
+  .edge{fill:none;stroke:#cbd5e1;stroke-width:1.2}
+  .edge.e-done{stroke:#86efac}
+  .colcap{font-size:12px;font-weight:700;fill:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+  .t-metric{font-size:10.5px;fill:var(--muted);font-family:ui-monospace,Menlo,monospace}
+  .suff{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;margin-top:16px;box-shadow:0 1px 3px rgba(16,24,40,.06)}
+  .suff h2{font-size:15px;margin-bottom:10px}
+  .suff table{width:100%;border-collapse:collapse;font-size:12.5px}
+  .suff td{padding:6px 8px;border-top:1px solid var(--border);vertical-align:top}
+  .suff td:first-child{white-space:nowrap}
+  .verdict{font-size:13px;padding:8px 12px;border-radius:10px;margin-bottom:10px}
+  .verdict.ok{background:var(--green-soft);color:var(--green)}
+  .verdict.warn{background:var(--orange-soft);color:var(--orange)}
+  .legend{color:var(--muted);font-size:12px;margin:16px 2px 8px}
+  footer{color:var(--muted);font-size:11px;margin-top:12px}
+  code{background:var(--accent-soft);padding:1px 5px;border-radius:5px;font-size:11px;font-family:ui-monospace,Menlo,monospace}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Трассировка требований: ТЗ → задачи → код</h1>
+  <div class="sub">platecoll · диаграмма потоков: шаги плана ТЗ §9 → задачи → мелкие задачи кода (пункты «Что сделать», id NN.k) · сгенерировано 27.12.2026, 17:34:35 скриптом scripts/trace-tree.mjs</div>
+  
+  <div class="summary">
+    <div class="sum"><b>15/20</b><span>задач done</span></div>
+    <div class="sum"><b>65/88</b><span>мелких задач кода</span></div>
+    <div class="sum"><b>16/17</b><span>AC покрыто (ТЗ §4)</span></div>
+    <div class="sum"><b>14/16</b><span>e2e passed</span></div>
+    <div class="sum"><b>12</b><span>в работе</span></div>
+  </div>
+  <div class="diagram">
+  <svg width="1260" height="3471" viewBox="0 0 1260 3471" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Диаграмма потоков трассировки">
+    <defs>
+      <marker id="arr-g" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#86efac"/></marker>
+      <marker id="arr-s" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#94a3b8"/></marker>
+    </defs>
+    <text x="10" y="34" class="colcap">ТЗ §9 — шаги</text>
+    <text x="350" y="34" class="colcap">Задачи (tasks/*.md)</text>
+    <text x="790" y="34" class="colcap">Мелкие задачи кода («Что сделать»)</text>
+    <path class="edge e-done" marker-end="url(#arr-g)" d="M261,258 C305,258 305,75 348,75"/><path class="edge e-done" marker-end="url(#arr-g)" d="M261,258 C305,258 305,283 348,283"/><path class="edge e-done" marker-end="url(#arr-g)" d="M261,554.5 C305,554.5 305,491 348,491"/><path class="edge " marker-end="url(#arr-s)" d="M261,762.5 C305,762.5 305,491 348,491"/><path class="edge " marker-end="url(#arr-s)" d="M261,762.5 C305,762.5 305,668 348,668"/><path class="edge " marker-end="url(#arr-s)" d="M261,762.5 C305,762.5 305,876 348,876"/><path class="edge " marker-end="url(#arr-s)" d="M261,1059 C305,1059 305,1084 348,1084"/><path class="edge " marker-end="url(#arr-s)" d="M261,1059 C305,1059 305,876 348,876"/><path class="edge " marker-end="url(#arr-s)" d="M261,1178.5 C305,1178.5 305,1323 348,1323"/><path class="edge " marker-end="url(#arr-s)" d="M261,1178.5 C305,1178.5 305,876 348,876"/><path class="edge " marker-end="url(#arr-s)" d="M261,851 C305,851 305,668 348,668"/><path class="edge " marker-end="url(#arr-s)" d="M261,851 C305,851 305,1500 348,1500"/><path class="edge " marker-end="url(#arr-s)" d="M261,851 C305,851 305,1677 348,1677"/><path class="edge " marker-end="url(#arr-s)" d="M261,851 C305,851 305,876 348,876"/><path class="edge " marker-end="url(#arr-s)" d="M261,1444 C305,1444 305,1854 348,1854"/><path class="edge " marker-end="url(#arr-s)" d="M261,1444 C305,1444 305,1677 348,1677"/><path class="edge " marker-end="url(#arr-s)" d="M261,1444 C305,1444 305,876 348,876"/><path class="edge e-done" marker-end="url(#arr-g)" d="M261,2063.5 C305,2063.5 305,2000 348,2000"/><path class="edge e-done" marker-end="url(#arr-g)" d="M261,2344.5 C305,2344.5 305,2177 348,2177"/><path class="edge e-done" marker-end="url(#arr-g)" d="M261,2344.5 C305,2344.5 305,2354 348,2354"/><path class="edge " marker-end="url(#arr-s)" d="M261,1798 C305,1798 305,2562 348,2562"/><path class="edge " marker-end="url(#arr-s)" d="M261,1798 C305,1798 305,876 348,876"/><path class="edge " marker-end="url(#arr-s)" d="M261,1444 C305,1444 305,1854 348,1854"/><path class="edge " marker-end="url(#arr-s)" d="M261,1444 C305,1444 305,876 348,876"/><path class="edge " marker-end="url(#arr-s)" d="M261,3072.5 C305,3072.5 305,2739 348,2739"/><path class="edge " marker-end="url(#arr-s)" d="M261,3072.5 C305,3072.5 305,2854 348,2854"/><path class="edge " marker-end="url(#arr-s)" d="M261,3072.5 C305,3072.5 305,3217 348,3217"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,75 C720,75 720,110 788,110"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,75 C720,75 720,141 788,141"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,75 C720,75 720,172 788,172"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,75 C720,75 720,203 788,203"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,75 C720,75 720,234 788,234"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,283 C720,283 720,318 788,318"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,283 C720,283 720,349 788,349"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,283 C720,283 720,380 788,380"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,283 C720,283 720,411 788,411"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,283 C720,283 720,442 788,442"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,491 C720,491 720,526 788,526"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,491 C720,491 720,557 788,557"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,491 C720,491 720,588 788,588"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,491 C720,491 720,619 788,619"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,668 C720,668 720,703 788,703"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,668 C720,668 720,734 788,734"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,668 C720,668 720,765 788,765"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,668 C720,668 720,796 788,796"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,668 C720,668 720,827 788,827"/><path class="edge " marker-end="url(#arr-s)" d="M651,876 C720,876 720,911 788,911"/><path class="edge " marker-end="url(#arr-s)" d="M651,876 C720,876 720,942 788,942"/><path class="edge " marker-end="url(#arr-s)" d="M651,876 C720,876 720,973 788,973"/><path class="edge " marker-end="url(#arr-s)" d="M651,876 C720,876 720,1004 788,1004"/><path class="edge " marker-end="url(#arr-s)" d="M651,876 C720,876 720,1035 788,1035"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,1084 C720,1084 720,1119 788,1119"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,1084 C720,1084 720,1150 788,1150"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,1084 C720,1084 720,1181 788,1181"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,1084 C720,1084 720,1212 788,1212"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,1084 C720,1084 720,1243 788,1243"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,1084 C720,1084 720,1274 788,1274"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,1323 C720,1323 720,1358 788,1358"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,1323 C720,1323 720,1389 788,1389"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,1323 C720,1323 720,1420 788,1420"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,1323 C720,1323 720,1451 788,1451"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,1500 C720,1500 720,1535 788,1535"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,1500 C720,1500 720,1566 788,1566"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,1500 C720,1500 720,1597 788,1597"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,1500 C720,1500 720,1628 788,1628"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,1677 C720,1677 720,1712 788,1712"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,1677 C720,1677 720,1743 788,1743"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,1677 C720,1677 720,1774 788,1774"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,1677 C720,1677 720,1805 788,1805"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,1854 C720,1854 720,1889 788,1889"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,1854 C720,1854 720,1920 788,1920"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,1854 C720,1854 720,1951 788,1951"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,2000 C720,2000 720,2035 788,2035"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,2000 C720,2000 720,2066 788,2066"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,2000 C720,2000 720,2097 788,2097"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,2000 C720,2000 720,2128 788,2128"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,2177 C720,2177 720,2212 788,2212"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,2177 C720,2177 720,2243 788,2243"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,2177 C720,2177 720,2274 788,2274"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,2177 C720,2177 720,2305 788,2305"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,2354 C720,2354 720,2389 788,2389"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,2354 C720,2354 720,2420 788,2420"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,2354 C720,2354 720,2451 788,2451"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,2354 C720,2354 720,2482 788,2482"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,2354 C720,2354 720,2513 788,2513"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,2562 C720,2562 720,2597 788,2597"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,2562 C720,2562 720,2628 788,2628"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,2562 C720,2562 720,2659 788,2659"/><path class="edge e-done" marker-end="url(#arr-g)" d="M651,2562 C720,2562 720,2690 788,2690"/><path class="edge " marker-end="url(#arr-s)" d="M651,2739 C720,2739 720,2774 788,2774"/><path class="edge " marker-end="url(#arr-s)" d="M651,2739 C720,2739 720,2805 788,2805"/><path class="edge " marker-end="url(#arr-s)" d="M651,2854 C720,2854 720,2889 788,2889"/><path class="edge " marker-end="url(#arr-s)" d="M651,2854 C720,2854 720,2920 788,2920"/><path class="edge " marker-end="url(#arr-s)" d="M651,2854 C720,2854 720,2951 788,2951"/><path class="edge " marker-end="url(#arr-s)" d="M651,2854 C720,2854 720,2982 788,2982"/><path class="edge " marker-end="url(#arr-s)" d="M651,2854 C720,2854 720,3013 788,3013"/><path class="edge " marker-end="url(#arr-s)" d="M651,2854 C720,2854 720,3044 788,3044"/><path class="edge " marker-end="url(#arr-s)" d="M651,2854 C720,2854 720,3075 788,3075"/><path class="edge " marker-end="url(#arr-s)" d="M651,2854 C720,2854 720,3106 788,3106"/><path class="edge " marker-end="url(#arr-s)" d="M651,2854 C720,2854 720,3137 788,3137"/><path class="edge " marker-end="url(#arr-s)" d="M651,2854 C720,2854 720,3168 788,3168"/><path class="edge " marker-end="url(#arr-s)" d="M651,3217 C720,3217 720,3252 788,3252"/><path class="edge " marker-end="url(#arr-s)" d="M651,3217 C720,3217 720,3283 788,3283"/><path class="edge " marker-end="url(#arr-s)" d="M651,3217 C720,3217 720,3314 788,3314"/><path class="edge " marker-end="url(#arr-s)" d="M651,3217 C720,3217 720,3345 788,3345"/><path class="edge " marker-end="url(#arr-s)" d="M651,3217 C720,3217 720,3376 788,3376"/><path class="edge " marker-end="url(#arr-s)" d="M651,3217 C720,3217 720,3407 788,3407"/>
+    <rect x="10" y="227.5" width="250" height="61" rx="9" class="n-tz"/><text x="20" y="248" class="t-tz"><tspan class="sid">§9.1</tspan> Инициализация проекта из каркаса +</text><text x="20" y="263" class="t-tz">   репозиторий + базовая настройка</text><text x="20" y="278" class="t-tz">   качества</text><text x="20" y="301.5" class="t-metric">листья 10 · AC 0 · e2e 0/0</text><rect x="10" y="531.5" width="250" height="46" rx="9" class="n-tz"/><text x="20" y="552" class="t-tz"><tspan class="sid">§9.2</tspan> Аналитика набора параметров</text><text x="20" y="567" class="t-tz">   справочника → схема атрибутов</text><text x="20" y="590.5" class="t-metric">листья 4 · AC 0 · e2e 0/0</text><rect x="10" y="739.5" width="250" height="46" rx="9" class="n-tz"/><text x="20" y="760" class="t-tz"><tspan class="sid">§9.3</tspan> Модуль каталога: сущности + CRUD +</text><text x="20" y="775" class="t-tz">   админка + фото-эталон</text><text x="20" y="798.5" class="t-metric">листья 14 · AC 2 · e2e 2/2</text><rect x="10" y="1028.5" width="250" height="61" rx="9" class="n-tz"/><text x="20" y="1049" class="t-tz"><tspan class="sid">§9.4</tspan> Парсер-импорт</text><text x="20" y="1064" class="t-tz">   worldlicenseplates.com (+</text><text x="20" y="1079" class="t-tz">   avtonomer) с идемпотентностью</text><text x="20" y="1102.5" class="t-metric">листья 11 · AC 4 · e2e 3/4</text><rect x="10" y="1155.5" width="250" height="46" rx="9" class="n-tz"/><text x="20" y="1176" class="t-tz"><tspan class="sid">§9.5</tspan> Модуль коллекций: экземпляры, фото</text><text x="20" y="1191" class="t-tz">   1–2, статусы, уникальность</text><text x="20" y="1214.5" class="t-metric">листья 9 · AC 2 · e2e 2/2</text><rect x="10" y="820.5" width="250" height="61" rx="9" class="n-tz"/><text x="20" y="841" class="t-tz"><tspan class="sid">§9.6</tspan> Витрина на странице типа +</text><text x="20" y="856" class="t-tz">   объявления «продам» + конверсия</text><text x="20" y="871" class="t-tz">   валют</text><text x="20" y="894.5" class="t-metric">листья 18 · AC 5 · e2e 4/5</text><rect x="10" y="1421" width="250" height="46" rx="9" class="n-tz"/><text x="20" y="1441.5" class="t-tz"><tspan class="sid">§9.7</tspan> ЛК: профиль, публичный профиль,</text><text x="20" y="1456.5" class="t-tz">   внутренние сообщения</text><text x="20" y="1480" class="t-metric">листья 12 · AC 3 · e2e 2/3</text><rect x="10" y="2040.5" width="250" height="46" rx="9" class="n-tz"/><text x="20" y="2061" class="t-tz"><tspan class="sid">§9.8</tspan> Регистрация с подтверждением email</text><text x="20" y="2076" class="t-tz">   + SMTP</text><text x="20" y="2099.5" class="t-metric">листья 4 · AC 1 · e2e 1/1</text><rect x="10" y="2321.5" width="250" height="46" rx="9" class="n-tz"/><text x="20" y="2342" class="t-tz"><tspan class="sid">§9.9</tspan> Редкость: автопересчёт + ручной</text><text x="20" y="2357" class="t-tz">   override админа</text><text x="20" y="2380.5" class="t-metric">листья 9 · AC 1 · e2e 1/1</text><rect x="10" y="1775" width="250" height="46" rx="9" class="n-tz"/><text x="20" y="1795.5" class="t-tz"><tspan class="sid">§9.10</tspan> Локализация RU/EN + автоматический</text><text x="20" y="1810.5" class="t-tz">   перевод контента</text><text x="20" y="1834" class="t-metric">листья 9 · AC 1 · e2e 1/1</text><rect x="10" y="1427" width="250" height="34" rx="9" class="n-tz"/><text x="20" y="1449" class="t-tz"><tspan class="sid">§9.11</tspan> Обратная связь (админка + email)</text><text x="20" y="1474" class="t-metric">листья 8 · AC 2 · e2e 2/2</text><rect x="10" y="3049.5" width="250" height="46" rx="9" class="n-tz"/><text x="20" y="3070" class="t-tz"><tspan class="sid">§9.13</tspan> E2E-тесты + деплой на</text><text x="20" y="3085" class="t-tz">   157.228.170.91 + platecoll.ru</text><text x="20" y="3108.5" class="t-metric">листья 18 · AC 1 · e2e 0/1</text><rect x="10" y="3401" width="250" height="34" rx="9" class="n-tz n-out"/><text x="20" y="3423" class="t-tz"><tspan class="sid">§9.12</tspan> Заготовка «оплаты» 🚫</text><rect x="350" y="60" width="300" height="30" rx="8" class="n-task" style="fill:#ecfdf5;stroke:#059669"/><text x="360" y="80" class="t-task"><tspan style="fill:#059669;font-weight:700">01</tspan> Инициализация проекта из каркаса ✅</text><rect x="350" y="268" width="300" height="30" rx="8" class="n-task" style="fill:#ecfdf5;stroke:#059669"/><text x="360" y="288" class="t-task"><tspan style="fill:#059669;font-weight:700">17</tspan> Инфраструктура качества: ESLint,… ✅</text><rect x="350" y="476" width="300" height="30" rx="8" class="n-task" style="fill:#ecfdf5;stroke:#059669"/><text x="360" y="496" class="t-task"><tspan style="fill:#059669;font-weight:700">02</tspan> Модель данных: 17 таблиц + миграц… ✅</text><rect x="350" y="653" width="300" height="30" rx="8" class="n-task" style="fill:#ecfdf5;stroke:#059669"/><text x="360" y="673" class="t-task"><tspan style="fill:#059669;font-weight:700">03</tspan> Модуль catalog: публичное чтение… ✅</text><rect x="350" y="861" width="300" height="30" rx="8" class="n-task" style="fill:#fffbeb;stroke:#d97706"/><text x="360" y="881" class="t-task"><tspan style="fill:#d97706;font-weight:700">12</tspan> ЛК + админка (новые разделы) 🔨</text><rect x="350" y="1069" width="300" height="30" rx="8" class="n-task" style="fill:#ecfdf5;stroke:#059669"/><text x="360" y="1089" class="t-task"><tspan style="fill:#059669;font-weight:700">04</tspan> Модуль import: источники, dry-run… ✅</text><rect x="350" y="1308" width="300" height="30" rx="8" class="n-task" style="fill:#ecfdf5;stroke:#059669"/><text x="360" y="1328" class="t-task"><tspan style="fill:#059669;font-weight:700">05</tspan> Модуль collections: экземпляры, ф… ✅</text><rect x="350" y="1485" width="300" height="30" rx="8" class="n-task" style="fill:#ecfdf5;stroke:#059669"/><text x="360" y="1505" class="t-task"><tspan style="fill:#059669;font-weight:700">06</tspan> Витрина и объявления «продам» + к… ✅</text><rect x="350" y="1662" width="300" height="30" rx="8" class="n-task" style="fill:#ecfdf5;stroke:#059669"/><text x="360" y="1682" class="t-task"><tspan style="fill:#059669;font-weight:700">11</tspan> Frontend: публичные страницы ✅</text><rect x="350" y="1839" width="300" height="30" rx="8" class="n-task" style="fill:#ecfdf5;stroke:#059669"/><text x="360" y="1859" class="t-task"><tspan style="fill:#059669;font-weight:700">08</tspan> Внутренние сообщения + обратная с… ✅</text><rect x="350" y="1985" width="300" height="30" rx="8" class="n-task" style="fill:#ecfdf5;stroke:#059669"/><text x="360" y="2005" class="t-task"><tspan style="fill:#059669;font-weight:700">07</tspan> Регистрация с подтверждением emai… ✅</text><rect x="350" y="2162" width="300" height="30" rx="8" class="n-task" style="fill:#ecfdf5;stroke:#059669"/><text x="360" y="2182" class="t-task"><tspan style="fill:#059669;font-weight:700">09</tspan> Редкость: автопересчёт + override… ✅</text><rect x="350" y="2339" width="300" height="30" rx="8" class="n-task" style="fill:#ecfdf5;stroke:#059669"/><text x="360" y="2359" class="t-task"><tspan style="fill:#059669;font-weight:700">20</tspan> Admin bulk-операции (rarity/delet… ✅</text><rect x="350" y="2547" width="300" height="30" rx="8" class="n-task" style="fill:#ecfdf5;stroke:#059669"/><text x="360" y="2567" class="t-task"><tspan style="fill:#059669;font-weight:700">10</tspan> Локализация RU/EN + авто-перевод… ✅</text><rect x="350" y="2724" width="300" height="30" rx="8" class="n-task" style="fill:#f8fafc;stroke:#94a3b8"/><text x="360" y="2744" class="t-task"><tspan style="fill:#94a3b8;font-weight:700">13</tspan> E2E-покрытие сквозных сценариев ⬜</text><rect x="350" y="2839" width="300" height="30" rx="8" class="n-task" style="fill:#f8fafc;stroke:#94a3b8"/><text x="360" y="2859" class="t-task"><tspan style="fill:#94a3b8;font-weight:700">14</tspan> Инфраструктура и первый деплой ⬜</text><rect x="350" y="3202" width="300" height="30" rx="8" class="n-task" style="fill:#f8fafc;stroke:#94a3b8"/><text x="360" y="3222" class="t-task"><tspan style="fill:#94a3b8;font-weight:700">16</tspan> Мониторинг сервера (стек из big-v… ⬜</text><g class="it" ><rect x="790" y="96" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="115" class="t-it"><tspan class="iid">01.1</tspan> Перенести каркас (apps backend/frontend, docker, ansibl…</text>
+      <text x="1232" y="115" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>Перенести каркас (apps backend/frontend, docker, ansible, e2e, scripts) в ~/platecoll (или скопировать skeleton).</title></g><g class="it" ><rect x="790" y="127" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="146" class="t-it"><tspan class="iid">01.2</tspan> Брендинг: brand title «Platecoll», favicon-заглушка, RE…</text>
+      <text x="1232" y="146" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>Брендинг: brand title «Platecoll», favicon-заглушка, README проекта.</title></g><g class="it" ><rect x="790" y="158" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="177" class="t-it"><tspan class="iid">01.3</tspan> env-шаблоны: platecoll.ru, SMTP sm48.hosting.reg.ru (кр…</text>
+      <text x="1232" y="177" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>env-шаблоны: platecoll.ru, SMTP sm48.hosting.reg.ru (креды позже), MinIO локально.</title></g><g class="it" ><rect x="790" y="189" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="208" class="t-it"><tspan class="iid">01.4</tspan> Убрать legacy: ТЗ-файлы каркаса в archive/, лишние docs…</text>
+      <text x="1232" y="208" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>Убрать legacy: ТЗ-файлы каркаса в archive/, лишние docs каркаса — оставить как reference.</title></g><g class="it" ><rect x="790" y="220" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="239" class="t-it"><tspan class="iid">01.5</tspan> typecheck/build чисто; npm install.</text>
+      <text x="1232" y="239" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>typecheck/build чисто; npm install.</title></g><g class="it" ><rect x="790" y="304" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="323" class="t-it"><tspan class="iid">17.1</tspan> ESLint 9 (flat config) в обоих воркспейсах: typescript-…</text>
+      <text x="1232" y="323" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>**ESLint 9 (flat config)** в обоих воркспейсах: typescript-eslint для backend (+eslint-plugin-n для Nest), eslint-plugin-vue + vue-eslint-parser для frontend; скрипты `lint`/`lint:fix` в корне; проверка на всём коде — 0 ошибок (warnings допустимы, помечать).</title></g><g class="it" ><rect x="790" y="335" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="354" class="t-it"><tspan class="iid">17.2</tspan> Vitest в backend (+@nestjs/testing): конфиг с алиасами…</text>
+      <text x="1232" y="354" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>**Vitest** в backend (+@nestjs/testing): конфиг с алиасами каркаса; скрипт `test:unit` в корне; 1–2 реальных smoke-теста без БД (напр.: ENTITIES содержит ≥17 доменных сущностей; guard recreate-db отказывает на дефолтном dev-SQLite — вынести в экспортируемую функцию при необходимости).</title></g><g class="it" ><rect x="790" y="366" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="385" class="t-it"><tspan class="iid">17.3</tspan> gitleaks: .gitleaks.toml (базовые правила); pre-commit…</text>
+      <text x="1232" y="385" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>**gitleaks**: `.gitleaks.toml` (базовые правила); pre-commit через lefthook — если бинарник установлен, иначе graceful skip с сообщением; установить бинарник brew (если доступно) — иначе инструкция в README.</title></g><g class="it" ><rect x="790" y="397" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="416" class="t-it"><tspan class="iid">17.4</tspan> npm audit: скрипт audit в корне (npm audit --audit-leve…</text>
+      <text x="1232" y="416" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>**npm audit**: скрипт `audit` в корне (`npm audit --audit-level=high --omit=dev`), прогнать сейчас — зафиксировать статус; в CI-гейт ляжет на этапе 14.</title></g><g class="it" ><rect x="790" y="428" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="447" class="t-it"><tspan class="iid">17.5</tspan> lefthook: pre-commit — gitleaks (staged), lint-staged-с…</text>
+      <text x="1232" y="447" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>**lefthook**: pre-commit — gitleaks (staged), lint-staged-стиль: eslint --fix на staged .ts/.vue, typecheck backend на staged backend-файлах; `npx lefthook install`.</title></g><g class="it" ><rect x="790" y="512" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="531" class="t-it"><tspan class="iid">02.1</tspan> Entities: Country (continent/status/parent_country_id),…</text>
+      <text x="1232" y="531" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>Entities: Country (continent/status/parent_country_id), Period, TypeCategory, PlateType (country через period!, rarity nullable, rarity_manual, attrs_jsonb, source_ref, edited_fields, эталон_file_id, slug), PlateTypeAttributeDef, CountryGroup+CountryGroupMember (M:N), CollectionInstance (status+price_rub), InstancePhoto, Message, FeedbackMessage, EmailActivation, Translation, ImportSource, ImportJob, AppSettings, AuditLog.</title></g><g class="it" ><rect x="790" y="543" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="562" class="t-it"><tspan class="iid">02.2</tspan> Индексы: unique slug'ы, частичный unique (plate_type_id…</text>
+      <text x="1232" y="562" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>Индексы: unique slug'ы, частичный unique (plate_type_id, number) WHERE status='in_collection', FK period→country composite check.</title></g><g class="it" ><rect x="790" y="574" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="593" class="t-it"><tspan class="iid">02.3</tspan> Миграции: baseline InitSchema (prod), dev — synchronize…</text>
+      <text x="1232" y="593" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>Миграции: baseline InitSchema (prod), dev — synchronize; data-source обновить.</title></g><g class="it" ><rect x="790" y="605" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="624" class="t-it"><tspan class="iid">02.4</tspan> seed: системные TypeCategory (гражданский/дипломатическ…</text>
+      <text x="1232" y="624" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>seed: системные TypeCategory (гражданский/дипломатический/военный/полиция) + группы-примеры.</title></g><g class="it" ><rect x="790" y="689" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="708" class="t-it"><tspan class="iid">03.1</tspan> Публичные GET: /api/catalog/countries (счётчики типов),…</text>
+      <text x="1232" y="708" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>Публичные GET: /api/catalog/countries (счётчики типов), /countries/:slug (периоды), /periods/:id (период + его типы — маршрут для SSR-страницы), /types (фильтры: country, period, category, form, region, rarity, q; пагинация), /types/:slug (тип + атрибуты + эталон + витрина-агрегат одним запросом).</title></g><g class="it" ><rect x="790" y="720" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="739" class="t-it"><tspan class="iid">03.2</tspan> Admin CRUD (RolesGuard): страны/периоды/типы/категории/…</text>
+      <text x="1232" y="739" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>Admin CRUD (RolesGuard): страны/периоды/типы/категории/группы/defs; загрузка фото-эталона через files.</title></g><g class="it" ><rect x="790" y="751" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="770" class="t-it"><tspan class="iid">03.3</tspan> Ручная редкость: POST /types/:id/rarity (rarity_manual=…</text>
+      <text x="1232" y="770" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>Ручная редкость: POST /types/:id/rarity (rarity_manual=true).</title></g><g class="it" ><rect x="790" y="782" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="801" class="t-it"><tspan class="iid">03.4</tspan> AuditLog на все admin-мутации.</text>
+      <text x="1232" y="801" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>AuditLog на все admin-мутации.</title></g><g class="it" ><rect x="790" y="813" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="832" class="t-it"><tspan class="iid">03.5</tspan> Витрина: showcase {ownersCount, owners[], want[], sale[…</text>
+      <text x="1232" y="832" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>Витрина: showcase {ownersCount, owners[], want[], sale[]} без N+1 (один агрегирующий запрос). Агрегат витрины — только здесь; UI и цены — задачи 06/11.</title></g><g class="it" ><rect x="790" y="897" width="450" height="28" rx="7" class="n-it it-cur"/>
+      <text x="799" y="916" class="t-it"><tspan class="iid">12.1</tspan> ЛК /me: коллекция (фильтры, CRUD экземпляров), сообщени…</text>
+      <text x="1232" y="916" text-anchor="end" class="st-it st-cur">🔨 in progress</text>
+      <title>ЛК /me: коллекция (фильтры, CRUD экземпляров), сообщения, профиль (аватар/about).</title></g><g class="it" ><rect x="790" y="928" width="450" height="28" rx="7" class="n-it it-cur"/>
+      <text x="799" y="947" class="t-it"><tspan class="iid">12.2</tspan> Админка: Каталог (CRUD + фото-эталон), Импорт (источник…</text>
+      <text x="1232" y="947" text-anchor="end" class="st-it st-cur">🔨 in progress</text>
+      <title>Админка: Каталог (CRUD + фото-эталон), Импорт (источники + джобы + «Проверить ресурс»/«Импортировать»), Фидбек, Настройки валюты (курс/%), Аудит, Правки переводов (редактирование translations, source=manual).</title></g><g class="it" ><rect x="790" y="959" width="450" height="28" rx="7" class="n-it it-cur"/>
+      <text x="799" y="978" class="t-it"><tspan class="iid">12.3</tspan> Оплата: НЕ входит в MVP (решение пользователя 2026-12-2…</text>
+      <text x="1232" y="978" text-anchor="end" class="st-it st-cur">🔨 in progress</text>
+      <title>Оплата: НЕ входит в MVP (решение пользователя 2026-12-26; ТЗ §9 шаг 12 исключён, см. §6 out of scope). Меню-заглушки «Оплата» в интерфейсах не заводим.</title></g><g class="it" ><rect x="790" y="990" width="450" height="28" rx="7" class="n-it it-cur"/>
+      <text x="799" y="1009" class="t-it"><tspan class="iid">12.4</tspan> Существующая админка каркаса (пользователи/файлы) остаё…</text>
+      <text x="1232" y="1009" text-anchor="end" class="st-it st-cur">🔨 in progress</text>
+      <title>Существующая админка каркаса (пользователи/файлы) остаётся.</title></g><g class="it" ><rect x="790" y="1021" width="450" height="28" rx="7" class="n-it it-cur"/>
+      <text x="799" y="1040" class="t-it"><tspan class="iid">12.5</tspan> Заметка из задачи 03 (чекер): для UI-фильтра «категория…</text>
+      <text x="1232" y="1040" text-anchor="end" class="st-it st-cur">🔨 in progress</text>
+      <title>Заметка из задачи 03 (чекер): для UI-фильтра «категория» на публичных страницах (задача 11) может понадобиться ПУБЛИЧНЫЙ GET списка категорий — сейчас categories/country-groups/attribute-defs читаются только под AdminGuard. Решить при реализации задач 11/12 (продуктовое).</title></g><g class="it" ><rect x="790" y="1105" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="1124" class="t-it"><tspan class="iid">04.1</tspan> ImportSource admin CRUD (добавить/отключить референс; n…</text>
+      <text x="1232" y="1124" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>ImportSource admin CRUD (добавить/отключить референс; name, url, adapter, enabled).</title></g><g class="it" ><rect x="790" y="1136" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="1155" class="t-it"><tspan class="iid">04.2</tspan> ImportJob: POST /api/import/jobs {source_id, scope, mod…</text>
+      <text x="1232" y="1155" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>ImportJob: POST /api/import/jobs {source_id, scope, mode: dry_run|apply}; claim через БД (атомарный UPDATE), восстановление queued/running при старте слота; heartbeat.</title></g><g class="it" ><rect x="790" y="1167" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="1186" class="t-it"><tspan class="iid">04.3</tspan> Адаптеры: worldlicenseplates (основной) и avtonomer.net…</text>
+      <text x="1232" y="1186" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>Адаптеры: worldlicenseplates (основной) и avtonomer.net (советские номера — в объёме; источник может быть недоступен с текущей сети — при блокировке fallback: ручное наполнение, адаптер готовить под доступный зеркало/экспорт). idx.html → регионы/страны → страницы стран; извлечение: h1 страна, breadcrumb континент, h2/h3-секции периодов/типов, blockquote-годы (эвристика по catalog-analytics §1.3), фото jpglps/* → S3 (dedup sha256).</title></g><g class="it" ><rect x="790" y="1198" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="1217" class="t-it"><tspan class="iid">04.4</tspan> SSRF-безопасность: whitelist доменов из import_sources,…</text>
+      <text x="1232" y="1217" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>SSRF-безопасность: whitelist доменов из import_sources, запрет IP-литералов/внутренних сетей, лимиты (таймаут, размер, типы), перепроверка редиректов; пауза 1-2с между запросами.</title></g><g class="it" ><rect x="790" y="1229" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="1248" class="t-it"><tspan class="iid">04.5</tspan> Upsert по (country, period, type_title) + source_ref; п…</text>
+      <text x="1232" y="1248" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>Upsert по (country, period, type_title) + source_ref; поля из edited_fields не перетираются; rarity=NULL при создании.</title></g><g class="it" ><rect x="790" y="1260" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="1279" class="t-it"><tspan class="iid">04.6</tspan> Прогресс/статусы в админке; dry-run — отчёт без записи.</text>
+      <text x="1232" y="1279" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>Прогресс/статусы в админке; dry-run — отчёт без записи.</title></g><g class="it" ><rect x="790" y="1344" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="1363" class="t-it"><tspan class="iid">05.1</tspan> CRUD /api/collections/instances (owner): plate_type_id,…</text>
+      <text x="1232" y="1363" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>CRUD /api/collections/instances (owner): plate_type_id, number (≤32), status (in_collection|want|for_exchange|for_sale), price_rub (только для for_sale), comment.</title></g><g class="it" ><rect x="790" y="1375" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="1394" class="t-it"><tspan class="iid">05.2</tspan> Фото 1–2: instance_photos через files/S3; валидация кол…</text>
+      <text x="1232" y="1394" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>Фото 1–2: instance_photos через files/S3; валидация количества и MIME.</title></g><g class="it" ><rect x="790" y="1406" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="1425" class="t-it"><tspan class="iid">05.3</tspan> Уникальность «в коллекции»: сервисная проверка + частич…</text>
+      <text x="1232" y="1425" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>Уникальность «в коллекции»: сервисная проверка + частичный unique индекс (PG).</title></g><g class="it" ><rect x="790" y="1437" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="1456" class="t-it"><tspan class="iid">05.4</tspan> Публичное чтение коллекции профиля: GET ?userId= (агрег…</text>
+      <text x="1232" y="1456" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>Публичное чтение коллекции профиля: GET ?userId= (агрегаты + списки).</title></g><g class="it it-struck" opacity=.55><rect x="790" y="1521" width="450" height="28" rx="7" class="n-it "/>
+      <text x="799" y="1540" class="t-it"><tspan class="iid">06.1</tspan> UI витрины (агрегат приходит из задачи 03): разделы own…</text>
+      
+      <title>~~UI витрины (агрегат приходит из задачи 03): разделы owners/want/sale, компоненты ShowcaseTabs/PriceTag~~ — ПЕРЕНЕСЕНО в задачу 11 (решение пользователя 2026-12-27: backend-часть витрины здесь, UI — с фронтенд-страницами).</title></g><g class="it" ><rect x="790" y="1552" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="1571" class="t-it"><tspan class="iid">06.2</tspan> Конверсия: cbr.service (API ЦБ, кэш 24ч + fallback посл…</text>
+      <text x="1232" y="1571" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>Конверсия: cbr.service (API ЦБ, кэш 24ч + fallback последний кэш), app_settings (rate_usd/eur_manual, rate_margin_percent=10); эффективный курс = (админ|ЦБ)×(1+%/100); округление вверх до 2 знаков (решение пользователя 2026-12-27).</title></g><g class="it" ><rect x="790" y="1583" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="1602" class="t-it"><tspan class="iid">06.3</tspan> GET /api/rates/current (публично, из кэша); admin эндпо…</text>
+      <text x="1232" y="1602" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>GET /api/rates/current (публично, из кэша); admin эндпоинты настроек.</title></g><g class="it it-struck" opacity=.55><rect x="790" y="1614" width="450" height="28" rx="7" class="n-it "/>
+      <text x="799" y="1633" class="t-it"><tspan class="iid">06.4</tspan> PriceTag: RUB + USD/EUR на витрине и в карточках — ПЕРЕ…</text>
+      
+      <title>~~PriceTag: RUB + USD/EUR на витрине и в карточках~~ — ПЕРЕНЕСЕНО в задачу 11 (формула для фронта: price_usd = ceil2(priceRub / rates.usd), зафиксирована в architecture.md §5.3).</title></g><g class="it" ><rect x="790" y="1698" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="1717" class="t-it"><tspan class="iid">11.1</tspan> Страницы: / (поиск+популярное), /catalog, /catalog/:cou…</text>
+      <text x="1232" y="1717" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>Страницы: / (поиск+популярное), /catalog, /catalog/:country, /catalog/:country/:period (страница периода — SSR, SEO), /plates/:slug (витрина+действия), /users/:id, /register, /activate/:token, /login.</title></g><g class="it" ><rect x="790" y="1729" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="1748" class="t-it"><tspan class="iid">11.2</tspan> Компоненты: PlateCard, ShowcaseTabs, InstanceCard, Pric…</text>
+      <text x="1232" y="1748" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>Компоненты: PlateCard, ShowcaseTabs, InstanceCard, PriceTag, LangSwitch.</title></g><g class="it" ><rect x="790" y="1760" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="1779" class="t-it"><tspan class="iid">11.3</tspan> SWR-кэш на /catalog/ и /plates/ (только публичное); пер…</text>
+      <text x="1232" y="1779" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>SWR-кэш на /catalog/** и /plates/** (только публичное); персональное — без кэша.</title></g><g class="it" ><rect x="790" y="1791" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="1810" class="t-it"><tspan class="iid">11.4</tspan> SEO: useHead (title/desc по стране/типу).</text>
+      <text x="1232" y="1810" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>SEO: useHead (title/desc по стране/типу).</title></g><g class="it" ><rect x="790" y="1875" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="1894" class="t-it"><tspan class="iid">08.1</tspan> Messages: POST /api/messages {to_user_id, body, plate_t…</text>
+      <text x="1232" y="1894" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>Messages: POST /api/messages {to_user_id, body, plate_type_id?, instance_id?} (from из JWT!); GET входящие/исходящие; непрочитанные; переписка только участники.</title></g><g class="it" ><rect x="790" y="1906" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="1925" class="t-it"><tspan class="iid">08.2</tspan> Feedback: POST /api/feedback (авторизованные; тело ≤400…</text>
+      <text x="1232" y="1925" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>Feedback: POST /api/feedback (авторизованные; тело ≤4000) → БД + письмо админу; admin: список/статус done.</title></g><g class="it" ><rect x="790" y="1937" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="1956" class="t-it"><tspan class="iid">08.3</tspan> Лимиты: тело сообщения ≤2000; throttler на отправку.</text>
+      <text x="1232" y="1956" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>Лимиты: тело сообщения ≤2000; throttler на отправку.</title></g><g class="it" ><rect x="790" y="2021" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="2040" class="t-it"><tspan class="iid">07.1</tspan> POST /api/auth/register → user (email_verified=false) +…</text>
+      <text x="1232" y="2040" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>POST /api/auth/register → user (email_verified=false) + EmailActivation (token, 24h) → письмо (nodemailer, шаблон RU/EN).</title></g><g class="it" ><rect x="790" y="2052" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="2071" class="t-it"><tspan class="iid">07.2</tspan> GET /api/auth/activate/:token → email_verified=true; по…</text>
+      <text x="1232" y="2071" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>GET /api/auth/activate/:token → email_verified=true; повторная активация/просроченный → ошибка.</title></g><g class="it" ><rect x="790" y="2083" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="2102" class="t-it"><tspan class="iid">07.3</tspan> Вход неактивного → 403 с подсказкой; resend activation…</text>
+      <text x="1232" y="2102" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>Вход неактивного → 403 с подсказкой; resend activation (throttled).</title></g><g class="it" ><rect x="790" y="2114" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="2133" class="t-it"><tspan class="iid">07.4</tspan> User расширение: email_verified, avatar_file_id, about;…</text>
+      <text x="1232" y="2133" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>User расширение: email_verified, avatar_file_id, about; публичный профиль GET /api/users/:id (без email). 5.Mailer: SMTP env (host sm48.hosting.reg.ru, порт/креды в секретах), From noreply@platecoll.ru, SPF/DKIM — инфра-заметка.</title></g><g class="it" ><rect x="790" y="2198" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="2217" class="t-it"><tspan class="iid">09.1</tspan> RarityService: формула-заготовка clamp(10 - floor(log2(…</text>
+      <text x="1232" y="2217" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>RarityService: формула-заготовка clamp(10 - floor(log2(owners+1)*2), 0, 10) (пороги в конфиге — architecture §10 п.2 открыт).</title></g><g class="it" ><rect x="790" y="2229" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="2248" class="t-it"><tspan class="iid">09.2</tspan> Семантика старта (разрешение противоречия, тех. решение…</text>
+      <text x="1232" y="2248" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>Семантика старта (разрешение противоречия, тех. решение оркестратора 2026-12-26): при импорте/создании rarity=NULL; «0 владельцев → 10» применяется только при пересчёте, который запускается событием появления/исчезновения владельца или ночным recount — т.е. балл появляется лишь после первого «живого» пересчёта, до этого витрина показывает «не оценён».</title></g><g class="it" ><rect x="790" y="2260" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="2279" class="t-it"><tspan class="iid">09.3</tspan> Триггеры: изменение статусов/удаление экземпляров → аси…</text>
+      <text x="1232" y="2279" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>Триггеры: изменение статусов/удаление экземпляров → асинхронный пересчёт затронутых типов; ночной full recount (cron 03:00).</title></g><g class="it" ><rect x="790" y="2291" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="2310" class="t-it"><tspan class="iid">09.4</tspan> rarity_manual=true — пропуск автопересчёта; NULL старт…</text>
+      <text x="1232" y="2310" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>rarity_manual=true — пропуск автопересчёта; NULL старт — витрина «не оценён» до первого владельца.</title></g><g class="it" ><rect x="790" y="2375" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="2394" class="t-it"><tspan class="iid">20.1</tspan> Bulk-редкость: POST /api/catalog/admin/types/rarity/bul…</text>
+      <text x="1232" y="2394" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>**Bulk-редкость:** `POST /api/catalog/admin/types/rarity/bulk` `{ items: [{ id, rarity }], override?: boolean }` — валидация батча (лимит 500 элементов, rarity целое в допустимом диапазоне), один запрос обновляет rarity + `rarity_manual=true` (или `override=false` → снять ручную метку, вернуть в автопересчёт задачи 09); AuditLog одна запись на батч (ids+values в meta); ответ `{ updated, notFound: number[] }`.</title></g><g class="it" ><rect x="790" y="2406" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="2425" class="t-it"><tspan class="iid">20.2</tspan> Общий bulk-механизм: чтобы не плодить одинокие эндпоинт…</text>
+      <text x="1232" y="2425" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>**Общий bulk-механизм:** чтобы не плодить одинокие эндпоинты — общий хелпер (guard AdminGuard + валидация батча + AuditLog-обёртка) и на его основе: - `POST /api/catalog/admin/types/status/bulk` — статус (current/historic/…) по списку; - `DELETE /api/catalog/admin/types/bulk` — удаление (только без ссылок из collections/instances, иначе 409 со списком занятых); - опционально (если 11/12 открывают UI раньше): `POST /api/admin/users/role/bulk` — смена ролей, с той же обвязкой. Одиночные эндпоинты остаются (обратная совместимость, e2e уже их покрывает).</title></g><g class="it" ><rect x="790" y="2437" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="2456" class="t-it"><tspan class="iid">20.3</tspan> Границы и права: всё под JwtAuthGuard + AdminGuard; при…</text>
+      <text x="1232" y="2456" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>**Границы и права:** всё под `JwtAuthGuard + AdminGuard`; при частичной ошибке — транзакция на батч: либо всё, либо 409/400 со списком проблемных id (без частичного успеха).</title></g><g class="it" ><rect x="790" y="2468" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="2487" class="t-it"><tspan class="iid">20.4</tspan> Локальные учётки для тестов: scripts/seed-test-users.mj…</text>
+      <text x="1232" y="2487" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>**Локальные учётки для тестов:** `scripts/seed-test-users.mjs` (или ts-node CLI в backend): создаёт админа + 2 пользователей с постоянными паролями (idempotent — если login есть, обновляет роль/пароль и пишет об этом): - `admin` (роль admin), `collector1`, `collector2` (роль user); - пароли генерирует скрипт при первом запуске, сохраняет в `scripts/.test-credentials.local.json` (в .gitignore — секреты в git не попадают), повторный запуск — печатает логины и путь к файлу, пароли не пересоздаёт; - команды `npm run seed:test-users`; e2e могут читать креды из этого файла через переменную окружения (не хардкодить в спеках).</title></g><g class="it" ><rect x="790" y="2499" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="2518" class="t-it"><tspan class="iid">20.5</tspan> e2e: bulk-rarity.spec.ts — admin bulk обновляет редкост…</text>
+      <text x="1232" y="2518" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>**e2e:** bulk-rarity.spec.ts — admin bulk обновляет редкость (проверить значения + rarity_manual), не-admin 403, лимит батча 413/400, несуществующие id в notFound, bulk-delete занятого типа → 409 со списком.</title></g><g class="it" ><rect x="790" y="2583" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="2602" class="t-it"><tspan class="iid">10.1</tspan> @nuxtjs/i18n: ru (без префикса) + /en; словари интерфей…</text>
+      <text x="1232" y="2602" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>@nuxtjs/i18n: ru (без префикса) + /en; словари интерфейса.</title></g><g class="it" ><rect x="790" y="2614" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="2633" class="t-it"><tspan class="iid">10.2</tspan> i18n-content: таблица translations (entity/field/lang/v…</text>
+      <text x="1232" y="2633" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>i18n-content: таблица translations (entity/field/lang/value, source auto|manual); фоновый автоперевод новых записей (после импорта/CRUD); ручная правка админа не перетирается.</title></g><g class="it" ><rect x="790" y="2645" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="2664" class="t-it"><tspan class="iid">10.3</tspan> SSR отдаёт язык запроса; отсутствие перевода → русский…</text>
+      <text x="1232" y="2664" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>SSR отдаёт язык запроса; отсутствие перевода → русский fallback.</title></g><g class="it" ><rect x="790" y="2676" width="450" height="28" rx="7" class="n-it it-done"/>
+      <text x="799" y="2695" class="t-it"><tspan class="iid">10.4</tspan> Провайдер перевода — по открытому вопросу architecture…</text>
+      <text x="1232" y="2695" text-anchor="end" class="st-it st-done">✅ done</text>
+      <title>Провайдер перевода — по открытому вопросу architecture §10.1 (заглушка-интерфейс, LibreTranslate-адаптер по умолчанию).</title></g><g class="it" ><rect x="790" y="2760" width="450" height="28" rx="7" class="n-it it-queue"/>
+      <text x="799" y="2779" class="t-it"><tspan class="iid">13.1</tspan> Сценарии из ТЗ §10: гость-витрина, регистрация→активаци…</text>
+      <text x="1232" y="2779" text-anchor="end" class="st-it st-queue">⬜ in queue</text>
+      <title>Сценарии из ТЗ §10: гость-витрина, регистрация→активация→вход, экземпляр (0/3 фото, дубликат), «продам»+курс (мок), переписка, фидбек (аноним 401), редкость (override), импорт-идемпотентность (фикстуры), фильтры каталога, права 403.</title></g><g class="it" ><rect x="790" y="2791" width="450" height="28" rx="7" class="n-it it-queue"/>
+      <text x="799" y="2810" class="t-it"><tspan class="iid">13.2</tspan> Фикстуры: сид БД через API, чистый контекст браузера.</text>
+      <text x="1232" y="2810" text-anchor="end" class="st-it st-queue">⬜ in queue</text>
+      <title>Фикстуры: сид БД через API, чистый контекст браузера.</title></g><g class="it" ><rect x="790" y="2875" width="450" height="28" rx="7" class="n-it it-queue"/>
+      <text x="799" y="2894" class="t-it"><tspan class="iid">14.1</tspan> SSH-пара ключей для 157.228.170.91; ansible playbook ка…</text>
+      <text x="1232" y="2894" text-anchor="end" class="st-it st-queue">⬜ in queue</text>
+      <title>SSH-пара ключей для 157.228.170.91; ansible playbook каркаса под новый хост.</title></g><g class="it" ><rect x="790" y="2906" width="450" height="28" rx="7" class="n-it it-queue"/>
+      <text x="799" y="2925" class="t-it"><tspan class="iid">14.2</tspan> Доперенос и адаптация deploy.sh/deploy_local.sh из карк…</text>
+      <text x="1232" y="2925" text-anchor="end" class="st-it st-queue">⬜ in queue</text>
+      <title>Доперенос и адаптация deploy.sh/deploy_local.sh из каркаса (GHCR вместо GitLab Registry) — они не вошли в этап 01 по решению дуальной проверки.</title></g><g class="it" ><rect x="790" y="2937" width="450" height="28" rx="7" class="n-it it-queue"/>
+      <text x="799" y="2956" class="t-it"><tspan class="iid">14.3</tspan> MinIO в compose (бакет platecoll, public/ + private/ пр…</text>
+      <text x="1232" y="2956" text-anchor="end" class="st-it st-queue">⬜ in queue</text>
+      <title>MinIO в compose (бакет platecoll, public/ + private/ префиксы); PostgreSQL prod.</title></g><g class="it" ><rect x="790" y="2968" width="450" height="28" rx="7" class="n-it it-queue"/>
+      <text x="799" y="2987" class="t-it"><tspan class="iid">14.4</tspan> deploy_0downtime.sh: адаптация на GHCR + веса upstream;…</text>
+      <text x="1232" y="2987" text-anchor="end" class="st-it st-queue">⬜ in queue</text>
+      <title>deploy_0downtime.sh: адаптация на GHCR + веса upstream; миграции отдельным шагом деплоя до старта слота.</title></g><g class="it" ><rect x="790" y="2999" width="450" height="28" rx="7" class="n-it it-queue"/>
+      <text x="799" y="3018" class="t-it"><tspan class="iid">14.5</tspan> GitHub: репозиторий eSCOREd1712/platecoll (создаётся/пу…</text>
+      <text x="1232" y="3018" text-anchor="end" class="st-it st-queue">⬜ in queue</text>
+      <title>GitHub: репозиторий eSCOREd1712/platecoll (создаётся/пушится ТОЛЬКО по команде), GitHub Actions: gate typecheck+unit → build → GHCR → deploy.</title></g><g class="it" ><rect x="790" y="3030" width="450" height="28" rx="7" class="n-it it-queue"/>
+      <text x="799" y="3049" class="t-it"><tspan class="iid">14.6</tspan> SMTP креды; DNS platecoll.ru → IP (открытый вопрос — до…</text>
+      <text x="1232" y="3049" text-anchor="end" class="st-it st-queue">⬜ in queue</text>
+      <title>SMTP креды; DNS platecoll.ru → IP (открытый вопрос — доступ к панели у пользователя).</title></g><g class="it" ><rect x="790" y="3061" width="450" height="28" rx="7" class="n-it it-queue"/>
+      <text x="799" y="3080" class="t-it"><tspan class="iid">14.7</tspan> Бэкапы: pg_dump off-host + MinIO mirror (age), RPO/RTO…</text>
+      <text x="1232" y="3080" text-anchor="end" class="st-it st-queue">⬜ in queue</text>
+      <title>Бэкапы: pg_dump off-host + MinIO mirror (age), RPO/RTO — зафиксировать.</title></g><g class="it" ><rect x="790" y="3092" width="450" height="28" rx="7" class="n-it it-queue"/>
+      <text x="799" y="3111" class="t-it"><tspan class="iid">14.8</tspan> Нагрузочный smoke: реалистичный каталог, сверить с пред…</text>
+      <text x="1232" y="3111" text-anchor="end" class="st-it st-queue">⬜ in queue</text>
+      <title>Нагрузочный smoke: реалистичный каталог, сверить с предварительной оценкой 2–8 rps.</title></g><g class="it" ><rect x="790" y="3123" width="450" height="28" rx="7" class="n-it it-queue"/>
+      <text x="799" y="3142" class="t-it"><tspan class="iid">14.9</tspan> Обновление зависимостей (долг каркаса, 2026-12-26): npm…</text>
+      <text x="1232" y="3142" text-anchor="end" class="st-it st-queue">⬜ in queue</text>
+      <title>**Обновление зависимостей (долг каркаса, 2026-12-26):** npm audit сейчас — 62 уязвимости (25 high, 10 critical); прогнать npm audit fix/обновления по классам, цель — 0 high/critical; после чистки включить audit в CI-гейт.</title></g><g class="it" ><rect x="790" y="3154" width="450" height="28" rx="7" class="n-it it-queue"/>
+      <text x="799" y="3173" class="t-it"><tspan class="iid">14.10</tspan> Проверка PG-диалекта (из дуальной проверки задачи 02):…</text>
+      <text x="1232" y="3173" text-anchor="end" class="st-it st-queue">⬜ in queue</text>
+      <title>Проверка PG-диалекта (из дуальной проверки задачи 02): миграции с нуля на тестовой PG, запуск Nest/TypeORM на схеме, чтение/запись jsonb/text[]/дат/numeric (priceRub→number), migration:run/revert.</title></g><g class="it" ><rect x="790" y="3238" width="450" height="28" rx="7" class="n-it it-queue"/>
+      <text x="799" y="3257" class="t-it"><tspan class="iid">16.1</tspan> /opt/monitoring/: docker-compose (prometheus, grafana,…</text>
+      <text x="1232" y="3257" text-anchor="end" class="st-it st-queue">⬜ in queue</text>
+      <title>/opt/monitoring/: docker-compose (prometheus, grafana, node-exporter, cAdvisor, blackbox), systemd-юнит monitoring.service, автозапуск.</title></g><g class="it" ><rect x="790" y="3269" width="450" height="28" rx="7" class="n-it it-queue"/>
+      <text x="799" y="3288" class="t-it"><tspan class="iid">16.2</tspan> Порты только на 127.0.0.1; Grafana — доступ через SSH-т…</text>
+      <text x="1232" y="3288" text-anchor="end" class="st-it st-queue">⬜ in queue</text>
+      <title>Порты только на 127.0.0.1; Grafana — доступ через SSH-туннель, анонимный admin.</title></g><g class="it" ><rect x="790" y="3300" width="450" height="28" rx="7" class="n-it it-queue"/>
+      <text x="799" y="3319" class="t-it"><tspan class="iid">16.3</tspan> Дашборды: хост (CPU/RAM/диск/load) + контейнеры (blue/g…</text>
+      <text x="1232" y="3319" text-anchor="end" class="st-it st-queue">⬜ in queue</text>
+      <title>Дашборды: хост (CPU/RAM/диск/load) + контейнеры (blue/green слоты, nginx-proxy, PG, MinIO) + blackbox-проба https://platecoll.ru/api/health.</title></g><g class="it" ><rect x="790" y="3331" width="450" height="28" rx="7" class="n-it it-queue"/>
+      <text x="799" y="3350" class="t-it"><tspan class="iid">16.4</tspan> Ретеншн 5 дней; лимиты памяти (суммарно ≤ 900 MB на 2-г…</text>
+      <text x="1232" y="3350" text-anchor="end" class="st-it st-queue">⬜ in queue</text>
+      <title>Ретеншн 5 дней; лимиты памяти (суммарно ≤ 900 MB на 2-гиговой машине — сверить с фактической RAM VDS).</title></g><g class="it" ><rect x="790" y="3362" width="450" height="28" rx="7" class="n-it it-queue"/>
+      <text x="799" y="3381" class="t-it"><tspan class="iid">16.5</tspan> Конфиги версионируются: deploy/monitoring/ в репо + syn…</text>
+      <text x="1232" y="3381" text-anchor="end" class="st-it st-queue">⬜ in queue</text>
+      <title>Конфиги версионируются: deploy/monitoring/* в репо + sync-скрипт (аналог deploy.sh).</title></g><g class="it" ><rect x="790" y="3393" width="450" height="28" rx="7" class="n-it it-queue"/>
+      <text x="799" y="3412" class="t-it"><tspan class="iid">16.6</tspan> Учесть нагрузку: мониторинг не должен съедать запас по…</text>
+      <text x="1232" y="3412" text-anchor="end" class="st-it st-queue">⬜ in queue</text>
+      <title>Учесть нагрузку: мониторинг не должен съедать запас по CPU/RAM для 100–500 польз./мин.</title></g>
+  </svg>
+  </div>
+  <div class="suff">
+    <h2>Достаточна ли декомпозиция, чтобы покрыть все бизнес-требования?</h2>
+    <div class="verdict ok">ДА (с оговорками ниже): дыр прямого покрытия нет — у каждого шага §9 есть пункты кода; сирот-AC нет (0 = 0).</div>
+    <table>
+      <tr><td><b>1. Прямое покрытие</b><br>требование → код</td><td>У каждого шага §9 есть листья-пункты («листья N» под узлами, красный бейдж при 0). Дыр: <b>0</b> из 12.<br>Итого: 88 пунктов кода (done: 65) покрывают 20 задач во всех 12 шагах.</td></tr>
+      <tr><td><b>2. Обратное покрытие</b><br>код → требование (нет сирот)</td><td>Каждый AC §4 привязан к задаче (17/17, сирот: <b>0</b>). Сквозные задачи вне шагов §9 (инфраструктура/polish, не бизнес-требования, а качество): 15, 18, 19 — у них свой смысл работ (гейты, E2E, деплой), к бизнес-требованиям не привязываются.</td></tr>
+      <tr><td><b>3. Верифицируемость</b><br>требование → проверка</td><td>e2e passed: <b>14</b>/17. Проверка планируется (задачи 13–14): 2 → AC-02, AC-17. Архитектурные/негативные гарантии (e2e не применим, закрываются ревью/конфигом): 1 → AC-14.<br>Правило: AC считается покрытым не кодом, а проверкой; «нет проверки» легально только для негативных требований (напр. «автосинхронизаций нет» — AC-14) и явно помечено.</td></tr>
+      <tr><td><b>4. Атомарность листьев</b></td><td>Лист = один проверяемый артефакт (коммит + тест). Если пункт нельзя проверить одним прогоном — резать дальше. Признак нарушения в этом репо: пункт без связи с e2e/unit и без готового кода — пересматривать при закрытии задачи.</td></tr>
+    </table>
+  </div>
+  <div class="legend">
+    Стрелки: зелёные — обе стороны done · серые — есть незавершённые. Узлы задач: ✅ done (зелёный), 🔨 в работе (оранжевый), ⬜ в очереди (серый). Пункты кода: ✅ done (зелёная плашка), 🔨 in progress (оранжевая — только у активной задачи), ⬜ in queue (серая); статус пункта наследуется от его задачи. Красный пунктир шага §9 — ДЫРА (нет пунктов кода).
+    Полный текст пункта — навести мышь (tooltip); зачёркнутые — перенесено в другую задачу.
+  </div>
+  <footer>Файлы генерируются из фактов репозитория. Обновить: <code>node scripts/trace-tree.mjs</code>. Источники: tasks/index.md, tasks/.current, scripts/traceability.json, e2e-results.json. AC-матрица (§4) — в текстовом виде: docs/status/TRACER.md.</footer>
+</div>
+</body>
+</html>
