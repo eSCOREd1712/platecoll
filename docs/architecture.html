@@ -62,6 +62,9 @@
   .upd-2026-12-26{border:2px solid #16a34a !important;border-radius:12px}
   .upd-2026-12-27{border:2px solid #2563eb !important;border-radius:12px}
   .upd-badge.b{background:#2563eb}
+  .upd-2026-12-27p{border:2px solid #7c3aed !important;border-radius:12px}
+  .upd-badge.p{background:#7c3aed}
+  .mod.upd-2026-12-27p{border:1px solid var(--border) !important;border-left:4px solid #7c3aed !important;border-radius:10px}
   .legend-upd{margin-top:8px;font-size:11.5px;color:#475569;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:8px 12px;display:inline-block}
   .legend-upd b{color:#15803d}
 
@@ -70,7 +73,7 @@
 <body>
 <div class="wrap">
   <h1>platecoll — портал коллекционеров автомобильных номеров</h1>
-  <div class="sub">Архитектура v1 · 2026-12-26 · по ТЗ <code>tz/01-portal-mvp.md</code> · база: каркас Platecoll</div>
+  <div class="sub">Архитектура v1 · 2026-12-26 · актуализация статусов 2026-12-27 (задачи 06–12) · по ТЗ <code>tz/01-portal-mvp.md</code> · база: каркас Platecoll</div>
 
   <h2>Инфраструктура</h2>
   <div class="layer">
@@ -85,18 +88,18 @@
     <div class="zt">Blue-green слоты (обновление без простоя)</div>
     <div class="row">
       <div class="col">
-        <div class="node"><b>frontend-blue / frontend-green</b><small>Nuxt 3 SSR · Nitro · порт 3000</small>
-          <div class="tags"><span class="tag">SSR-витрины</span><span class="tag">SWR-кэш каталога</span><span class="tag">/en префикс</span></div>
+        <div class="node upd-2026-12-27p" style="position:relative"><span class="upd-badge p">UPD</span><b>frontend-blue / frontend-green</b><small>Nuxt 3 SSR · Nitro · порт 3000</small>
+          <div class="tags"><span class="tag">SSR-витрины</span><span class="tag">SWR-кэш каталога</span><span class="tag">i18n v10 (/en префикс)</span><span class="tag g">✅11 страницы</span><span class="tag g">✅12 ЛК/админка</span></div>
         </div>
-        <div class="node"><b>backend-blue / backend-green</b><small>Nest.js API · порт 3001</small>
-          <div class="tags"><span class="tag">/api/*</span><span class="tag">JWT cookie+Bearer</span><span class="tag">helmet/CSP</span><span class="tag">throttler</span><span class="tag">throttler</span></div>
+        <div class="node upd-2026-12-27p" style="position:relative"><span class="upd-badge p">UPD</span><b>backend-blue / backend-green</b><small>Nest.js API · порт 3001</small>
+          <div class="tags"><span class="tag">/api/*</span><span class="tag">JWT cookie+Bearer</span><span class="tag">helmet/CSP</span><span class="tag">throttler</span><span class="tag">audit_log</span><span class="tag g">✅ модули 03–12</span></div>
         </div>
       </div>
       <div class="col">
-        <div class="node upd-2026-12-26"><b>PostgreSQL 16</b><small>общий, вне слотов · миграции отдельным шагом деплоя (expand/contract)</small>
-          <div class="tags"><span class="tag g">17 новых таблиц</span><span class="tag g">users/files — из каркаса</span></div>
+        <div class="node upd-2026-12-27p" style="position:relative"><span class="upd-badge p">UPD</span><b>PostgreSQL 16</b><small>общий, вне слотов · миграции отдельным шагом деплоя (expand/contract)</small>
+          <div class="tags"><span class="tag g">18 таблиц + users/files</span><span class="tag g">✅ схема реализована</span></div>
         </div>
-        <div class="node"><b>MinIO (S3)</b><small>общий · бакет platecoll · фото эталонов и экземпляров</small>
+        <div class="node upd-2026-12-27p" style="position:relative"><span class="upd-badge p">UPD</span><b>MinIO (S3)</b><small>общий · бакет platecoll · фото эталонов и экземпляров · код готов (S3 SDK, dedup sha256), хранилище не поднято — хостинг пенда</small>
           <div class="tags"><span class="tag g">публичное чтение фото</span></div>
         </div>
       </div>
@@ -104,23 +107,24 @@
   </div>
   <div class="arrow" style="align-items:center"><span>⇅</span></div>
   <div class="row">
-    <div class="node"><b>✉️ SMTP — sm48.hosting.reg.ru</b><small>письма: активация email, обратная связь админу</small><div class="tags"><span class="tag o">noreply@platecoll.ru</span></div></div>
-    <div class="node"><b>🌍 Внешние API (исходящие)</b><small>курс ЦБ РФ (кэш 24ч) · машинный перевод (self-host/внешний — вопрос) · парсеры источников</small><div class="tags"><span class="tag o">worldlicenseplates.com</span><span class="tag o">francoplaque.fr</span><span class="tag o">avtonomer.net</span><span class="tag o">cbr.ru</span></div></div>
+    <div class="node upd-2026-12-27p" style="position:relative"><span class="upd-badge p">UPD</span><b>✉️ SMTP — sm48.hosting.reg.ru</b><small>письма: активация email, обратная связь админу · creds на сервере; включается при деплое (dev: MAIL_TRANSPORT=console)</small><div class="tags"><span class="tag o">noreply@platecoll.ru</span></div></div>
+    <div class="node upd-2026-12-27p" style="position:relative"><span class="upd-badge p">UPD</span><b>🌍 Внешние API (исходящие)</b><small>курс ЦБ РФ — реализован ✅06 (кэш 24ч + fallback) · перевод — интерфейс + LibreTranslate-адаптер, disabled по умолчанию ✅10 · источники — адаптеры ✅04, реальный импорт пенд</small><div class="tags"><span class="tag o">worldlicenseplates.com</span><span class="tag o">francoplaque.fr</span><span class="tag o">avtonomer.net</span><span class="tag o">cbr.ru</span></div></div>
   </div>
 
   <h2>Модули backend (Nest.js)</h2>
   <div class="grid">
-    <div class="mod new upd-2026-12-27" style="position:relative"><span class="upd-badge b">UPD</span><b>catalog</b><small>реализован (задача 03): страны (continent/status) → периоды → типы; attrs_jsonb + реестр defs; эталон через referenceFileId; публичное чтение + admin CRUD (AdminGuard, audit_log)</small></div>
-    <div class="mod new"><b>import</b><small>парсер-джобы: claim через БД · источники-admin · dry-run|apply · без авто-отслеживания · SSRF-лимиты</small></div>
-    <div class="mod new"><b>collections</b><small>экземпляры: номер, 1–2 фото, статус + цена RUB («продам»), уникальность</small></div>
-    <div class="mod new"><b>listings</b><small>цена RUB на экземпляре · (курс админа|ЦБ)×(1+%), % дефолт 10 · кэш 24ч</small></div>
-    <div class="mod new"><b>messages</b><small>внутренние сообщения пользователь↔пользователь (без WebSocket — polling)</small></div>
-    <div class="mod new"><b>feedback</b><small>форма для авторизованных → БД + email админу</small></div>
-    <div class="mod new"><b>rarity</b><small>автопересчёт 0–10 по владельцам + override админа; ночной full recount</small></div>
-    <div class="mod new"><b>mailer</b><small>nodemailer → SMTP reg.ru</small></div>
-    <div class="mod new"><b>i18n-content</b><small>автоперевод ru→en контента, таблица translations, ручная правка админом</small></div>
-    <div class="mod base"><b>auth / users / files / health</b><small>из каркаса; User + email_verified, avatar, about</small></div>
+    <div class="mod new upd-2026-12-27p" style="position:relative"><span class="upd-badge p">UPD</span><b>catalog ✅03</b><small>реализован (задача 03): страны (continent/status) → периоды → типы; attrs_jsonb + реестр defs; эталон через referenceFileId; публичное чтение + admin CRUD (AdminGuard, audit_log)</small></div>
+    <div class="mod new upd-2026-12-27p" style="position:relative"><span class="upd-badge p">UPD</span><b>import ✅04</b><small>реализован (задача 04): wlp-парсер полный + fixture; avtonomer/franco — заглушки · claim через БД · dry-run|apply · SSRF-лимиты · реальный импорт не выполнен — наполнение каталога пенд</small></div>
+    <div class="mod new upd-2026-12-27p" style="position:relative"><span class="upd-badge p">UPD</span><b>collections ✅05</b><small>реализован (задача 05): экземпляры: номер, 1–2 фото, статус + цена RUB («продам»), уникальность (409 + partial index)</small></div>
+    <div class="mod new upd-2026-12-27p" style="position:relative"><span class="upd-badge p">UPD</span><b>listings ✅06</b><small>реализован (задача 06): цена RUB на экземпляре · GET /api/rates/current · (курс админа|ЦБ, кэш 24ч + fallback)×(1+%), % дефолт 10 · admin settings</small></div>
+    <div class="mod new upd-2026-12-27p" style="position:relative"><span class="upd-badge p">UPD</span><b>messages ✅08</b><small>реализован (задача 08): внутренние сообщения пользователь↔пользователь (без WebSocket — polling) · троттлер 10/мин</small></div>
+    <div class="mod new upd-2026-12-27p" style="position:relative"><span class="upd-badge p">UPD</span><b>feedback ✅08</b><small>реализован (задача 08): форма для авторизованных → БД + email админу · admin GET/PATCH</small></div>
+    <div class="mod new upd-2026-12-27p" style="position:relative"><span class="upd-badge p">UPD</span><b>rarity ✅09</b><small>реализован (задача 09): автопересчёт 0–10 (log-формула) по владельцам + override админа; ночной full recount 03:00</small></div>
+    <div class="mod new upd-2026-12-27p" style="position:relative"><span class="upd-badge p">UPD</span><b>mailer ✅07</b><small>реализован (задача 07): nodemailer → SMTP reg.ru · MAIL_TRANSPORT=console|smtp (console в dev/e2e)</small></div>
+    <div class="mod new upd-2026-12-27p" style="position:relative"><span class="upd-badge p">UPD</span><b>i18n-content ✅10</b><small>реализован (задача 10): автоперевод ru→en контента, таблица translations, ручная правка админом · LibreTranslate disabled по умолчанию (env LIBRETRANSLATE_URL)</small></div>
+    <div class="mod base upd-2026-12-27p" style="position:relative"><span class="upd-badge p">UPD</span><b>auth / users / files / health ✅07+19</b><small>каркас + регистрация с подтверждением email; задача 19: helmet/throttler/audit_log · User + email_verified, avatar, about</small></div>
   </div>
+  <div class="legend-upd" style="background:#f5f3ff;border-color:#ddd6fe"><b style="color:#6d28d9">Обновления 27.12.2026, раунд 2 (фиолетовая рамка):</b> актуализация статусов под задачи 06–12: catalog ✅03 · import ✅04 (наполнение пенд) · collections ✅05 · listings/курсы ЦБ ✅06 · auth+mailer ✅07 (+задача 19: helmet/throttler/audit_log) · messages/feedback ✅08 · rarity ✅09 · i18n ✅10 (LibreTranslate disabled по умолчанию) · frontend ✅11 + ЛК/админка ✅12 (@nuxtjs/i18n v10) · PostgreSQL — 18 таблиц + users/files · MinIO — код готов (S3 SDK, dedup sha256), хостинг пенда · SMTP — включается при деплое (console в dev) · решённые открытые вопросы 09/10 помечены</div>
 
   <h2>Модель данных</h2>
   <table>
@@ -161,14 +165,14 @@
 
   <h2>Frontend — страницы (Nuxt 3 SSR)</h2>
   <div class="grid">
-    <div class="mod"><b><code>/</code></b><small>главная: поиск, популярные страны/типы</small></div>
-    <div class="mod"><b><code>/catalog</code> → <code>/catalog/:country</code></b><small>страны → периоды/типы</small></div>
-    <div class="mod"><b><code>/plates/:slug</code></b><small>витрина типа: эталон, есть/хочу/продают, действия</small></div>
-    <div class="mod"><b><code>/users/:id</code></b><small>публичный профиль</small></div>
-    <div class="mod"><b><code>/me</code></b><small>ЛК: коллекция · сообщения · профиль</small></div>
-    <div class="mod"><b><code>/register · /activate/:token · /login</code></b><small>регистрация с подтверждением email</small></div>
-    <div class="mod"><b><code>/feedback</code></b><small>форма обратной связи</small></div>
-    <div class="mod"><b><code>/admin/**</code></b><small>каркас + Каталог · Импорт · Фидбек</small></div>
+    <div class="mod upd-2026-12-27p" style="position:relative"><span class="upd-badge p">UPD</span><b><code>/</code></b><small>✅11 главная: поиск, популярные страны/типы</small></div>
+    <div class="mod upd-2026-12-27p" style="position:relative"><span class="upd-badge p">UPD</span><b><code>/catalog</code> → <code>/catalog/:country</code></b><small>✅11 страны → периоды/типы</small></div>
+    <div class="mod upd-2026-12-27p" style="position:relative"><span class="upd-badge p">UPD</span><b><code>/plates/:slug</code></b><small>✅11 витрина типа: эталон, есть/хочу/продают, действия</small></div>
+    <div class="mod upd-2026-12-27p" style="position:relative"><span class="upd-badge p">UPD</span><b><code>/users/:id</code></b><small>✅11 публичный профиль + «Написать» (задача 12)</small></div>
+    <div class="mod upd-2026-12-27p" style="position:relative"><span class="upd-badge p">UPD</span><b><code>/me</code></b><small>✅12 ЛК: /me/collection · /me/messages · /me/profile</small></div>
+    <div class="mod upd-2026-12-27p" style="position:relative"><span class="upd-badge p">UPD</span><b><code>/register · /activate/:token · /login</code></b><small>✅11 регистрация с подтверждением email (активация client-only)</small></div>
+    <div class="mod upd-2026-12-27p" style="position:relative"><span class="upd-badge p">UPD</span><b><code>/feedback</code></b><small>форма обратной связи — planned (API ✅08)</small></div>
+    <div class="mod upd-2026-12-27p" style="position:relative"><span class="upd-badge p">UPD</span><b><code>/admin/**</code></b><small>✅12: Каталог · Импорт · Фидбек · Валюты · Аудит · Переводы (каркас: Пользователи/Файлы)</small></div>
   </div>
 
   <div class="legend-upd"><b>Обновления 26.12.2026 (зелёная рамка):</b> edge-nginx → LB (upstream blue+green, healthchecks, сдвиг весов) · миграции отдельным шагом · 17 таблиц · безопасность OWASP-раздел · модель данных синхронизирована с §3 · решённые вопросы убраны</div>
@@ -192,16 +196,16 @@
   </div>
 
   <h2>Открытые вопросы</h2>
-  <div class="q"><b>Требуют решения:</b>
+  <div class="q upd-2026-12-27p" style="position:relative"><span class="upd-badge p">UPD</span><b>Требуют решения:</b>
     <ol>
-      <li>Переводчик: LibreTranslate self-host vs внешний API (Google/DeepL/Yandex)</li>
-      <li>Формула редкости: log-формула vs таблица порогов</li>
-      <li>MinIO self-host на сервере vs внешний S3</li>
+      <li>Переводчик — <b>решено (задача 10)</b>: интерфейс TranslationProvider + LibreTranslate по умолчанию; без env LIBRETRANSLATE_URL — disabled</li>
+      <li>Формула редкости — <b>решено (задача 09)</b>: clamp(10 − floor(log2(owners+1)×2), 0, 10), параметры RARITY_CONFIG</li>
+      <li>MinIO self-host на сервере vs внешний S3 — открыт (хранилище не поднято — Registry блокировки)</li>
       <li>DNS platecoll.ru → 157.228.170.91 (доступ к панели)</li>
     </ol>
   </div>
 
-  <footer>platecoll · architecture v1 · сгенерировано из docs/architecture.md · 2026-12-26</footer>
+  <footer>platecoll · architecture v1 · сгенерировано из docs/architecture.md · 2026-12-26 · актуализация статусов 2026-12-27</footer>
 </div>
 </body>
 </html>
