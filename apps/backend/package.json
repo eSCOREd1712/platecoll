@@ -47,9 +47,6 @@
     "typeorm": "^0.3.20",
     "undici": "^8.14.1"
   },
-  "optionalDependencies": {
-    "sqlite3": "^5.1.7"
-  },
   "devDependencies": {
     "@nestjs/cli": "^11.0.0",
     "@nestjs/schematics": "^11.0.0",
@@ -67,6 +64,6 @@
     "tsconfig-paths": "^4.2.0",
     "typescript": "^5.7.0",
     "unplugin-swc": "^2.0.0",
-    "vitest": "^3.2.7"
+    "vitest": "^4.1.12"
   }
 }
