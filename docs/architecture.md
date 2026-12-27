@@ -1,7 +1,7 @@
 # Архитектура — Портал коллекционеров автомобильных номеров (platecoll)
 
 > Статус: черновик v1 (на подтверждении)
-> Дата: 2026-12-26 (обновлён под задачи 03–09: каталог, импорт, коллекции, курсы валют, auth+mailer, внутренние сообщения и обратная связь, авто-редкость; 2026-12-27)
+> Дата: 2026-12-26 (обновлён под задачи 03–09: каталог, импорт, коллекции, курсы валют, auth+mailer, внутренние сообщения и обратная связь, авто-редкость; 2026-12-27; задача 19 — безопасность app-уровня, 2026-12-27)
 > Основание: `tz/01-portal-mvp.md`
 > База: каркас Platecoll (Nest.js + Nuxt 3 SSR + PostgreSQL + S3)
 
@@ -51,7 +51,7 @@
 | `rarity` | Автопересчёт редкости 0–10 + override админа. **Реализован (задача 09)** | `rarity.module.ts`, `rarity.service.ts` (формула из `RARITY_CONFIG`; триггер `scheduleRecount` из collections + ночной `fullRecount` 03:00; см. §5.2) |
 | `mailer` | SMTP `sm48.hosting.reg.ru`. **Реализован (задача 07)** | `mailer.service.ts` (nodemailer; env SMTP_HOST/PORT/USER/PASS, MAIL_FROM noreply@platecoll.ru; MAIL_TRANSPORT=console|smtp), `templates.ts` (активация RU/EN). Console-режим (dev/test/e2e без SMTP): письмо JSON в `data/outbox/*.json` + строка в `data/mail.log` |
 | `i18n-content` | Автоперевод контента справочника (ru→en) | `translation.service.ts` (провайдер — см. §7.3), таблица `translations` |
-| `users`, `auth` | Каркасные login/me + **регистрация с подтверждением email (задача 07)**: User расширен (email, emailVerified, avatarFileId, about), токен активации 24ч одноразовый (`email_activation`), вход неактивированного → 403, resend throttled, in-memory троттлер 5/мин (IP+email/login, ThrottleGuard), публичный профиль GET /api/users/:id без email | `auth.service.ts` (register/activate/resendActivation), `throttle.ts`, `dto/register.dto.ts`; `files`, `health` — без изменений |
+| `users`, `auth` | Каркасные login/me + **регистрация с подтверждением email (задача 07)**: User расширен (email, emailVerified, avatarFileId, about), токен активации 24ч одноразовый (`email_activation`), вход неактивированного → 403, resend throttled, in-memory троттлер 5/мин (IP+email/login, ThrottleGuard; login — отдельный бакет 5/мин/IP через `@ThrottleIpOnly`, задача 19), публичный профиль GET /api/users/:id без email; **задача 19**: нейтральные ответы register/resend (анти-enumeration), атомарная активация, политика JWT_SECRET в prod | `auth.service.ts` (register/activate/resendActivation), `throttle.ts`, `dto/register.dto.ts`, `env.ts` (`assertJwtSecretPolicy`); `files` — владение и лимиты загрузки (задача 19, §5.6); `health` — без изменений |
 
 Общие правила: все новые эндпоинты под `/api/*`; чтение каталога — публичное; запись — по ролям (`admin` — каталог/импорт/фидбек, `user` — коллекции/объявления/сообщения).
 
@@ -112,9 +112,9 @@ erDiagram
 | POST | `/api/collections/instances` | user (JwtAuthGuard) | создать экземпляр (фото 1–2, статус из набора, правила цены, дубликат → 409) |
 | PATCH/DELETE | `/api/collections/instances/:id` | owner (JwtAuthGuard, чужое → 403) | правка/удаление; мутации → audit_log |
 | GET | `/api/collections?userId=` | публично (@Public) | агрегаты по 4 статусам + total + список с photoFileIds |
-| POST | `/api/auth/register` | публично (5/мин) | регистрация: email+пароль → user (emailVerified=false) + токен активации 24ч + письмо RU/EN |
-| GET | `/api/auth/activate/:token` | публично | активация email; повтор → 409, просрочен → 410, неизвестен → 404 |
-| POST | `/api/auth/resend-activation` | публично (5/мин) | повторная отправка письма активации |
+| POST | `/api/auth/register` | публично (5/мин) | регистрация: email+пароль → user (emailVerified=false) + токен активации 24ч + письмо RU/EN; пароль 8–72 симв. (граница bcrypt); занятый email/login — включая гонку параллельных вставок (UNIQUE-констрейнт pg 23505 → ConflictException в createRegistered, раньше 500) — нейтральный 201 как при успехе: без дубликата и письма, причина в лог (задача 19) |
+| GET | `/api/auth/activate/:token` | публично | активация email — атомарный условный UPDATE `usedAt IS NULL AND expiresAt > now` (задача 19); повтор → 409, просрочен → 410, неизвестен → 404 |
+| POST | `/api/auth/resend-activation` | публично (5/мин) | повторная отправка письма активации; неизвестный/подтверждённый email → нейтральный 200 как при отправке (письмо не слать, причина в лог — задача 19) |
 | GET | `/api/users/:id` | публично | профиль: ник, аватар, about — БЕЗ email (счётчики коллекций — позже) |
 | POST | `/api/messages` | user (JwtAuthGuard, 10/мин) | отправка `{toUserId, body ≤2000, plateTypeId?, instanceId?}`; `from` только из JWT (поля в DTO нет — подмена невозможна); себе → 400, получатель не найден → 404; контекст — софт-ссылки без FK |
 | GET | `/api/messages/incoming\|outgoing` | user | входящие/отправленные, новые первыми; пагинация limit (≤100, дефолт 20)/offset → `{items,total}` |
@@ -132,7 +132,7 @@ erDiagram
 
 Поиск `q` в списке типов (`GET /api/catalog/types`): регистронезависимый contains по **slug и region** (`LOWER(...) LIKE LOWER(...)` с `%q%` — портируемо между SQLite и PostgreSQL; ILIKE не используется, его нет в SQLite). Сборка условий — `type-filters.ts`.
 
-Модуль `files` используется каталогом только через `referenceFileId` на PlateType (FK → `file`): эталонное фото типа отдаётся как `referenceFile {id, fileKey}`; отдельной привязки файлов через API каталога нет (DTO принимают `referenceFileId`).
+Модуль `files` используется каталогом только через `referenceFileId` на PlateType (FK → `file`): эталонное фото типа отдаётся как `referenceFile {id, fileKey}`; отдельной привязки файлов через API каталога нет (DTO принимают `referenceFileId`). Задача 19: `POST /api/files` — лимит 10 МБ + MIME-whitelist; `DELETE /api/files` и `update-meta` — только admin или владелец файла (§5.6).
 
 Покрытие задачи 08: unit `apps/backend/test/units/messages.spec.ts` (28 тестов: права, лимиты 2000/4000, троттлер 10 и 5/мин, письмо админу) и e2e-спеки `e2e/tests/messages.spec.ts` / `e2e/tests/feedback.spec.ts` (переписка, права, подмена `from`, лимиты тела; дубль письма админу в outbox).
 
@@ -185,19 +185,20 @@ erDiagram
 ### 5.6 Безопасность (обязательный раздел, уровень — современный)
 
 Реализация по чек-листу OWASP-ориентированного уровня:
-- **Аутентификация/сессии:** JWT httpOnly cookie (`Secure` в проде, `SameSite=Lax`), 24h TTL, сложность пароля, защита от брутфорса (throttler на auth: 5/мин/IP + временный блок).
+- **Аутентификация/сессии:** JWT httpOnly cookie (`Secure` в проде, `SameSite=Lax`), 24h TTL, bcrypt cost=10, пароль 8–72 симв. (72 — граница bcrypt, длиннее молча обрезается; `MaxLength(72)` в RegisterDto); защита от брутфорса (throttler на auth: 5/мин/IP + временный блок; POST /api/auth/login — отдельный бакет 5/мин/IP `@ThrottleIpOnly`, анти-spray, задача 19). **JWT_SECRET без fallback в проде:** `NODE_ENV=production` без секрета из окружения → `process.exit(1)` на старте (`assertJwtSecretPolicy` в env.ts, вызывается при импорте); в dev — дефолт + warning.
 - **Авторизация:** RBAC admin/user (`RolesGuard` каркаса) + проверки владения на уровне сервиса (каждый экземпляр/объявление/сообщение — свой/участник; `from_user_id` только из JWT).
 - **Валидация ввода:** DTO + `class-validator`/whitelist на всех эндпоинтах; ограничение длин/форматов (номер ≤32 симв., тело сообщения ≤2000, фидбек ≤4000).
-- **XSS/CSRF:** экранирование Vue по умолчанию (без `v-html` на пользовательских данных); CSP-заголовки (helmet на Nest + meta/CSP в Nuxt), CSRF-безопасность через SameSite=Lax + отсутствие cookie-запросов на мутирующие с чужих доменов; CORS_ORIGIN — строгий белый список.
-- **Security-заголовки:** helmet (Nest), `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, HSTS на edge-nginx.
+- **XSS/CSRF:** экранирование Vue по умолчанию (без `v-html` на пользовательских данных); CSP-заголовки (helmet на API — см. ниже; CSP для SSR-страниц фронта — задача 14), CSRF-безопасность через SameSite=Lax + отсутствие cookie-запросов на мутирующие с чужих доменов; CORS_ORIGIN — строгий белый список.
+- **Security-заголовки (задача 19, `security-headers.ts` + main.ts):** helmet — CSP `default-src 'self'`, `script-src 'self'`, `style-src 'self' 'unsafe-inline'` (inline-стили Nuxt), `object-src 'none'`, `frame-ancestors 'none'`, `img-src 'self' data:` + origin MinIO из S3-env; `X-Content-Type-Options: nosniff`; `Referrer-Policy: strict-origin-when-cross-origin`; `X-Frame-Options: DENY`; `x-powered-by` скрыт (`app.disable`); `app.set('trust proxy', 1)` — реальный IP клиента за edge-nginx для троттлера. **Остаётся на задачу 14:** HTTPS/HSTS на edge-nginx (SSL Labs), UFW, fail2ban, CSP для SSR-страниц фронта (TODO в nuxt.config.ts).
 - **SSRF (импорт):** whitelist хостов включённых источников, запрет IP-литералов/приватных сетей (DNS-проверка всех адресов all:true + пин проверенных IP через undici Agent), таймаут 15с, лимиты 4 МБ HTML / 10 МБ фото, перепроверка каждого редиректа, пауза ≥1.5с на хост; dry-run без записи (см. §5.1).
-- **Загрузки файлов:** whitelist MIME (jpeg/png/webp), лимит размера, рандомные ключи S3, фото экземпляров 1–2 на уровне сервиса.
+- **Загрузки файлов (задача 19):** `POST /api/files` — лимит 10 МБ (multer `limits.fileSize`) + MIME-whitelist jpeg/jpg/png/webp → иначе 400; `MulterLimitFilter` (глобальный) маппит `LIMIT_FILE_SIZE`/`PayloadTooLargeException` 413 platform-express в 400 (прочие HttpException/express-ошибки не трогает); whitelist проверяется и на presigned-пути (`presigned-upload`, иначе обходился бы прямым PUT в S3); `DELETE /api/files` и `update-meta` — только admin или владелец файла (чужой → 403, неизвестный fileKey → 404; FileService.deleteFile/updateFileMeta принимают caller); рандомные ключи S3, фото экземпляров 1–2 на уровне сервиса.
 - **SQL/ORM:** TypeORM (параметризация), без сырых строк; миграции только через CLI/деплой.
-- **Секреты:** SOPS+age (схема каркаса), `.env.local` вне git, JWT_SECRET рандомный в проде; в логи секреты не попадают.
+- **Auth-устойчивость (задача 19):** гонка регистрации — UNIQUE-констрейнт БД (pg 23505 / sqlite SQLITE_CONSTRAINT) в `createRegistered` → ConflictException (409) вместо прежнего 500; на уровне API register его перехватывает и выдаёт нейтральный ответ (ниже); user enumeration закрыт — register при занятом email/login и resend для неизвестного/подтверждённого email дают нейтральные ответы, идентичные успеху (те же 201/200, дубликаты и письма не создаются, причина — только во внутреннем логе); активация email — атомарный условный UPDATE (`usedAt IS NULL AND expiresAt > now`), повтор безопасен → 409.
+- **Секреты:** SOPS+age (схема каркаса), `.env.local` вне git, JWT_SECRET рандомный в проде и обязательный (prod без него → exit(1)); в логи секреты не попадают.
 - **Зависимости:** `npm audit` (fail on high/critical) в CI-гейте; lockfile в репо.
 - **Аудит админ-действий:** таблица `audit_log` (кто/что/когда: каталог, импорт, настройки валюты, пользователи) — просмотр в админке.
 - **Данные/приватность:** email не публикуется, переписка только участникам, право на удаление экземпляров у владельца; бэкапы шифруются (age) перед off-host выгрузкой.
-- **Rate limiting:** in-memory троттлер (ThrottleGuard задачи 07, без внешних зависимостей, per-слот): ключ «роут+IP+идентификатор» (публичные маршруты — email/login, авторизованные — `u:<id>` из JWT); дефолт 5/мин (auth register/resend, feedback POST), для отдельных маршрутов лимит переопределяется метаданными `@ThrottleLimit(n)` (POST /api/messages — 10/мин); `THROTTLE_DISABLED=true` — только e2e/локально; чтение каталога не ограничивается.
+- **Rate limiting:** in-memory троттлер (ThrottleGuard задачи 07, без внешних зависимостей, per-слот): ключ «роут+IP+идентификатор» (публичные маршруты — email/login, авторизованные — `u:<id>` из JWT); дефолт 5/мин (auth register/resend, feedback POST), для отдельных маршрутов лимит переопределяется метаданными `@ThrottleLimit(n)` (POST /api/messages — 10/мин); login — отдельный бакет только по IP (5/мин, `@ThrottleIpOnly`, задача 19); `THROTTLE_DISABLED=true` — только e2e/локально; чтение каталога не ограничивается. Покрытие: unit `task19-security.spec.ts` (31 кейс) + e2e `security.spec.ts`.
 
 Автомодерация контента: уникальность и правила фото/цены коллекций — см. §5.5; проверки форматов загрузок — выше в разделе. Публичные данные профиля: ник/аватар/about/коллекции/объявления; email не публикуется.
 
