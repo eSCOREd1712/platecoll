@@ -1,7 +1,7 @@
 # Архитектура — Портал коллекционеров автомобильных номеров (platecoll)
 
 > Статус: черновик v1 (на подтверждении)
-> Дата: 2026-12-26 (обновлён под задачи 03–09: каталог, импорт, коллекции, курсы валют, auth+mailer, внутренние сообщения и обратная связь, авто-редкость; 2026-12-27; задача 19 — безопасность app-уровня, 2026-12-27)
+> Дата: 2026-12-26 (обновлён под задачи 03–09: каталог, импорт, коллекции, курсы валют, auth+mailer, внутренние сообщения и обратная связь, авто-редкость; 2026-12-27; задача 19 — безопасность app-уровня, 2026-12-27; задача 20 — admin bulk-операции + seed тестовых учёток, 2026-12-27)
 > Основание: `tz/01-portal-mvp.md`
 > База: каркас Platecoll (Nest.js + Nuxt 3 SSR + PostgreSQL + S3)
 
@@ -42,7 +42,7 @@
 
 | Модуль | Назначение | Ключевые компоненты |
 |---|---|---|
-| `catalog` | Справочник: страны, периоды, типы, категории типов, группы стран, определения атрибутов, фото-эталон. **Реализован (задача 03)** | `entities/`, `catalog.service.ts` (публичное чтение, витрина без N+1), `catalog.controller.ts`, `catalog-admin.controller.ts` + `catalog-admin.service.ts` (admin CRUD под JwtAuthGuard+AdminGuard, мутации в audit_log), `type-filters.ts` (сборка фильтров списка типов), `slug.util.ts` (транслит-slug) |
+| `catalog` | Справочник: страны, периоды, типы, категории типов, группы стран, определения атрибутов, фото-эталон. **Реализован (задача 03)** | `entities/`, `catalog.service.ts` (публичное чтение, витрина без N+1), `catalog.controller.ts`, `catalog-admin.controller.ts` + `catalog-admin.service.ts` (admin CRUD под JwtAuthGuard+AdminGuard, мутации в audit_log), `type-filters.ts` (сборка фильтров списка типов), `slug.util.ts` (транслит-slug), `bulk.util.ts` + `dto/bulk.dto.ts` (admin bulk-операции: батч ≤500, валидация элементов — задача 20, §5.7) |
 | `import` | Парсер-импорт worldlicenseplates (полный) + avtonomer/francoplaque (заготовки) | **Реализован (задача 04)**: `import-admin.controller.ts` (CRUD источников + запуск/статусы джоб, JwtAuthGuard+AdminGuard, audit_log), `import-source.service.ts` (источники + SSRF-whitelist хостов), `import-job.service.ts` (claim/heartbeat/восстановление), `import-runner.service.ts` (единственный воркер слота), `import-apply.service.ts` (upsert в каталог), `safe-fetch.ts` (SSRF-guard), `wlp-parser.ts` + `adapters/*`; «проверить ресурс» = dry-run, без авто-отслеживания |
 | `collections` | Личные коллекции: CRUD экземпляров (owner-only), публичные агрегаты, фото 1–2, аудит. **Реализован (задача 05)** | `collections.controller.ts` (JwtAuthGuard, `@Public` только на GET), `collections.service.ts`, `dto/instance.dto.ts`, `entities/collection-instance.entity.ts`, `entities/instance-photo.entity.ts` |
 | `listings` | Курсы валют + объявления «продам» (сущности listing НЕТ: статус + `priceRub` на CollectionInstance). **Реализован (задача 06)** | `cbr.service.ts` (курс ЦБ cbr-xml-daily.ru + кэш 24ч в app_settings + fallback), `settings.service.ts` (ручной курс и % админа), `rates.service.ts` (эффективный курс + roundUp2), `rates-public.controller.ts` (публичный GET /api/rates/current), `admin-settings.controller.ts` (GET/PUT /api/admin/settings/rates) |
@@ -106,6 +106,8 @@ erDiagram
 | POST/PATCH/DELETE | `/api/catalog/countries[/:id]`, `/periods[/:id]`, `/types[/:id]`, `/categories[/:id]`, `/country-groups[/:id]` (+ `/country-groups/:id/members`), `/attribute-defs[/:id]` | admin (JwtAuthGuard+AdminGuard) | CRUD справочника; мутации пишутся в audit_log |
 | GET | `/api/catalog/categories[/:id]`, `/country-groups[/:id]`, `/attribute-defs[/:id]` | admin (JwtAuthGuard+AdminGuard) | чтение справочников для админ-UI |
 | POST | `/api/catalog/types/:id/rarity` | admin (JwtAuthGuard+AdminGuard) | ручная редкость (rarity_manual=true) |
+| POST | `/api/catalog/types/rarity/bulk` | admin (JwtAuthGuard+AdminGuard) | bulk ручная редкость (задача 20): `{items (1–500), override?}`; override=true по умолчанию → rarity+rarity_manual=true, override=false → только снять флаг; ответ `{updated, notFound}`; проблемный элемент → 400 списком problems (батч целиком); аудит — одна запись на батч (§5.7) |
+| DELETE | `/api/catalog/types/bulk` | admin (JwtAuthGuard+AdminGuard) | bulk удаление (задача 20): `{ids (1–500)}`; занятыми экземплярами → 409 `{blocked, deleted, notFound}` (свободные удаляются в той же транзакции); успех → `{deleted, notFound}` (§5.7) |
 | GET/POST/PATCH/DELETE | `/api/import/sources[/:id]` | admin (JwtAuthGuard+AdminGuard) | CRUD источников: добавить/правка/вкл-выкл референса (валидация URL: http(s), не IP-литерал); мутации → audit_log |
 | POST | `/api/import/jobs` | admin | запуск импорта (source_id, scope, mode=dry_run\|apply) → **202** (выполнение асинхронное воркером слота) |
 | GET | `/api/import/jobs[/:id]` | admin | статус/статистика джобы (список с limit≤200) |
@@ -201,6 +203,16 @@ erDiagram
 - **Rate limiting:** in-memory троттлер (ThrottleGuard задачи 07, без внешних зависимостей, per-слот): ключ «роут+IP+идентификатор» (публичные маршруты — email/login, авторизованные — `u:<id>` из JWT); дефолт 5/мин (auth register/resend, feedback POST), для отдельных маршрутов лимит переопределяется метаданными `@ThrottleLimit(n)` (POST /api/messages — 10/мин); login — отдельный бакет только по IP (5/мин, `@ThrottleIpOnly`, задача 19); `THROTTLE_DISABLED=true` — только e2e/локально; чтение каталога не ограничивается. Покрытие: unit `task19-security.spec.ts` (31 кейс) + e2e `security.spec.ts`.
 
 Автомодерация контента: уникальность и правила фото/цены коллекций — см. §5.5; проверки форматов загрузок — выше в разделе. Публичные данные профиля: ник/аватар/about/коллекции/объявления; email не публикуется.
+
+### 5.7 Bulk-операции админа и seed тестовых учёток (задача 20 — реализовано)
+
+- **Механизм батчей (`bulk.util.ts`)**: чистые функции без БД. `BULK_BATCH_LIMIT = 500`: пустой/переполненный батч → 400 (`validateBulkSize`). Валидация элементов (`validateBulkRarityItems` / `validateBulkIds`) возвращает список проблем `[{index, id, issue}]` — сервис отдаёт **400 со списком проблемных элементов; батч отклоняется ЦЕЛИКОМ, частичных успехов нет** (ТЗ задачи 20 п.3). Декораторы class-validator на элементы намеренно не используются — иначе ошибка одного элемента давала бы generic-ответ пайпа вместо списка id.
+- **POST `/api/catalog/types/rarity/bulk`** `{items (1–500), override?}`: `override` по умолчанию **true** → `rarity` + `rarity_manual=true`; **`override=false` → только снять `rarity_manual`** (rarity не трогает — минимальное решение: автопересчёт задачи 09 снова берёт тип под контроль). Дубли id — побеждает последнее значение (Map); несуществующие id — не ошибка, а поле `notFound`. Ответ `{updated, notFound}`. Транзакция на батч; AuditLog — **одна запись на батч** (action `bulk_set_rarity`, ids+values в detailsJsonb).
+- **DELETE `/api/catalog/types/bulk`** `{ids (1–500)}`: занятость проверяется по `collection_instance.plateTypeId` (единственный FK на plate_type в схеме). Типы, занятые экземплярами, → **409 `{blocked, deleted, notFound}`**; свободные удаляются в той же транзакции (явное решение ТЗ задачи 20 п.4: «остальные удалить»); успех → `{deleted, notFound}`. Аудит `bulk_delete_plate_type` — одна запись на батч.
+- **status-bulk не реализован осознанно**: у PlateType нет поля status — статусы (`in_collection/want/for_exchange/for_sale`) принадлежат экземплярам коллекции (CollectionInstance), а не типам.
+- **Порядок маршрутов**: bulk-маршруты объявлены ДО `types/:id` — иначе express-маршрутизация перехватит литерал `bulk` как `:id` (NaN → 400/404 вместо bulk-обработки).
+- **Seed тестовых учёток**: `scripts/seed-test-users.mjs` + `npm run seed:test-users` — admin/collector1/collector2. Пароли генерируются crypto.randomBytes при первом создании и хранятся в `scripts/.test-credentials.local.json` (в .gitignore); повторный запуск **идемпотентен** — существующих юзеров не трогает (ни пароль, ни роль). Основной путь создания — через admin API `POST /api/users` (CreateUserDto требует email — фикс задачи 07; вход неактивированного email запрещён → флаг `email_verified` выставляется прямой записью в SQLite — осознанный выбор для локальных тест-учёток); fallback при неподнятом backend — прямая запись в SQLite (bcrypt cost 10, email NULL, email_verified=1).
+- Покрытие: unit `apps/backend/test/units/bulk.spec.ts` (12 тестов: лимит, валидация элементов/ids, дубли); e2e `e2e/tests/bulk-rarity.spec.ts` (9 тестов: 100 типов одним запросом + одна запись аудита, override=false, не-admin → 403, 501 элемент → 400, notFound, 409 blocked при delete, идемпотентность seed; seed-скрипт запускается из спека через child_process).
 
 ## 6. Frontend (Nuxt 3 SSR, порт 3000)
 
