@@ -1,7 +1,7 @@
 # Архитектура — Портал коллекционеров автомобильных номеров (platecoll)
 
 > Статус: черновик v1 (на подтверждении)
-> Дата: 2026-12-26 (обновлён под задачи 04–06: import, коллекции, курсы валют; 2026-12-27)
+> Дата: 2026-12-26 (обновлён под задачи 03–08: каталог, импорт, коллекции, курсы валют, auth+mailer, внутренние сообщения и обратная связь; 2026-12-27)
 > Основание: `tz/01-portal-mvp.md`
 > База: каркас Platecoll (Nest.js + Nuxt 3 SSR + PostgreSQL + S3)
 
@@ -46,8 +46,8 @@
 | `import` | Парсер-импорт worldlicenseplates (полный) + avtonomer/francoplaque (заготовки) | **Реализован (задача 04)**: `import-admin.controller.ts` (CRUD источников + запуск/статусы джоб, JwtAuthGuard+AdminGuard, audit_log), `import-source.service.ts` (источники + SSRF-whitelist хостов), `import-job.service.ts` (claim/heartbeat/восстановление), `import-runner.service.ts` (единственный воркер слота), `import-apply.service.ts` (upsert в каталог), `safe-fetch.ts` (SSRF-guard), `wlp-parser.ts` + `adapters/*`; «проверить ресурс» = dry-run, без авто-отслеживания |
 | `collections` | Личные коллекции: CRUD экземпляров (owner-only), публичные агрегаты, фото 1–2, аудит. **Реализован (задача 05)** | `collections.controller.ts` (JwtAuthGuard, `@Public` только на GET), `collections.service.ts`, `dto/instance.dto.ts`, `entities/collection-instance.entity.ts`, `entities/instance-photo.entity.ts` |
 | `listings` | Курсы валют + объявления «продам» (сущности listing НЕТ: статус + `priceRub` на CollectionInstance). **Реализован (задача 06)** | `cbr.service.ts` (курс ЦБ cbr-xml-daily.ru + кэш 24ч в app_settings + fallback), `settings.service.ts` (ручной курс и % админа), `rates.service.ts` (эффективный курс + roundUp2), `rates-public.controller.ts` (публичный GET /api/rates/current), `admin-settings.controller.ts` (GET/PUT /api/admin/settings/rates) |
-| `messages` | Внутренние сообщения пользователь↔пользователь | `message.entity.ts`, WebSocket не требуется (polling/refresh) |
-| `feedback` | Форма обратной связи (авторизованные) | сохранение в БД + письмо админу |
+| `messages` | Внутренние сообщения пользователь↔пользователь. **Реализован (задача 08)** | `messages.controller.ts` (JwtAuthGuard на всех маршрутах; отправка — ThrottleGuard 10/мин), `messages.service.ts` (права участников, прочтение при открытии thread), `entities/message.entity.ts`; WebSocket не требуется (polling/refresh) |
+| `feedback` | Форма обратной связи (авторизованные). **Реализован (задача 08)** | `feedback.controller.ts` (POST — user с троттлером 5/мин; GET/PATCH — admin JwtAuthGuard+AdminGuard; alias `/api/admin/feedback*` через двойной префикс контроллера), `feedback.service.ts` (запись БД status=new + письмо админу через MailerService; сбой почты не откатывает запись), `dto/feedback.dto.ts` (body ≤4000) |
 | `rarity` | Автопересчёт редкости 0–10 + override админа | `rarity.service.ts` (event-based + ночной full recount) |
 | `mailer` | SMTP `sm48.hosting.reg.ru`. **Реализован (задача 07)** | `mailer.service.ts` (nodemailer; env SMTP_HOST/PORT/USER/PASS, MAIL_FROM noreply@platecoll.ru; MAIL_TRANSPORT=console|smtp), `templates.ts` (активация RU/EN). Console-режим (dev/test/e2e без SMTP): письмо JSON в `data/outbox/*.json` + строка в `data/mail.log` |
 | `i18n-content` | Автоперевод контента справочника (ru→en) | `translation.service.ts` (провайдер — см. §7.3), таблица `translations` |
@@ -116,9 +116,13 @@ erDiagram
 | GET | `/api/auth/activate/:token` | публично | активация email; повтор → 409, просрочен → 410, неизвестен → 404 |
 | POST | `/api/auth/resend-activation` | публично (5/мин) | повторная отправка письма активации |
 | GET | `/api/users/:id` | публично | профиль: ник, аватар, about — БЕЗ email (счётчики коллекций — позже) |
-| GET/POST | `/api/messages` | user | входящие/исходящие/отправка |
-| POST | `/api/feedback` | user | обратная связь (БД + email админу) |
-| GET | `/api/admin/feedback` | admin | список фидбеков |
+| POST | `/api/messages` | user (JwtAuthGuard, 10/мин) | отправка `{toUserId, body ≤2000, plateTypeId?, instanceId?}`; `from` только из JWT (поля в DTO нет — подмена невозможна); себе → 400, получатель не найден → 404; контекст — софт-ссылки без FK |
+| GET | `/api/messages/incoming\|outgoing` | user | входящие/отправленные, новые первыми; пагинация limit (≤100, дефолт 20)/offset → `{items,total}` |
+| GET | `/api/messages/unread-count` | user | `{unread}` — число непрочитанных входящих |
+| GET | `/api/messages/thread/:userId` | участники переписки | оба направления, старые первыми; пустая/чужая переписка → 403, неизвестный пользователь → 404; входящие помечаются прочитанными при чтении (`read_at`) |
+| POST | `/api/feedback` | user (JwtAuthGuard, 5/мин) | обращение body ≤4000: запись БД (status=new) + письмо админу (env ADMIN_EMAIL или первый admin с email); сбой почты не откатывает запись (`emailedAt` остаётся null) |
+| GET | `/api/feedback` (+ alias `/api/admin/feedback`) | admin (JwtAuthGuard+AdminGuard) | список обращений, пагинация, новые первыми |
+| PATCH | `/api/feedback/:id` | admin | `{status:'done'}` (идемпотентно), мутация → audit_log |
 | GET | `/api/rates/current` | публично | эффективные курсы `{usd, eur, updatedAt, marginPercent}` (null — курс недоступен) |
 | GET/PUT | `/api/admin/settings/rates` | admin (JwtAuthGuard+AdminGuard) | чтение настроек+эффективных курсов / правка ручного курса и % (DTO camelCase: rateUsdManual/rateEurManual/rateMarginPercent; null = сброс override → строка удаляется); мутация → audit_log |
 
@@ -129,6 +133,8 @@ erDiagram
 Поиск `q` в списке типов (`GET /api/catalog/types`): регистронезависимый contains по **slug и region** (`LOWER(...) LIKE LOWER(...)` с `%q%` — портируемо между SQLite и PostgreSQL; ILIKE не используется, его нет в SQLite). Сборка условий — `type-filters.ts`.
 
 Модуль `files` используется каталогом только через `referenceFileId` на PlateType (FK → `file`): эталонное фото типа отдаётся как `referenceFile {id, fileKey}`; отдельной привязки файлов через API каталога нет (DTO принимают `referenceFileId`).
+
+Покрытие задачи 08: unit `apps/backend/test/units/messages.spec.ts` (28 тестов: права, лимиты 2000/4000, троттлер 10 и 5/мин, письмо админу) и e2e-спеки `e2e/tests/messages.spec.ts` / `e2e/tests/feedback.spec.ts` (переписка, права, подмена `from`, лимиты тела; дубль письма админу в outbox).
 
 ## 5. Ключевые механизмы
 
@@ -188,7 +194,7 @@ erDiagram
 - **Зависимости:** `npm audit` (fail on high/critical) в CI-гейте; lockfile в репо.
 - **Аудит админ-действий:** таблица `audit_log` (кто/что/когда: каталог, импорт, настройки валюты, пользователи) — просмотр в админке.
 - **Данные/приватность:** email не публикуется, переписка только участникам, право на удаление экземпляров у владельца; бэкапы шифруются (age) перед off-host выгрузкой.
-- **Rate limiting:** throttler на auth/feedback/messages (без ограничения чтения каталога).
+- **Rate limiting:** in-memory троттлер (ThrottleGuard задачи 07, без внешних зависимостей, per-слот): ключ «роут+IP+идентификатор» (публичные маршруты — email/login, авторизованные — `u:<id>` из JWT); дефолт 5/мин (auth register/resend, feedback POST), для отдельных маршрутов лимит переопределяется метаданными `@ThrottleLimit(n)` (POST /api/messages — 10/мин); `THROTTLE_DISABLED=true` — только e2e/локально; чтение каталога не ограничивается.
 
 Автомодерация контента: уникальность и правила фото/цены коллекций — см. §5.5; проверки форматов загрузок — выше в разделе. Публичные данные профиля: ник/аватар/about/коллекции/объявления; email не публикуется.
 
