@@ -47,7 +47,8 @@ const localePath = useLocalePath();
 // старый regex /^^\/[a-z]{2}(?=\/)/ принимал '/me' за локаль и прятал
 // сайдбары в ЛК (RU).
 const isCatalogRoute = computed(() => {
-  const p = route.path.replace(/^\/en(?=\/)/, '');
+  const stripped = route.path.replace(/^\/en(?=\/|$)/, '');
+  const p = stripped === '' ? '/' : stripped;
   return p === '/' || p === '/catalog' || p.startsWith('/catalog/') || p.startsWith('/plates/') || p.startsWith('/me/');
 });
 </script>

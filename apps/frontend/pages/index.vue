@@ -37,8 +37,9 @@ useHead(() => ({
       {{ $t('common.loadError') }}
     </div>
 
-    <!-- Карта континентов + «Прочее» отдельной плиткой (решение пользователя 28.12). -->
-    <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_200px]">
+    <!-- Карта континентов во всю ширину, «Прочее» — плиткой ПОД картой
+         (решение пользователя 28.12: карту крупнее, прочее под карту). -->
+    <div class="mt-4 grid grid-cols-1 gap-4">
       <WorldMap
         :continents="(continents ?? []).filter((c) => c.code !== 'other')"
         @select="(code: string) => navigateTo(localePath(`/catalog/continent/${code}`))"
@@ -49,9 +50,9 @@ useHead(() => ({
         v-for="continent in (continents ?? []).filter((c) => c.code === 'other')"
         :key="continent.code"
         :to="`/catalog/continent/${continent.code}`"
-        class="surface-card group flex flex-col justify-between gap-3 p-6 transition hover:border-brand-500/60 hover:shadow-soft"
+        class="surface-card group flex flex-wrap items-center gap-x-6 gap-y-2 p-5 transition hover:border-brand-500/60 hover:shadow-soft"
       >
-        <h2 class="text-xl font-semibold uppercase text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
+        <h2 class="text-lg font-semibold uppercase text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
           {{ loc(continent.nameRu, continent.nameEn) || continent.code }}
         </h2>
         <p class="text-sm text-slate-600 dark:text-slate-400">
