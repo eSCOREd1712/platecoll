@@ -86,7 +86,7 @@ jobs:
   # Build + push GHCR: только main/master и теги (PR — только gate).
   # ===========================================================================
   minio-mirror:
-    name: Mirror MinIO image to GHCR
+    name: Build MinIO image into GHCR (from dl.min.io binary)
     needs: gate
     if: >-
       github.event_name != 'pull_request' &&
@@ -97,6 +97,22 @@ jobs:
       contents: read
       packages: write
     steps:
+      # Сервер не тянет docker.io и dl.min.io (региональные блокировки) —
+      # собираем образ MinIO на раннере из официального бинарника (GitHub-инфра достаёт dl.min.io).
+      - name: Download MinIO server binary
+        run: |
+          set -e
+          curl -fsSL --retry 3 --connect-timeout 20 -o /tmp/minio \
+            https://dl.min.io/server/minio/release/linux-amd64/minio
+          chmod +x /tmp/minio
+          /tmp/minio --version
+
+      - name: Build image from scratch
+        run: |
+          printf 'FROM scratch\nCOPY minio /usr/bin/minio\nENTRYPOINT ["/usr/bin/minio"]\nCMD ["server", "/data"]\n' > /tmp/Dockerfile.minio
+          cp /tmp/minio /tmp/minio-bin
+          docker build -f /tmp/Dockerfile.minio -t minio-local --platform linux/amd64 /tmp
+
       - name: Log in to GHCR
         uses: docker/login-action@v3
         with:
@@ -104,25 +120,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Сервер не может тянуть docker.io (блокировка registry) — зеркало через GHCR.
-      - name: Pull minio image (retries + fallback mirror)
-        run: |
-          set -e
-          for attempt in 1 2 3; do
-            if docker pull minio/minio:latest; then SRC=ok; break; fi
-            echo "попытка $attempt не удалась, пауза 30с"; sleep 30
-          done
-          if [ "${SRC:-}" != "ok" ]; then
-            echo "Docker Hub недоступен — пробую зеркало gcr.io"
-            docker pull mirror.gcr.io/minio/minio:latest
-            docker tag mirror.gcr.io/minio/minio:latest minio/minio:latest
-          fi
-
-      - name: Tag for GHCR
-        run: docker tag minio/minio:latest ghcr.io/${{ github.repository_owner }}/platecoll/minio:latest
-
       - name: Push to GHCR
-        run: docker push ghcr.io/${{ github.repository_owner }}/platecoll/minio:latest
+        run: |
+          docker tag minio-local ghcr.io/${{ github.repository_owner }}/platecoll/minio:latest
+          docker push ghcr.io/${{ github.repository_owner }}/platecoll/minio:latest
 
   build:
     name: Build & push GHCR (${{ matrix.image }})
