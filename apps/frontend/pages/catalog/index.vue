@@ -122,31 +122,30 @@ useHead({
       </div>
     </template>
 
-    <!-- Режим сетки континентов (основной вид /catalog после перестройки 2026-12-27). -->
-    <div
-      v-else-if="continentsError"
-      class="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-4 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200"
-    >
-      {{ $t('common.loadError') }}
-    </div>
-    <div
-      v-else
-      class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
-    >
+    <!-- Карта континентов (28.12: вместо плиток — карта как на главной) + «Прочее» плиткой под ней. -->
+    <template v-else-if="!continentsError">
+      <WorldMap
+        :continents="continents ?? []"
+        class="mt-6"
+      />
+
+      <!-- «Прочее»: некаталоговые сущности — плиткой под картой (как на главной). -->
       <NuxtLinkLocale
-        v-for="continent in continents ?? []"
+        v-for="continent in (continents ?? []).filter((c) => c.code === 'other')"
         :key="continent.code"
         :to="`/catalog/continent/${continent.code}`"
-        class="surface-card group flex flex-col gap-3 p-6 transition hover:border-brand-500/60 hover:shadow-soft"
+        class="mt-4 surface-card group flex flex-wrap items-center gap-x-6 gap-y-2 p-5 transition hover:border-brand-500/60 hover:shadow-soft"
       >
-        <h2 class="text-xl font-semibold uppercase text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
+        <h2 class="text-lg font-semibold uppercase text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
           {{ loc(continent.nameRu, continent.nameEn) || continent.code }}
         </h2>
-        <p class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-700 dark:text-slate-300">
-          <span>{{ $t('catalog.countriesCount', continent.countriesCount) }}</span>
-          <span>{{ $t('catalog.typesCount', continent.typesCount) }}</span>
+        <p class="text-sm text-slate-600 dark:text-slate-400 max-w-md">
+          {{ $t('home.otherHint') }}
+        </p>
+        <p class="ml-auto text-sm text-slate-700 dark:text-slate-300">
+          {{ $t('catalog.countriesCount', continent.countriesCount) }}
         </p>
       </NuxtLinkLocale>
-    </div>
+    </template>
   </div>
 </template>
