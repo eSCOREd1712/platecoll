@@ -1,4 +1,4 @@
-### CURL FAIL Mon Dec 28 18:50:06 UTC 2026
+### CURL FAIL Mon Dec 28 18:58:29 UTC 2026
 * Host dl.min.io:443 was resolved.
 * IPv6: (none)
 * IPv4: 165.227.26.115, 157.230.163.245
@@ -20,7 +20,7 @@
 * TLSv1.3 (IN), TLS handshake, Certificate (11):
 { [3408 bytes data]
 * TLSv1.3 (IN), TLS handshake, CERT verify (15):
-{ [79 bytes data]
+{ [78 bytes data]
 * TLSv1.3 (IN), TLS handshake, Finished (20):
 { [36 bytes data]
 * TLSv1.3 (OUT), TLS change cipher, Change cipher spec (1):
@@ -40,7 +40,7 @@
 *   Certificate level 3: Public key type EC/secp384r1 (384/192 Bits/secBits), signed using ecdsa-with-SHA384
 *   subjectAltName: "dl.min.io" matches cert's "dl.min.io"
 * SSL certificate verified via OpenSSL.
-* Established connection to dl.min.io (165.227.26.115 port 443) from 10.1.0.162 port 42056 
+* Established connection to dl.min.io (165.227.26.115 port 443) from 10.0.139.58 port 50048 
 * using HTTP/2
 * [HTTP/2] [1] OPENED stream for https://dl.min.io/server/minio/release/linux-amd64/minio
 * [HTTP/2] [1] [:method: GET]
@@ -68,9 +68,9 @@
 < content-type: text/plain; charset=utf-8
 < vary: Accept-Encoding
 < x-content-type-options: nosniff
-< x-request-id: ee9aa8b1-0f0e-4515-a1fb-feb08bfe7911
+< x-request-id: de02b15c-7d20-4667-816c-a5f6ab0ffa52
 < content-length: 405
-< date: Mon, 28 Dec 2026 18:50:06 GMT
+< date: Mon, 28 Dec 2026 18:58:29 GMT
 < 
 { [5 bytes data]
 * Connection #0 to host dl.min.io:443 left intact
