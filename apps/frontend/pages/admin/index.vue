@@ -4,7 +4,7 @@ import { useAuth } from '~/composables/useAuth';
 
 definePageMeta({
   layout: 'admin',
-  middleware: ['auth'],
+  middleware: ['auth', 'admin'],
 });
 
 interface PublicUser {

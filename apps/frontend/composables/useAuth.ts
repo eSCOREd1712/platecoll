@@ -22,6 +22,8 @@ const LOGGED_IN_COOKIE = 'auth_logged_in';
 interface AuthUser {
   id: number;
   login: string;
+  /** GET /auth/me: роль из БД (гейтинг /admin/** и «Админ»-ссылки в хедере). */
+  role: 'admin' | 'user';
 }
 
 // Состояние — keyed-singleton через useState (один ref на ключ в рамках
@@ -49,6 +51,10 @@ export function useAuth() {
   const isAuthenticated = computed(
     () => !!user.value || loggedInFlag.value === '1',
   );
+
+  // Гейтинг админки по роли: источник — user.role из /auth/me (роль из БД,
+  // не из токена). До загрузки user — false (ссылка «Админ» скрыта).
+  const isAdmin = computed(() => user.value?.role === 'admin');
 
   const fetchUser = async () => {
     // Токен есть только на сервере (httpOnly). На клиенте полагаемся на то,
@@ -121,6 +127,7 @@ export function useAuth() {
     error,
     mustChangePassword,
     isAuthenticated,
+    isAdmin,
     login,
     logout,
     fetchUser,

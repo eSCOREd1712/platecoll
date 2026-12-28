@@ -80,10 +80,12 @@ export class AuthController {
   }
 
   /**
-   * Логин. Возвращает { access_token, mustChangePassword } (обратно-совместимо:
-   * поле добавлено сверх прежнего access_token) И ставит httpOnly cookie
-   * auth_token + visible-флаг auth_logged_in. mustChangePassword=true — после
-   * сброса админом: фронт ведёт юзера на принудительную смену пароля.
+   * Логин. Возвращает { access_token, mustChangePassword, role } (обратно-
+   * совместимо: поля добавлены сверх прежнего access_token) И ставит httpOnly
+   * cookie auth_token + visible-флаг auth_logged_in. mustChangePassword=true —
+   * после сброса админом: фронт ведёт юзера на принудительную смену пароля.
+   * role — для клиентского гейтинга «Админ»-ссылки (источник истины — БД,
+   * GET /auth/me).
    */
   @Public()
   @UseGuards(ThrottleGuard)
@@ -94,7 +96,8 @@ export class AuthController {
     @Body() loginDto: LoginDto,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const { access_token, mustChangePassword } = await this.authService.validateLogin(loginDto);
+    const { access_token, mustChangePassword, role } =
+      await this.authService.validateLogin(loginDto);
     res.cookie(AUTH_COOKIE_NAME, access_token, {
       httpOnly: true,
       sameSite: 'lax',
@@ -110,14 +113,18 @@ export class AuthController {
       maxAge: COOKIE_MAX_AGE_SECONDS * 1000,
       path: '/',
     });
-    return { access_token, mustChangePassword };
+    return { access_token, mustChangePassword, role };
   }
 
-  /** Текущий пользователь (JWT из cookie или Bearer). */
+  /**
+   * Текущий пользователь (JWT из cookie или Bearer): минимальный профиль
+   * { id, login, role, emailVerified }. Роль — из свежего чтения БД (не из
+   * токена): гейтинг админ-панели по роли на фронте.
+   */
   @UseGuards(JwtAuthGuard)
   @Get('me')
-  getMe(@Request() req) {
-    return req.user;
+  async getMe(@Request() req) {
+    return this.authService.getProfile(req.user.id);
   }
 
   /** Смена пароля. */

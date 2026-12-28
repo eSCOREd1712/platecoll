@@ -9,7 +9,7 @@ import { useApi } from '~/composables/useApi';
  */
 definePageMeta({
   layout: 'admin',
-  middleware: ['auth'],
+  middleware: ['auth', 'admin'],
 });
 
 interface ImportSource {

@@ -84,7 +84,7 @@ function dbAll<T>(sql: string, params: unknown[] = []): Promise<T[]> {
   });
 }
 
-interface TestUser { token: string; id: number }
+interface TestUser { token: string; id: number; login: string }
 const createdUsers: Array<{ id: number }> = [];
 const insertedFileKeys: string[] = [];
 let fileCounter = 0;
@@ -107,7 +107,7 @@ async function createUser(tag: string): Promise<TestUser> {
   if (!userId) throw new Error(`User ${login} not found in DB`);
   await dbRun('UPDATE "user" SET "emailVerified" = 1 WHERE id = ?', [userId]);
   const loginRes = await axios.post(`${API_URL}/auth/login`, { login, password: 'test1234' });
-  const user = { token: loginRes.data.access_token as string, id: userId };
+  const user = { token: loginRes.data.access_token as string, id: userId, login };
   createdUsers.push({ id: userId });
   return user;
 }
@@ -897,5 +897,57 @@ test.describe('задача 12: ЛК + админка', () => {
     });
     expect(adminPage.status).toBe(200);
     expect(adminPage.data).toContain('Каталог');
+  });
+
+  // Гейтинг админ-панели по роли (фикс: юзер не должен видеть /admin):
+  // SSR /admin под cookie юзера (role=user) → 302 на главную (панель не
+  // рендерится), под cookie админа → 200 + контент панели.
+  test('гейтинг по роли: юзер → /admin → редирект на /; admin → 200', async () => {
+    const u = await createUser('gate');
+    const userLogin = await fetch(`${API_URL}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ login: u.login, password: 'test1234' }),
+    });
+    const userJar = (userLogin.headers.getSetCookie?.() ?? [])
+      .map((c) => c.split(';')[0])
+      .join('; ');
+    expect(userJar).toContain('auth_token');
+
+    // Юзер (role=user) на /admin: сессия жива (не /login), но панель не видна —
+    // middleware admin редиректит на главную.
+    const userAdmin = await axios.get(`${BASE_URL}/admin`, {
+      headers: { Cookie: userJar },
+      maxRedirects: 0,
+      validateStatus: () => true,
+    });
+    expect(userAdmin.status).toBe(302);
+    const loc = String(userAdmin.headers.location);
+    expect(loc).not.toContain('/login');
+    expect(loc).not.toContain('/admin');
+
+    // Переход по редиректу — главная, без контента админ-панели.
+    const home = await axios.get(`${BASE_URL}${loc.startsWith('/') ? loc : `/${loc}`}`, {
+      headers: { Cookie: userJar },
+      validateStatus: () => true,
+    });
+    expect(home.status).toBe(200);
+    expect(home.data).not.toContain('Пользователи');
+
+    // Админ — видит панель как раньше.
+    const adminLogin = await fetch(`${API_URL}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ login: 'admin', password: 'admin123' }),
+    });
+    const adminJar = (adminLogin.headers.getSetCookie?.() ?? [])
+      .map((c) => c.split(';')[0])
+      .join('; ');
+    const adminPage = await axios.get(`${BASE_URL}/admin`, {
+      headers: { Cookie: adminJar },
+      validateStatus: () => true,
+    });
+    expect(adminPage.status).toBe(200);
+    expect(adminPage.data).toContain('Пользователи');
   });
 });

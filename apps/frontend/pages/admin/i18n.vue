@@ -26,7 +26,7 @@ const ruBase: Record<string, unknown> = JSON.parse(ruRaw);
  */
 definePageMeta({
   layout: 'admin',
-  middleware: ['auth'],
+  middleware: ['auth', 'admin'],
 });
 
 type Entity = 'country' | 'period' | 'plate_type' | 'type_category';

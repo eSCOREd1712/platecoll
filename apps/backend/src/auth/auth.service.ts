@@ -199,7 +199,9 @@ export class AuthService {
     await this.mailer.sendActivation(user.email, `${base}/activate/${token}`, lang);
   }
 
-  async validateLogin(dto: LoginDto): Promise<{ access_token: string; mustChangePassword: boolean }> {
+  async validateLogin(
+    dto: LoginDto,
+  ): Promise<{ access_token: string; mustChangePassword: boolean; role: 'admin' | 'user' }> {
     // Вход по логину или по email (при регистрации логин по умолчанию = email).
     let user = await this.usersService.findByLogin(dto.login);
     if (!user && dto.login.includes('@')) {
@@ -225,6 +227,33 @@ export class AuthService {
       // Флаг принудительной смены (после сброса админом): фронт ведёт юзера
       // на /me/force-password вместо обычной страницы.
       mustChangePassword: user.mustChangePassword,
+      // Роль для клиентского гейтинга (ссылка «Админ» в хедере, middleware
+      // /admin/**). В JWT роль НЕ кладём — источник истины БД (getProfile).
+      role: user.role,
+    };
+  }
+
+  /**
+   * GET /api/auth/me — минимальный профиль текущего юзера (гейтинг админки
+   * по роли). Роль — из СВЕЖЕГО чтения БД (не из токена): смена роли админом
+   * действует сразу, без перелогина. Юзер удалён между выдачей токена и
+   * запросом → 401 (JwtStrategy уже отфильтровал невалидный токен, здесь —
+   * защита от гонки «удалили во время сессии»). id из токена может прийти
+   * строкой (JWT sub) — парсим, как в changePassword.
+   */
+  async getProfile(
+    userId: number | string,
+  ): Promise<{ id: number; login: string; role: 'admin' | 'user'; emailVerified: boolean }> {
+    const id = typeof userId === 'string' ? parseInt(userId, 10) : userId;
+    const user = await this.usersService.findOne(id);
+    if (!user) {
+      throw new UnauthorizedException();
+    }
+    return {
+      id: user.id,
+      login: user.login,
+      role: user.role,
+      emailVerified: user.emailVerified,
     };
   }
 

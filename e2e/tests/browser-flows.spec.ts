@@ -9,9 +9,12 @@ import path from 'path';
 // backend :3001 (цепочка каталога — как в showcase-sections.spec.ts).
 //
 // Сценарий 1 «Регистрация → активация → вход»: /register → письмо активации в
-//   apps/backend/data/outbox (console-транспорт mailer) → токен из письма →
-//   /activate/<token> → экран успеха → /login → вход → редирект /admin +
-//   авторизованная шапка default-layout («Кабинет»/«Админ», ClientOnly по cookie).
+//   apps/backend/data/outbox (console-транспорт mailer; при выключенной
+//   верификации A2 письма нет — юзер verified сразу, активация пропускается)
+//   → токен из письма → /activate/<token> → экран успеха → /login → вход →
+//   гейтинг по роли: юзер (role=user) редиректится с /admin на главную, в
+//   шапке виден «Кабинет», но НЕ «Админ» (ссылка только для role=admin,
+//   ClientOnly по cookie + роль из /auth/me).
 // Сценарий 2 «Гость-витрина»: /catalog → Европа → карточка страны → регион →
 //   период → тип → /plates/<slug>: эталон-блок, табы «У кого есть/Хочу купить/
 //   Продают», «Не оценён» (rarity null), действия → /login. Плюс фильтр:
@@ -63,8 +66,13 @@ async function adminToken(): Promise<string> {
   return adminTokenCache!;
 }
 
-/** Самый свежий активационный токен для email из письма в outbox. */
-function latestMailToken(email: string): string {
+/**
+ * Самый свежий активационный токен для email из письма в outbox.
+ * null — письма нет: при EMAIL_VERIFICATION_REQUIRED=false (задача A2)
+ * register юзера создаёт verified сразу и письмо НЕ отправляет — шаг
+ * активации в сценарии пропускается, вход доступен сразу.
+ */
+function latestMailToken(email: string): string | null {
   let files: string[] = [];
   try {
     files = fs.readdirSync(OUTBOX_DIR).filter((f) => f.endsWith('.json'));
@@ -81,7 +89,7 @@ function latestMailToken(email: string): string {
       // чужие/битые файлы пропускаем
     }
   }
-  expect(mails.length, `письмо для ${email} в outbox`).toBeGreaterThan(0);
+  if (!mails.length) return null;
   mails.sort((a, b) => (a.sentAt < b.sentAt ? 1 : -1));
   const m = (mails[0].text + '\n' + mails[0].html).match(TOKEN_RE);
   expect(m, `ссылка /activate/<token> в письме для ${email}`).not.toBeNull();
@@ -117,7 +125,7 @@ test.describe('browser flow: регистрация → активация → �
     }
   });
 
-  test('register → письмо (outbox) → activate → вход → /admin + шапка «Кабинет»/«Админ»', async ({ page }) => {
+  test('register → письмо (outbox) → activate → вход → главная (гейтинг: юзер не видит /admin и «Админ»)', async ({ page }) => {
     // ── /register: email + пароль + никнейм → «Зарегистрироваться» ──
     await page.goto(`${BASE_URL}/register`);
     // Ждём гидратацию (ClientOnly-ссылка хедера рендерится только на клиенте):
@@ -133,30 +141,38 @@ test.describe('browser flow: регистрация → активация → �
     // Состояние «письмо со ссылкой активации отправлено».
     await expect(page.getByText('Аккаунт создан')).toBeVisible({ timeout: 15_000 });
 
-    // ── Письмо в outbox (console-транспорт mailer) → токен активации ──
+    // ── Активация: письмо в outbox (console-транспорт mailer) → токен →
+    // /activate/<token> → экран успеха. При выключенной верификации (A2:
+    // EMAIL_VERIFICATION_REQUIRED=false) письма нет — юзер уже verified,
+    // шаг пропускаем и идём сразу ко входу.
     const token = latestMailToken(REG_EMAIL);
+    if (token) {
+      await page.goto(`${BASE_URL}/activate/${token}`);
+      await expect(page.getByText('Email успешно подтверждён')).toBeVisible({ timeout: 15_000 });
 
-    // ── /activate/<token>: активация на клиенте → экран успеха ──
-    await page.goto(`${BASE_URL}/activate/${token}`);
-    await expect(page.getByText('Email успешно подтверждён')).toBeVisible({ timeout: 15_000 });
-
-    // ── Переход ко входу и login ──
-    await page.getByRole('link', { name: 'Перейти ко входу' }).click();
-    await page.waitForURL(/\/login$/, { timeout: 15_000 });
+      // ── Переход ко входу ──
+      await page.getByRole('link', { name: 'Перейти ко входу' }).click();
+      await page.waitForURL(/\/login$/, { timeout: 15_000 });
+    } else {
+      await page.goto(`${BASE_URL}/login`);
+    }
 
     // Та же гонка гидратации на форме логина (пароль затирается до v-model).
     await expect(page.getByRole('link', { name: 'Регистрация', exact: true })).toBeVisible({ timeout: 15_000 });
     await page.getByPlaceholder('admin').fill(REG_NICK);
     await page.getByPlaceholder('••••••••').fill(PASSWORD);
     await page.getByRole('button', { name: 'Войти' }).click();
-    // login.vue после успеха делает navigateTo('/admin').
-    await page.waitForURL(/\/admin$/, { timeout: 15_000 });
+    // Гейтинг по роли (фикс): login.vue делает navigateTo('/admin'), но
+    // middleware admin видит role=user и редиректит юзера на главную.
+    await page.waitForURL((url) => url.pathname === '/', { timeout: 15_000 });
 
-    // ── Авторизованное состояние: шапка default-layout «Кабинет»/«Админ» ──
-    // (ClientOnly-блок хедера подставляется гидратацией по cookie auth_logged_in).
+    // ── Авторизованное состояние: шапка default-layout «Кабинет» есть,
+    // «Админ» — ТОЛЬКО для роли admin (юзер его не видит). ──
+    // (ClientOnly-блок хедера подставляется гидратацией по cookie auth_logged_in;
+    // роль подтягивается GET /auth/me — до ответа «Админ»-ссылки нет.)
     await page.goto(`${BASE_URL}/`);
     await expect(page.getByRole('link', { name: 'Кабинет', exact: true })).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByRole('link', { name: 'Админ', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Админ', exact: true })).toHaveCount(0);
   });
 });
 

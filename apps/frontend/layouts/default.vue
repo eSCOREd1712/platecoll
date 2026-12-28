@@ -20,8 +20,18 @@ import LanguageSwitch from '~/components/LanguageSwitch.vue';
  * переносится второй строкой (flex-wrap + order), текст бренда скрывается
  * (остаётся логотип), кнопки компактные (h-9/py-уменьшенные пады).
  */
-const { isAuthenticated, logout } = useAuth();
+const { isAuthenticated, isAdmin, logout, user, fetchUser } = useAuth();
 const { title, subtitle } = useBranding();
+
+// Гейтинг «Админ»-ссылки по роли: user грузится лениво (middleware — только
+// /admin/** и /me/**), поэтому при входе на страницу с живой cookie-сессией
+// дозапрашиваем /auth/me (роль из БД). Иначе после перезагрузки role неизвестна
+// и ссылка скрылась бы даже у админа.
+onMounted(() => {
+  if (isAuthenticated.value && !user.value) {
+    void fetchUser();
+  }
+});
 const route = useRoute();
 // Двухцветный бренд (Manrope): «Plate» bold + «coll» violet. Если branding-титул
 // начинается с «Plate» — делим на две части, иначе рендерим титул целиком как раньше.
@@ -113,7 +123,10 @@ const isCatalogRoute = computed(() => {
                 /></svg>
                 {{ $t('nav.me') }}
               </NuxtLink>
+              <!-- Гейтинг по роли: «Админ» виден только admin (isAdmin из /auth/me,
+                   роль из БД). Юзер видит только «Кабинет» и «Выйти». -->
               <NuxtLink
+                v-if="isAdmin"
                 to="/admin"
                 class="inline-flex h-8 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2 text-xs sm:h-9 sm:px-2.5 font-medium text-slate-900 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
               >

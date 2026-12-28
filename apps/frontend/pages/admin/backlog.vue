@@ -12,7 +12,7 @@ import { useApi } from '~/composables/useApi';
  */
 definePageMeta({
   layout: 'admin',
-  middleware: ['auth'],
+  middleware: ['auth', 'admin'],
 });
 
 const TITLE_MAX = 2000;
