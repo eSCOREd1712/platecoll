@@ -214,7 +214,13 @@ test.describe('browser flow: гость-витрина и фильтр ката�
     //    «Периоды выпуска» скрыта (годы живут внутри региона: ?region=X). ──
     await expect(page.getByRole('heading', { name: 'Города и регионы' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Периоды выпуска' })).toHaveCount(0);
-    await page.getByRole('link', { name: new RegExp(REGION) }).click();
+    // Ссылку на регион рендерят два места: дерево сайдбара (CatalogTree, гидратируется
+    // асинхронно — до него совпадение было одно) и карточка в контенте. Карточку
+    // отличается бейджем счётчика типов («Количество типов в регионе») — кликаем её,
+    // иначе strict mode violation после появления дерева.
+    await page
+      .getByRole('link', { name: new RegExp(`${REGION}.*Количество типов в регионе`) })
+      .click();
     await page.waitForURL(new RegExp(`/catalog/${COUNTRY_SLUG}\\?region=`), { timeout: 15_000 });
 
     // ── Регион: периоды этого региона → клик по периоду ──

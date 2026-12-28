@@ -216,14 +216,20 @@ test.describe('i18n content (задача 10)', () => {
   });
 
   test('SSR: словари отдаются фронтом — / на RU, /en на EN', async () => {
-    // Интро-абзац index.vue рендерится всегда (не зависит от ответа API) —
+    // Главная (решение 2026-12-27): поиск + список континентов. Интро-строка
+    // «Выберите континент» рендерится всегда (не зависит от ответа API) —
     // детерминированный признак языка SSR-страницы.
     const ru = await axios.get(BASE_URL);
     expect(ru.status).toBe(200);
-    expect(String(ru.data)).toContain('Это публичная страница');
+    expect(String(ru.data)).toContain('Выберите континент');
 
     const en = await axios.get(`${BASE_URL}/en`);
     expect(en.status).toBe(200);
-    expect(String(en.data)).toContain('This is a public page');
+    expect(String(en.data)).toContain('Choose a continent');
+
+    // Список континентов рендерится в SSR на обоих языках (≥6 континент-ссылок).
+    const continentLinks = (html: string) => (html.match(/\/catalog\/continent\//g) ?? []).length;
+    expect(continentLinks(String(ru.data))).toBeGreaterThanOrEqual(6);
+    expect(continentLinks(String(en.data))).toBeGreaterThanOrEqual(6);
   });
 });
