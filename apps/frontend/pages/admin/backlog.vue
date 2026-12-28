@@ -19,6 +19,8 @@ const TITLE_MAX = 2000;
 
 interface BacklogItem {
   id: number;
+  /** Автономер B-<num>: стабильный идентификатор, не переиспользуется после удаления. */
+  num: number;
   title: string;
   status: 'open' | 'done';
   createdAt: string;
@@ -212,8 +214,13 @@ const formatDate = (iso: string): string => {
         </button>
 
         <div class="min-w-0 flex-1">
+          <!-- Автономер B-<num>: по нему задачи упоминаются в чате и backlog.md. -->
+          <span
+            class="mr-2 inline-block shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 align-middle text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+            :class="item.status === 'done' ? 'opacity-60' : ''"
+          >B-{{ item.num }}</span>
           <p
-            class="text-sm break-words"
+            class="inline text-sm break-words"
             :class="item.status === 'done'
               ? 'text-slate-400 line-through dark:text-slate-500'
               : 'text-slate-900 dark:text-white'"

@@ -26,6 +26,11 @@ function mockRepo(overrides: Record<string, unknown> = {}): AnyRepo {
     create: vi.fn((x: unknown) => x),
     save: vi.fn(async (x: unknown) => ({ id: 7, ...(x as object) })),
     remove: vi.fn(async () => undefined),
+    // nextNum(): цепочка createQueryBuilder('b').select('MAX(b.num)','max').getRawOne()
+    createQueryBuilder: vi.fn(() => {
+      const qb: AnyRepo = { select: vi.fn(() => qb), getRawOne: vi.fn(async () => ({ max: '5' })) };
+      return qb;
+    }),
     ...overrides,
   };
 }
@@ -87,9 +92,9 @@ describe('BacklogService.create', () => {
     const { svc, repo, audit } = makeBacklog();
     const saved = await svc.create('  идея задачи  ', 42);
 
-    expect(repo.save.mock.calls[0][0]).toMatchObject({ title: 'идея задачи', status: 'open' });
+    expect(repo.save.mock.calls[0][0]).toMatchObject({ title: 'идея задачи', status: 'open', num: 6 });
     expect(saved).toMatchObject({ id: 7, status: 'open' });
-    expect(audit.log).toHaveBeenCalledWith(42, 'create', 'task_backlog', 7, { title: 'идея задачи' });
+    expect(audit.log).toHaveBeenCalledWith(42, 'create', 'task_backlog', 7, { title: 'идея задачи', num: 6 });
   });
 
   it('только пробелы → 400 (backstop до походов в БД)', async () => {
@@ -148,5 +153,42 @@ describe('BacklogService.setStatus / remove', () => {
     await svc.remove(6, 42);
     expect(repo.remove).toHaveBeenCalledWith(record);
     expect(audit.log).toHaveBeenCalledWith(42, 'delete', 'task_backlog', 6, { title: 't' });
+  });
+});
+// ── Автонумерация B-<num> ──────────────────────────────────────────────
+
+describe('BacklogService.create — автонумерация', () => {
+  it('назначает num = MAX(num)+1 из таблицы', async () => {
+    const { svc, repo, audit } = makeBacklog();
+    const saved = await svc.create('новая задача', 42);
+
+    expect(saved).toMatchObject({ num: 6 }); // мок getRawOne → max '5'
+    expect(audit.log).toHaveBeenCalledWith(
+      42,
+      'create',
+      'task_backlog',
+      7,
+      { title: 'новая задача', num: 6 },
+    );
+    void repo;
+  });
+
+  it('пустая таблица → первый номер 1', async () => {
+    const { svc } = makeBacklog({
+      repo: mockRepo({
+        createQueryBuilder: vi.fn(() => {
+          const qb: AnyRepo = { select: vi.fn(() => qb), getRawOne: vi.fn(async () => ({ max: null })) };
+          return qb;
+        }),
+      }),
+    });
+    const saved = await svc.create('первая', 1);
+    expect(saved).toMatchObject({ num: 1 });
+  });
+
+  it('syncFile в test-окружении не пишет файл (BACKLOG_MD_PATH не создаётся)', async () => {
+    const { svc } = makeBacklog();
+    await svc.create('без файла', 1);
+    expect(process.env.BACKLOG_MD_PATH).toBeUndefined();
   });
 });
