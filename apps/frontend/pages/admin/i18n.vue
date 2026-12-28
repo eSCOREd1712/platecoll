@@ -1,8 +1,13 @@
 <script setup lang="ts">
 import { useApi } from '~/composables/useApi';
 // Базовые словари интерфейса (репо) — для списка всех ключей в табе «Интерфейс».
-import enBase from '~/i18n/locales/en.json';
-import ruBase from '~/i18n/locales/ru.json';
+// ?raw — сырой текст JSON в обход трансформации @nuxtjs/i18n (иначе в рантайме
+// приходят компилированные AST-сообщения vue-i18n вместо сырых строк).
+import enRaw from '~/i18n/locales/en.json?raw';
+import ruRaw from '~/i18n/locales/ru.json?raw';
+
+const enBase: Record<string, unknown> = JSON.parse(enRaw);
+const ruBase: Record<string, unknown> = JSON.parse(ruRaw);
 
 /**
  * /admin/i18n — ручные правки переводов (задача 12, API задачи 10):
