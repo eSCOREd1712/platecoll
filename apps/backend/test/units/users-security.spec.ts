@@ -177,6 +177,38 @@ describe('POST/DELETE /users — AdminGuard (фикс task07)', () => {
   });
 });
 
+// ── DELETE /users/:id — запрет самоудаления ───────────────────────────
+
+describe('DELETE /users/:id (контроллер) — самоудаление запрещено', () => {
+  function makeCtrlRemove() {
+    const usersService = { remove: vi.fn(async () => undefined) } as unknown as UsersService;
+    const authService = {} as unknown as AuthService;
+    const audit = { log: vi.fn(async () => undefined) } as unknown as AuditService;
+    return { ctrl: new UsersController(usersService, authService, audit), usersService, audit };
+  }
+
+  it('admin удаляет СВОЮ учётку → BadRequestException(400); delete и аудит не вызываются', async () => {
+    const { ctrl, usersService, audit } = makeCtrlRemove();
+    let caught: unknown;
+    try {
+      await ctrl.remove('7', { user: { id: 7 } });
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeInstanceOf(BadRequestException);
+    expect((caught as HttpException).getStatus()).toBe(400);
+    expect(usersService.remove).not.toHaveBeenCalled();
+    expect(audit.log).not.toHaveBeenCalled();
+  });
+
+  it('admin удаляет ДРУГОГО админа → ок: delete вызван, delete_user в аудите', async () => {
+    const { ctrl, usersService, audit } = makeCtrlRemove();
+    await ctrl.remove('9', { user: { id: 7 } });
+    expect(usersService.remove).toHaveBeenCalledWith(9);
+    expect(audit.log).toHaveBeenCalledWith(7, 'delete_user', 'user', 9);
+  });
+});
+
 // ── Создание юзера: email обязателен ───────────────────────────────────
 
 describe('CreateUserDto + UsersService.create — email (фикс task07)', () => {

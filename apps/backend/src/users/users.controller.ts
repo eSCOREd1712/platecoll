@@ -9,6 +9,7 @@ import {
   UseGuards,
   Request,
   NotFoundException,
+  BadRequestException,
   Logger,
 } from '@nestjs/common';
 import { UsersService } from './users.service';
@@ -145,6 +146,10 @@ export class UsersController {
     return { message: 'Пароль сброшен: временный пароль отправлен на email пользователя' };
   }
 
+  /**
+   * Удаление юзера админом. Самоудаление запрещено (400): иначе админ может
+   * лишиться собственного доступа к админке. Отказ — до удаления и до audit-записи.
+   */
   @UseGuards(JwtAuthGuard, AdminGuard)
   @Delete(':id')
   async remove(
@@ -152,6 +157,9 @@ export class UsersController {
     @Request() req: { user: { id: number } },
   ) {
     const userId = parseInt(id, 10);
+    if (userId === req.user.id) {
+      throw new BadRequestException('Нельзя удалить собственную учётную запись');
+    }
     await this.usersService.remove(userId);
     await this.audit.log(req.user.id, 'delete_user', 'user', userId);
   }

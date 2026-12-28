@@ -460,6 +460,33 @@ test.describe('задача 12: ЛК + админка', () => {
     if (rows[0]) createdUsers.push({ id: rows[0].id });
   });
 
+  // ── Админка: запрет самоудаления (админ не может удалить свою учётку) ──
+
+  test('Удаление: admin DELETE /users/<свой id> → 400, аккаунт жив; другого юзера удаляет', async () => {
+    const adminRows = await dbAll<{ id: number }>('SELECT id FROM "user" WHERE login = ?', ['admin']);
+    expect(adminRows.length, 'учётка admin в БД').toBeGreaterThan(0);
+    const adminId = adminRows[0]!.id;
+
+    // Самоудаление → 400 с сообщением про собственную учётку.
+    const selfRes = await axios.delete(`${API_URL}/users/${adminId}`, {
+      ...(await adminHeaders()),
+      validateStatus: () => true,
+    });
+    expect(selfRes.status).toBe(400);
+    expect(String((selfRes.data as { message?: string }).message)).toContain('собственную');
+
+    // Юзер жив: админ-список содержит его id, вход по-прежнему работает.
+    const list = await axios.get(`${API_URL}/users`, await adminHeaders());
+    expect((list.data as Array<{ id: number }>).map((u) => u.id)).toContain(adminId);
+
+    // Другого юзера админ удаляет нормально (после теста строки нет в БД;
+    // afterAll-очистка по уже удалённому id — no-op).
+    const u = await createUser('selfdel-other');
+    const del = await axios.delete(`${API_URL}/users/${u.id}`, await adminHeaders());
+    expect([200, 204]).toContain(del.status);
+    expect(await dbAll('SELECT id FROM "user" WHERE id = ?', [u.id])).toHaveLength(0);
+  });
+
   // ── Админка: сброс пароля юзера (фича «сброс пароля админом + принудительная смена») ──
 
   test('Сброс пароля админом: temp в outbox → старые токены 401 → вход с temp (mustChangePassword) → смена → вход новым', async () => {
