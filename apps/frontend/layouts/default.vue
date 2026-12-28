@@ -22,6 +22,12 @@ import LanguageSwitch from '~/components/LanguageSwitch.vue';
  */
 const { isAuthenticated, logout } = useAuth();
 const { title, subtitle } = useBranding();
+// Двухцветный бренд (Manrope): «Plate» bold + «coll» violet. Если branding-титул
+// начинается с «Plate» — делим на две части, иначе рендерим титул целиком как раньше.
+const brandParts = computed(() => {
+  const m = title.value.match(/^(Plate)(.+)$/);
+  return m ? [m[1], m[2]] : null;
+});
 // Локале-путь для внутренних переходов (ru — без префикса, en — /en/**).
 const localePath = useLocalePath();
 </script>
@@ -49,7 +55,12 @@ const localePath = useLocalePath();
           </span>
           <!-- Текст бренда скрыт на мобильной (<640px): остаётся логотип, хедер компактный. -->
           <span class="hidden min-w-0 sm:block">
-            <span class="block truncate text-lg font-semibold text-slate-950 dark:text-white">{{ title }}</span>
+            <span class="brand-mark block truncate text-3xl leading-none text-slate-950 dark:text-white sm:text-4xl">
+              <template v-if="brandParts">
+                <span class="font-bold">{{ brandParts[0] }}</span><span class="font-normal text-violet-600 dark:text-violet-400">{{ brandParts[1] }}</span>
+              </template>
+              <template v-else>{{ title }}</template>
+            </span>
             <!-- Подзаголовок опционален (env BRAND_SUBTITLE): пустой по умолчанию,
                  не рендерится вовсе — никакого хардкода от сетапа. -->
             <span

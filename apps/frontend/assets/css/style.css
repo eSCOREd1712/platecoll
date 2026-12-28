@@ -2,6 +2,16 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Бренд-шрифт: Manrope (variable, latin-подмножество, OFL) — только заголовок бренда в шапке.
+   Один файл покрывает веса 200–800 (нужны 700 для «Plate» и 400 для «coll»). */
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('/fonts/manrope-latin-var.woff2') format('woff2');
+}
+
 @layer base {
   html {
     @apply bg-slate-950 text-slate-900 antialiased scroll-smooth;
@@ -17,6 +27,12 @@
 }
 
 @layer components {
+  /* Двухцветный бренд в шапке: «Plate» bold-индиго + «coll» violet (референс artifacts/fonts/f1a). */
+  .brand-mark {
+    font-family: 'Manrope', ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: -0.03em;
+  }
+
   .surface-card {
     @apply rounded-2xl border border-slate-200/80 bg-white/90 shadow-sm backdrop-blur-sm transition-colors duration-200 dark:border-slate-800 dark:bg-slate-900/80;
   }
