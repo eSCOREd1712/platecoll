@@ -79,3 +79,7 @@ scripts/status-telegram-state.json
 
 # Локальные тестовые креды (задача 20) — секреты не коммитим
 scripts/.test-credentials.local.json
+
+# Служебные рабочие каталоги
+tmp/
+artifacts/
