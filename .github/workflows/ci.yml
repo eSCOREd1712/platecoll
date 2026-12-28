@@ -148,7 +148,7 @@ jobs:
         env:
           OWNER: ${{ github.repository_owner }}
         run: |
-          BASE="ghcr.io/$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')"
+          BASE="ghcr.io/$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')/platecoll"
           docker tag minio-src "$BASE/minio:latest"
           docker push "$BASE/minio:latest"
           docker tag mc-src "$BASE/mc:latest"
