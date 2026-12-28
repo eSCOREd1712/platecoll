@@ -50,13 +50,12 @@
     "searchButton": "Найти",
     "searchPlaceholder": "Поиск по номерам (регион, тип)…",
     "selectContinent": "Выберите континент",
-    "mapNorthAmerica": "Северная Америка",
-    "mapSouthAmerica": "Южная Америка",
     "mapEurope": "Европа",
     "mapAfrica": "Африка",
     "mapAsia": "Азия",
     "mapOceania": "Австралия и Океания",
-    "otherHint": "Непризнанные территории и служебные разделы каталога"
+    "otherHint": "Непризнанные территории и служебные разделы каталога",
+    "mapAmericas": "Америки"
   },
   "catalog": {
     "allRegions": "Все регионы",

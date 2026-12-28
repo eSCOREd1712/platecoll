@@ -50,13 +50,12 @@
     "searchButton": "Search",
     "searchPlaceholder": "Search plates (region, type)…",
     "selectContinent": "Choose a continent",
-    "mapNorthAmerica": "North America",
-    "mapSouthAmerica": "South America",
     "mapEurope": "Europe",
     "mapAfrica": "Africa",
     "mapAsia": "Asia",
     "mapOceania": "Australia & Oceania",
-    "otherHint": "Unrecognized territories and service catalog sections"
+    "otherHint": "Unrecognized territories and service catalog sections",
+    "mapAmericas": "Americas"
   },
   "catalog": {
     "allRegions": "All regions",

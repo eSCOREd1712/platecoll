@@ -53,14 +53,18 @@
     "@eslint/js": "^9.39.5",
     "autocannon": "^9.0.0",
     "concurrently": "^9.1.0",
+    "d3-geo": "^3.1.2",
     "eslint": "^9.39.5",
     "eslint-plugin-n": "^17.24.0",
     "eslint-plugin-vue": "^10.14.0",
     "globals": "^15.15.0",
     "lefthook": "^2.3.3",
     "sqlite3": "^6.0.1",
+    "topojson-client": "^3.1.0",
     "typescript-eslint": "^8.77.0",
-    "vue-eslint-parser": "^10.5.1"
+    "vue-eslint-parser": "^10.5.1",
+    "world-atlas": "^2.0.2",
+    "world-countries": "^5.1.0"
   },
   "overrides": {
     "@mapbox/node-pre-gyp": {

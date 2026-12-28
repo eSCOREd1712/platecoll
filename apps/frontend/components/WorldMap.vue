@@ -19,6 +19,8 @@ export interface MapContinent {
 const props = defineProps<{ continents: MapContinent[] }>();
 const emit = defineEmits<{ select: [code: string] }>();
 
+import pathsData from '~/utils/world-map-paths.json';
+
 const { locale } = useI18n();
 const hovered = ref<string | null>(null);
 
@@ -38,51 +40,16 @@ const go = (code: string) => {
   emit('select', code);
 };
 
-/* Силуэты: low-poly, читаемая форма важнее точной геометрии. viewBox 1000×500. */
-const shapes: Array<{ code: string; labelKey: string; d: string; cx: number; cy: number }> = [
-  {
-    code: 'am',
-    labelKey: 'home.mapNorthAmerica',
-    d: 'M96 84 L156 60 L216 56 L262 76 L268 108 L232 116 L238 148 L212 186 L196 226 L176 250 L160 232 L150 196 L128 172 L98 160 L74 132 L84 104 Z',
-    cx: 168,
-    cy: 150,
-  },
-  {
-    code: 'am',
-    labelKey: 'home.mapSouthAmerica',
-    d: 'M232 262 L272 252 L300 274 L306 318 L292 364 L270 410 L252 440 L238 418 L236 372 L220 330 L216 292 Z',
-    cx: 262,
-    cy: 348,
-  },
-  {
-    code: 'eu',
-    labelKey: 'home.mapEurope',
-    d: 'M470 76 L516 64 L566 66 L596 84 L588 112 L556 126 L520 122 L494 142 L466 138 L452 116 L458 94 Z',
-    cx: 524,
-    cy: 104,
-  },
-  {
-    code: 'af',
-    labelKey: 'home.mapAfrica',
-    d: 'M468 158 L524 148 L578 156 L606 182 L598 218 L574 252 L560 292 L536 330 L512 344 L494 316 L488 274 L464 236 L454 196 Z',
-    cx: 530,
-    cy: 250,
-  },
-  {
-    code: 'as',
-    labelKey: 'home.mapAsia',
-    d: 'M604 78 L672 60 L748 62 L820 78 L878 104 L892 138 L862 164 L820 156 L788 182 L756 210 L722 226 L698 258 L668 276 L646 246 L640 208 L610 188 L598 156 L606 120 Z',
-    cx: 736,
-    cy: 158,
-  },
-  {
-    code: 'oc',
-    labelKey: 'home.mapOceania',
-    d: 'M794 334 L842 320 L892 330 L916 358 L902 392 L862 404 L820 396 L792 370 Z',
-    cx: 852,
-    cy: 366,
-  },
-];
+/* Силуэты — реальные контуры (Natural Earth 110m), собраны
+   scripts/build-world-map.mjs; файл перегенерируется скриптом при обновлении данных. */
+interface MapShape {
+  code: string;
+  labelKey: string;
+  d: string;
+  cx: number;
+  cy: number;
+}
+const shapes = pathsData as MapShape[];
 </script>
 
 <template>
