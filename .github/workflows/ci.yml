@@ -64,7 +64,15 @@ jobs:
         run: npm run lint
 
       - name: Unit tests
-        run: npm run test:unit
+        run: npm run test:unit 2>&1 | tee unit-output.txt; test ${PIPESTATUS[0]} -eq 0
+
+      - name: Upload unit output (debug)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-output
+          path: unit-output.txt
+          retention-days: 3
 
       - name: Typecheck
         run: npm run typecheck
