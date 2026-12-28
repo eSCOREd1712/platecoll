@@ -62,3 +62,55 @@ export class LibreTranslateProvider implements TranslationProvider {
     return result;
   }
 }
+
+/**
+ * Провайдер OpenRouter (28.12, решение пользователя — LibreTranslate не поднят).
+ * Ключ: OPENROUTER_API_KEY; модель: TRANSLATION_MODEL (по умолчанию дешёвая
+ * flash-модель). Короткие тексты (названия/описания/about) — стоимость копеечная.
+ * OpenRouter доступен с прод-сервера напрямую (проверено 28.12: HTTP 200 без VPN).
+ */
+@Injectable()
+export class OpenRouterProvider implements TranslationProvider {
+  private readonly apiKey = (process.env.OPENROUTER_API_KEY || '').trim();
+  private readonly model = (process.env.TRANSLATION_MODEL || 'google/gemini-2.0-flash-001').trim();
+
+  get enabled(): boolean {
+    return this.apiKey !== '';
+  }
+
+  async translate(text: string, from: string, to: string): Promise<string> {
+    if (!this.enabled) {
+      throw new Error('OPENROUTER_API_KEY не задан — провайдер отключён');
+    }
+    const langName = (code: string) => (code === 'ru' ? 'Russian' : code === 'en' ? 'English' : code);
+    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: this.model,
+        messages: [
+          {
+            role: 'system',
+            content: `You are a translator. Translate the user's text from ${langName(from)} to ${langName(to)}. Reply with the translation ONLY — no explanations, no quotes. Keep proper nouns and abbreviations as-is.`,
+          },
+          { role: 'user', content: text },
+        ],
+      }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) {
+      throw new Error(`OpenRouter вернул HTTP ${response.status}`);
+    }
+    const data = (await response.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    const result = (data.choices?.[0]?.message?.content || '').trim();
+    if (!result) {
+      throw new Error('OpenRouter вернул пустой перевод');
+    }
+    return result;
+  }
+}

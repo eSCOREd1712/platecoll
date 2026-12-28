@@ -9,6 +9,7 @@ import { TranslationService } from './translation.service';
 import { ContentFullService } from './content-full.service';
 import {
   LibreTranslateProvider,
+  OpenRouterProvider,
   TRANSLATION_PROVIDER,
 } from './translation.provider';
 import { I18nController } from './i18n.controller';
@@ -42,7 +43,15 @@ import { AuditModule } from '../audit/audit.module';
   providers: [
     TranslationService,
     ContentFullService,
-    { provide: TRANSLATION_PROVIDER, useClass: LibreTranslateProvider },
+    // Провайдер перевода: OpenRouter если задан OPENROUTER_API_KEY (28.12,
+    // решение пользователя — LibreTranslate не поднят), иначе LibreTranslate.
+    {
+      provide: TRANSLATION_PROVIDER,
+      useFactory: () =>
+        process.env.OPENROUTER_API_KEY?.trim()
+          ? new OpenRouterProvider()
+          : new LibreTranslateProvider(),
+    },
   ],
   exports: [TranslationService],
 })
