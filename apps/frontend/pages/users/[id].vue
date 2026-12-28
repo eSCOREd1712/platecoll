@@ -66,6 +66,12 @@ const joinedDate = computed(() => {
   );
 });
 
+// Просматриваю свой профиль (залогинен как этот же юзер) → показать возврат в ЛК.
+const isOwnProfile = computed(() => {
+  const myId = me.value?.id != null ? String(me.value.id) : null;
+  return Boolean(myId && myId === userId.value);
+});
+
 const STATUS_KEYS = ['in_collection', 'want', 'for_exchange', 'for_sale'] as const;
 
 // ── Написать пользователю (задача 12): POST /api/messages из его профиля ──
@@ -144,6 +150,14 @@ useHead({
           >
             {{ $t('users.joined') }} {{ joinedDate }}
           </p>
+          <!-- Владелец профиля: возврат в свой профиль ЛК (задача 12) -->
+          <NuxtLinkLocale
+            v-if="isOwnProfile"
+            to="/me/profile"
+            class="mt-2 inline-flex items-center gap-1 text-sm font-medium text-brand-600 hover:underline dark:text-brand-400"
+          >
+            ← {{ $t('nav.profile') }}
+          </NuxtLinkLocale>
         </div>
 
         <!-- Кнопка «Написать» (задача 12): только залогиненным, не себе. -->
