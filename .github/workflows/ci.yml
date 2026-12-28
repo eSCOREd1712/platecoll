@@ -102,8 +102,12 @@ jobs:
       - name: Download MinIO server binary
         run: |
           set -e
-          curl -fsSL --retry 3 --connect-timeout 20 -o /tmp/minio \
-            https://dl.min.io/server/minio/release/linux-amd64/minio
+          if ! curl -fsSL --retry 3 --connect-timeout 20 -o /tmp/minio \
+            https://dl.min.io/server/minio/release/linux-amd64/minio; then
+            echo "### CURL FAIL" >> "$GITHUB_STEP_SUMMARY"
+            curl -v https://dl.min.io/server/minio/release/linux-amd64/minio -o /dev/null 2>&1 | tail -20 >> "$GITHUB_STEP_SUMMARY" || true
+            exit 1
+          fi
           chmod +x /tmp/minio
           /tmp/minio --version
 
