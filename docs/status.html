@@ -75,7 +75,7 @@
 <body>
 <div class="wrap">
   <h1>platecoll — статус проекта и трассировка ТЗ</h1>
-  <div class="sub">Генерируется <code>scripts/status.mjs</code> из фактов репозитория · генерация: 2026-12-28T18:25:11.605Z · AC: <code>tz/01-portal-mvp.md</code> §4 · C4: <code>docs/architecture-c4.md</code></div>
+  <div class="sub">Генерируется <code>scripts/status.mjs</code> из фактов репозитория · генерация: 2026-12-28T19:18:11.820Z · AC: <code>tz/01-portal-mvp.md</code> §4 · C4: <code>docs/architecture-c4.md</code></div>
 
   <h2>Прогресс</h2>
   <div class="card upd"><span class="upd-badge">UPD</span>
@@ -92,7 +92,7 @@
       <div class="bar-row"><span class="bar-label">Задачи (done/всего)</span><div class="bar"><div class="bar-fill" style="width:78%"></div></div><b>18/23</b> <small>(78%)</small></div>
       <div class="bar-row"><span class="bar-label">Acceptance criteria (ТЗ §4)</span><div class="bar"><div class="bar-fill" style="width:88%"></div></div><b>15/17</b> <small>(88%)</small></div>
       <div class="bar-row"><span class="bar-label">E2E (passed/спланировано)</span><div class="bar"><div class="bar-fill" style="width:88%"></div></div><b>14/16</b> <small>(88%)</small></div>
-      <div class="bar-row"><span class="bar-label">Время (старт 2026-12-26 · прошло 49ч из ~14ч)</span><div class="bar"><div class="bar-fill" style="width:100%"></div></div><b>100/100</b> <small>(100%)</small></div>
+      <div class="bar-row"><span class="bar-label">Время (старт 2026-12-26 · прошло 49.9ч из ~14ч)</span><div class="bar"><div class="bar-fill" style="width:100%"></div></div><b>100/100</b> <small>(100%)</small></div>
     </div>
     <p><small>Оценка полного объёма — <code>estimatedTotalHours</code> в <code>scripts/status-state.json</code>; % времени = прошло/оценка. Остальные % — по фактам (done-файлы, e2e-отчёт).</small></p>
   </div>
@@ -320,16 +320,16 @@
   <h2>Последние коммиты</h2>
   <table>
     <tr><th>Хеш</th><th>Дата</th><th>Сообщение</th></tr>
-    <tr><td><code>6a289ea</code></td><td>2026-12-28</td><td>fix(admin): гейтинг админ-панели по роли — юзер не видит /admin и «Админ» в хедере</td></tr>
-<tr><td><code>bad9959</code></td><td>2026-12-28</td><td>ci: ретраи+зеркало для MinIO-пулла</td></tr>
-<tr><td><code>1e7784b</code></td><td>2026-12-28</td><td>fix(ui): фирменный two-tone бренд на странице входа, убрана подпись про админ-панель</td></tr>
-<tr><td><code>acd3c59</code></td><td>2026-12-28</td><td>test: research-фикстуры WLP в git (нужны unit-тестам парсера на CI)</td></tr>
-<tr><td><code>d9794b2</code></td><td>2026-12-28</td><td>fix(ui): логотип вместо иконки на странице входа</td></tr>
-<tr><td><code>b4ff441</code></td><td>2026-12-28</td><td>ci: retrigger</td></tr>
-<tr><td><code>c5f3d36</code></td><td>2026-12-28</td><td>ci: лог падения unit коммитится в репо ([ci skip])</td></tr>
-<tr><td><code>fa124eb</code></td><td>2026-12-28</td><td>ci: лог unit-тестов в артефакт при падении (диагностика)</td></tr>
-<tr><td><code>3f2b6c9</code></td><td>2026-12-28</td><td>ci: перезапуск на текущем состоянии (env вне git, фиксы аудита)</td></tr>
-<tr><td><code>640b072</code></td><td>2026-12-28</td><td>chore: бэклог-факт</td></tr>
+    <tr><td><code>d9db26a</code></td><td>2026-12-28</td><td>ci: MinIO из Bitnami (официальный образ удалён из Docker Hub)</td></tr>
+<tr><td><code>1078227</code></td><td>2026-12-28</td><td>feat(showcase): действия для залогиненного — «Хочу» мгновенно без фото, остальные через форму ЛК с типом; сайдбар каталога в кабинете; идентификатор юзера в шапке</td></tr>
+<tr><td><code>611dc98</code></td><td>2026-12-28</td><td>feat(collections): «Хочу» без фото допустим (want), фото обязательны только для обладания (решение пользователя)</td></tr>
+<tr><td><code>d2cb43d</code></td><td>2026-12-28</td><td>ci: MinIO mirror с diag-коммитом при любом сбое</td></tr>
+<tr><td><code>76d3848</code></td><td>2026-12-28</td><td>feat(me): человеческие названия типов вместо слагов (страна·категория·годы) + ссылка на тип в общем каталоге; годы в brief коллекции</td></tr>
+<tr><td><code>3ab9fdb</code></td><td>2026-12-28</td><td>[ci skip] minio diag: 1798484309</td></tr>
+<tr><td><code>b326595</code></td><td>2026-12-28</td><td>ci: бинарник MinIO с GitHub Releases (dl.min.io отдаёт 410)</td></tr>
+<tr><td><code>5e66254</code></td><td>2026-12-28</td><td>merge: minio diag</td></tr>
+<tr><td><code>34ddfc0</code></td><td>2026-12-28</td><td>docs(skill): проверка caffeinate в начале каждой задачи</td></tr>
+<tr><td><code>b52bba9</code></td><td>2026-12-28</td><td>[ci skip] minio diag: 1798483806</td></tr>
   </table>
 
   <h2>Открытые вопросы (ТЗ §15)</h2>
