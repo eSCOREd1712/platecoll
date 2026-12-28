@@ -68,11 +68,14 @@ interface SelectedType {
 const api = useApi();
 const { user } = useAuth();
 
+// Значения — i18n-ключи (НЕ готовый текст): иначе админ-переопределения UI
+// (entity='ui', /admin/i18n → «Интерфейс») не действуют на ЛК — 28.12 пользователь
+// менял «Хочу»→«Ищу», а чипы/бейджи оставались с хардкодом. Рендер через $t.
 const STATUS_LABELS: Record<InstanceStatus, string> = {
-  in_collection: 'В коллекции',
-  want: 'Хочу',
-  for_exchange: 'В обмен',
-  for_sale: 'Продам',
+  in_collection: 'statuses.in_collection',
+  want: 'statuses.want',
+  for_exchange: 'statuses.for_exchange',
+  for_sale: 'statuses.for_sale',
 };
 // Единая палитра статусов (задача 15, см. InstanceCard.STATUS_CLASSES):
 // в коллекции — синий, хочу — оранжевый, продам — зелёный, в обмен — серый.
@@ -83,7 +86,7 @@ const STATUS_BADGES: Record<InstanceStatus, string> = {
   for_exchange: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
 };
 const FILTERS: Array<{ key: 'all' | InstanceStatus; label: string }> = [
-  { key: 'all', label: 'Все' },
+  { key: 'all', label: 'me.all' },
   { key: 'in_collection', label: STATUS_LABELS.in_collection },
   { key: 'want', label: STATUS_LABELS.want },
   { key: 'for_exchange', label: STATUS_LABELS.for_exchange },
@@ -411,7 +414,7 @@ const formatDate = (iso: string): string => {
           : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'"
         @click="statusFilter = f.key"
       >
-        {{ f.label }}
+        {{ $t(f.label) }}
         <span class="ml-1 opacity-70">
           {{ f.key === 'all' ? collection.total : collection.counts[f.key] ?? 0 }}
         </span>
@@ -674,7 +677,7 @@ const formatDate = (iso: string): string => {
               class="rounded-lg px-2 py-0.5 text-xs font-medium"
               :class="STATUS_BADGES[item.status]"
             >
-              {{ STATUS_LABELS[item.status] }}
+              {{ $t(STATUS_LABELS[item.status]) }}
             </span>
             <span
               v-if="item.status === 'for_sale' && item.priceRub != null"

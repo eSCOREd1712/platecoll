@@ -136,5 +136,8 @@
     "success": "Email confirmed! You can sign in now.",
     "error": "The link is invalid, already used or expired.",
     "toLogin": "Go to sign in"
+  },
+  "me": {
+    "all": "All"
   }
 }
