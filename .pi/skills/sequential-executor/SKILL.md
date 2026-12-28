@@ -74,3 +74,13 @@ echo "NN" > tasks/.current && npm run status
 - Главная = поиск + континенты; шапка без «Каталог»; одна иконка темы.
 - Верификация email — переключатель EMAIL_VERIFICATION_REQUIRED (сейчас on).
 - Редактор UI-надписей — /admin/i18n → «Интерфейс» (overrides в БД).
+
+## caffeinate (Mac не спит)
+
+В НАЧАЛЕ КАЖДОЙ задачи проверять caffeinate:
+```
+pgrep -f caffeinate || (nohup caffeinate -i -w $(pgrep -f "pi " | head -1) > /dev/null 2>&1 &)
+```
+- caffeinate должен покрывать АКТИВНЫЕ pi-процессы (мой + соседние окна, если работают).
+- Старый caffeinate привязан к умершему PID → отвалится; пересоздавать под живые PID.
+- Два окна = два caffeinate (-w на каждый pi-PID).
