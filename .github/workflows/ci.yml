@@ -122,7 +122,7 @@ jobs:
       - name: Build minio and mc binaries
         run: |
           go build -C src-minio -trimpath -o /tmp/minio .
-          go build -C src-mc -trimpath -o /tmp/mc ./cmd/mc
+          go build -C src-mc -trimpath -o /tmp/mc ./cmd
 
       - name: Package images (FROM scratch)
         run: |
