@@ -17,6 +17,7 @@ import { ImportSourceEntity } from '../import/entities/import-source.entity';
 import { ImportJobEntity } from '../import/entities/import-job.entity';
 import { AppSettingEntity } from '../settings/entities/app-setting.entity';
 import { AuditLogEntity } from '../audit/entities/audit-log.entity';
+import { TaskBacklogEntity } from '../backlog/entities/task-backlog.entity';
 
 /**
  * Единый список сущностей — используется в DatabaseModule (Nest),
@@ -43,4 +44,5 @@ export const ENTITIES = [
   ImportJobEntity,
   AppSettingEntity,
   AuditLogEntity,
+  TaskBacklogEntity,
 ];

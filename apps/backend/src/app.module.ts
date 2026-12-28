@@ -15,6 +15,7 @@ import { I18nModule } from './i18n/i18n.module';
 import { SettingsModule } from './settings/settings.module';
 import { ListingsModule } from './listings/listings.module';
 import { AuditModule } from './audit/audit.module';
+import { BacklogModule } from './backlog/backlog.module';
 import { UsersService } from './users/users.service';
 
 @Module({
@@ -35,6 +36,7 @@ import { UsersService } from './users/users.service';
     SettingsModule,
     ListingsModule,
     AuditModule,
+    BacklogModule,
   ],
 })
 export class AppModule implements OnModuleInit {
@@ -58,7 +60,7 @@ export class AppModule implements OnModuleInit {
     try {
       await this.usersService.create({ login, password, role: 'admin' });
       console.log(`Admin "${login}" created (password: ${password})`);
-    } catch (e: any) {
+    } catch {
       // User already exists (race condition during seed)
       console.log(`Admin "${login}" already exists.`);
     }
