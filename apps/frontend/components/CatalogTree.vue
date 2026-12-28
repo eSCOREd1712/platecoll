@@ -10,6 +10,8 @@
  * континента), GET /catalog/countries/:slug (без ?region — полный список
  * регионов страны; country.continent приходит из энтити).
  */
+import { titleCase } from '~/utils/titleCase';
+
 const route = useRoute();
 const { locale } = useI18n();
 const api = useApi();
@@ -26,20 +28,26 @@ const activeRegionQuery = computed(() => (typeof route.query.region === 'string'
 // из агрегата типа (GET /catalog/types/:slug отдаёт country и type.region).
 interface PlateViewMini { type: { region: string | null }; country: { slug: string } }
 const plateSlug = computed(() => (route.path.startsWith('/plates/') ? String(route.params.slug ?? '') : ''));
-const { data: plateView } = await useAsyncData<PlateViewMini | null>(
+/** Пустой агрегат — чтобы useAsyncData всегда возвращал значение (не null). */
+const EMPTY_PLATE: PlateViewMini = { type: { region: null }, country: { slug: '' } };
+const { data: plateView } = await useAsyncData<PlateViewMini>(
   computed(() => (plateSlug.value ? `plates-tree-${plateSlug.value}` : 'plates-tree-none')),
-  () => (plateSlug.value ? api.request<PlateViewMini>(`/catalog/types/${plateSlug.value}`) : Promise.resolve(null)),
-  { default: () => null },
+  () => (plateSlug.value ? api.request<PlateViewMini>(`/catalog/types/${plateSlug.value}`) : Promise.resolve(EMPTY_PLATE)),
+  { default: () => EMPTY_PLATE },
 );
 
 const activeCountry = computed(() => String(route.params.country ?? plateView.value?.country?.slug ?? ''));
 const activeRegion = computed(() => activeRegionQuery.value || plateView.value?.type?.region || '');
 
 // На странице страны континент узнаём из её detail (поле continent энтити).
-const { data: countryDetail } = await useAsyncData<CountryDetail | null>(
+const EMPTY_DETAIL: CountryDetail = {
+  country: { slug: '', nameRu: null, nameEn: null, continent: null },
+  regions: [],
+};
+const { data: countryDetail } = await useAsyncData<CountryDetail>(
   computed(() => (activeCountry.value ? `country-regions-${activeCountry.value}` : 'country-regions-none')),
-  () => (activeCountry.value ? api.request<CountryDetail>(`/catalog/countries/${activeCountry.value}`) : Promise.resolve(null)),
-  { default: () => null },
+  () => (activeCountry.value ? api.request<CountryDetail>(`/catalog/countries/${activeCountry.value}`) : Promise.resolve(EMPTY_DETAIL)),
+  { default: () => EMPTY_DETAIL },
 );
 
 const currentContinent = computed(() => activeContinent.value || countryDetail.value?.country?.continent || '');
@@ -50,14 +58,16 @@ const { data: continents } = await useAsyncData<ContinentRow[]>(
   { default: () => [] },
 );
 
+// Ключ и опции ДОЛЖНЫ совпадать со страницей континента (общий кеш) — иначе
+// Nuxt ругается на «Incompatible options» и дублирует запрос.
 const countriesKey = computed(() => (currentContinent.value ? `continent-countries-${currentContinent.value}-${locale.value}` : 'continent-countries-none'));
-const { data: countries } = await useAsyncData<CountryRow[]>(
+const { data: countries } = await useAsyncData<CountryRow[] | null>(
   countriesKey,
   () =>
     currentContinent.value
       ? api.request<CountryRow[]>(`/catalog/countries?continent=${encodeURIComponent(currentContinent.value)}&sort=${locale.value}`)
-      : Promise.resolve([]),
-  { default: () => [] },
+      : Promise.resolve(null),
+  { default: () => null },
 );
 
 const itemClass = (active: boolean) =>
@@ -92,7 +102,7 @@ const itemClass = (active: boolean) =>
 
         <!-- Уровень 2: страны активного континента. -->
         <ul
-          v-if="c.code === currentContinent && countries.length"
+          v-if="c.code === currentContinent && countries && countries.length"
           class="ml-3 mt-0.5 space-y-0.5 border-l border-slate-200 pl-2 dark:border-slate-700"
         >
           <li
@@ -104,13 +114,14 @@ const itemClass = (active: boolean) =>
               :class="itemClass(country.slug === activeCountry)"
               :aria-current="country.slug === activeCountry ? 'true' : undefined"
             >
-              <span class="truncate">{{ loc(country.nameRu, country.nameEn) || country.slug }}</span>
+              <!-- Title Case вместо сырого регистра БД (см. utils/titleCase). -->
+              <span class="truncate">{{ titleCase(loc(country.nameRu, country.nameEn) || country.slug) }}</span>
               <span class="shrink-0 text-xs opacity-70">{{ country.typesCount }}</span>
             </NuxtLinkLocale>
 
             <!-- Уровень 3: регионы/города активной страны. -->
             <ul
-              v-if="country.slug === activeCountry && countryDetail?.regions?.length"
+              v-if="country.slug === activeCountry && countryDetail.regions.length"
               class="ml-3 mt-0.5 space-y-0.5 border-l border-slate-200 pl-2 dark:border-slate-700"
             >
               <li>
@@ -130,7 +141,7 @@ const itemClass = (active: boolean) =>
                   :class="itemClass(r.region === activeRegion)"
                   :aria-current="r.region === activeRegion ? 'true' : undefined"
                 >
-                  <span class="truncate">{{ r.region }}</span>
+                  <span class="truncate">{{ titleCase(r.region) }}</span>
                   <span class="shrink-0 text-xs opacity-70">{{ r.typesCount }}</span>
                 </NuxtLinkLocale>
               </li>

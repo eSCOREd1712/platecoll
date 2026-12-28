@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useLocaleName } from '~/composables/useLocaleName';
 import { usePeriodTitle } from '~/composables/usePeriodTitle';
+import { titleCase } from '~/utils/titleCase';
 
 /**
  * /catalog/:country (задача 11 + перестройка «Континент → Страна», решение
@@ -266,8 +267,9 @@ useHead({
               :to="`/catalog/${countrySlug}?regionParent=${encodeURIComponent(block.folder)}`"
               class="surface-card group flex items-center justify-between gap-3 border-l-4 border-l-brand-400 p-6 transition hover:border-brand-500/60 hover:shadow-soft"
             >
-              <span class="truncate text-lg font-semibold uppercase text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
-                {{ loc(block.folder, block.folderEn) }}
+              <!-- Title Case вместо капса (данные mixed-регистра; см. utils/titleCase). -->
+              <span class="truncate text-lg font-semibold text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
+                {{ titleCase(loc(block.folder, block.folderEn)) }}
               </span>
               <span
                 class="inline-flex shrink-0 items-center rounded-full bg-brand-50 px-3 py-1.5 dark:bg-brand-600/10"
@@ -286,8 +288,8 @@ useHead({
               class="surface-card group flex items-center justify-between gap-3 p-6 transition hover:border-brand-500/60 hover:shadow-soft"
               :class="block.row.region === regionParam ? 'border-brand-500/60' : ''"
             >
-              <span class="truncate text-lg font-semibold uppercase text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
-                {{ loc(block.row.region, block.row.regionEn) }}
+              <span class="truncate text-lg font-semibold text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
+                {{ titleCase(loc(block.row.region, block.row.regionEn)) }}
               </span>
               <span
                 class="inline-flex shrink-0 items-center rounded-full bg-brand-50 px-3 py-1.5 dark:bg-brand-600/10"

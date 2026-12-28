@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useLocaleName } from '~/composables/useLocaleName';
+import { titleCase } from '~/utils/titleCase';
 
 /**
  * CountryCard — страна в списках каталога (/, /catalog): название + счётчик
@@ -24,8 +25,9 @@ const loc = useLocaleName();
     class="surface-card group flex items-center justify-between gap-3 p-4 transition hover:border-brand-500/60 hover:shadow-soft"
   >
     <div class="min-w-0">
-      <h3 class="truncate text-base font-semibold uppercase text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
-        {{ loc(country.nameRu, country.nameEn) || country.slug }}
+      <!-- Title Case вместо капса (данные mixed-регистра; см. utils/titleCase). -->
+      <h3 class="truncate text-base font-semibold text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
+        {{ titleCase(loc(country.nameRu, country.nameEn) || country.slug) }}
       </h3>
       <div class="mt-1 flex flex-wrap items-center gap-2">
         <span
