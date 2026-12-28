@@ -436,3 +436,14 @@ echo "  (сертификат может выпускаться до ~1 мин �
 HTTP_CODE="$(curl -sk -o /dev/null -w '%{http_code}' --max-time 30 "https://$DOMAIN/api/health" 2>/dev/null || echo "000")"
 echo "  HTTP $HTTP_CODE  (ожидается 200)"
 echo "→ Логи на сервере: $SSH_BIN -p $SSH_PORT $SSH_USER@$SSH_HOST \"cd $PROJECT_DIR/docker && docker compose -p $PROJECT_NAME -f docker-compose.prod.yml logs -f edge-nginx frontend-blue backend-blue\" (или *-green-сервисы)"
+
+# --- 8. Фиксация версии на сервере (REVISION) — сверка git↔сервер (задача A5) ---
+# Best-effort: деплой уже успешен, сбой записи версии не валит деплой.
+echo "→ Запись REVISION на сервере..."
+if SYNC_SERVER="${SSH_USER}@${SSH_HOST}" SYNC_SSH_KEY="$SSH_KEY" SYNC_SSH_PORT="$SSH_PORT" \
+     SYNC_REVISION_PATH="$PROJECT_DIR/REVISION" \
+     bash "$ROOT/scripts/deploy/record-revision.sh"; then
+  :
+else
+  echo "⚠  Не удалось записать REVISION — sync-check увидит старую версию на сервере" >&2
+fi

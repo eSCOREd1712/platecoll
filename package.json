@@ -45,7 +45,9 @@
     "test": "playwright test --config=playwright.config.mts --workers=1",
     "load:test": "node scripts/load-test.mjs",
     "agent:status:watch": "node scripts/agent-status-telegram.mjs --watch",
-    "agent:notify": "node scripts/agent-status-telegram.mjs --notify"
+    "agent:notify": "node scripts/agent-status-telegram.mjs --notify",
+    "sync:check": "node scripts/sync-check.mjs",
+    "sync:watch": "node scripts/sync-watch.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

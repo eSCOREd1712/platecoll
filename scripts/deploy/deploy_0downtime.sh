@@ -355,4 +355,15 @@ tg_edit "$TG_MSG_ID" "${TEXT}
 <b>Stopped slot:</b> ${ACTIVE_SLOT}
 <b>Finish:</b> ${FINISH_TIME} (${DURATION_MIN} мин)"
 
+# --- 11. Фиксация версии: REVISION для sync-check (задача A5) ---
+# Скрипт исполняется НА СЕРВЕРЕ, локальный git недоступен — берём SHA коммита
+# из docker/env (APP_COMMIT_SHA прокинул CI/deploy.sh; fallback — тег образа).
+if [ -n "$DEPLOY_SHA" ]; then
+  REVISION_FILE="$SCRIPT_DIR/../../REVISION"
+  printf '%s %s\n' "$DEPLOY_SHA" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" > "$REVISION_FILE"
+  echo "→ REVISION записан: $DEPLOY_SHA → $REVISION_FILE"
+else
+  echo "⚠  APP_COMMIT_SHA не задан — REVISION не записываю (sync-check увидит старую версию)"
+fi
+
 echo "✅ Деплой без простоя завершён. Активный слот: $STANDBY_SLOT"
