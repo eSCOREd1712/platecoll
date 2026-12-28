@@ -45,6 +45,8 @@ export interface CollectionView {
       rarity: number | null;
       category: string | null;
       country: string | null;
+      fromYear: number | null;
+      toYear: number | null;
     } | null;
   }>;
 }
@@ -214,6 +216,9 @@ export class CollectionsService {
         rarity: t.rarity == null ? null : Number(t.rarity),
         category: cat?.nameRu ?? null,
         country: cty?.nameRu ?? null,
+        // Годы периода (человеческое отображение вместо slug — задача пользователя 2026-12-28).
+        fromYear: per?.fromYear ?? null,
+        toYear: per?.toYear ?? null,
       });
     }
     return result;

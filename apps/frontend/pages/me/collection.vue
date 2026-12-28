@@ -24,6 +24,8 @@ interface TypeBrief {
   rarity: number | null;
   category: string | null;
   country: string | null;
+  fromYear: number | null;
+  toYear: number | null;
 }
 interface InstanceItem {
   id: number;
@@ -49,6 +51,8 @@ interface TypeSearchItem {
   region: string | null;
   rarity: number | null;
   category: { nameRu: string } | null;
+  country?: { nameRu: string | null } | null;
+  period?: { titleRu: string | null; fromYear: number | null; toYear: number | null } | null;
 }
 /** Выбранный тип (нормализован из поиска или из экземпляра при правке). */
 interface SelectedType {
@@ -56,6 +60,9 @@ interface SelectedType {
   slug: string;
   region: string | null;
   category: string | null;
+  country: string | null;
+  fromYear: number | null;
+  toYear: number | null;
 }
 
 const api = useApi();
@@ -188,6 +195,9 @@ const selectType = (t: TypeSearchItem) => {
     slug: t.slug,
     region: t.region,
     category: t.category?.nameRu ?? null,
+    country: t.country?.nameRu ?? null,
+    fromYear: t.period?.fromYear ?? null,
+    toYear: t.period?.toYear ?? null,
   };
   form.value.plateTypeId = t.id;
   typeQuery.value = '';
@@ -254,6 +264,9 @@ const startEdit = (item: InstanceItem) => {
         slug: item.type.slug,
         region: item.type.region,
         category: item.type.category,
+        country: item.type.country,
+        fromYear: item.type.fromYear,
+        toYear: item.type.toYear,
       }
     : null;
   for (const fid of item.photoFileIds) void resolvePhoto(fid);
@@ -409,7 +422,7 @@ const formatDate = (iso: string): string => {
             class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
           >
             <span class="truncate text-slate-800 dark:text-slate-200">
-              <span class="font-mono">{{ selectedType.slug }}</span>
+              <span>{{ [selectedType.country, selectedType.category, selectedType.fromYear || selectedType.toYear ? [selectedType.fromYear, selectedType.toYear].filter(Boolean).join('–') : null].filter(Boolean).join(' · ') }}</span>
               <span
                 v-if="selectedType.category"
                 class="text-slate-700 dark:text-slate-300"
@@ -446,7 +459,7 @@ const formatDate = (iso: string): string => {
                   class="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800"
                   @click="selectType(t)"
                 >
-                  <span class="truncate font-mono text-slate-800 dark:text-slate-200">{{ t.slug }}</span>
+                  <span class="truncate text-slate-800 dark:text-slate-200">{{ [t.country?.nameRu, t.category?.nameRu, t.period?.titleRu || [t.period?.fromYear, t.period?.toYear].filter(Boolean).join('–')].filter(Boolean).join(' · ') }}</span>
                   <span class="shrink-0 text-xs text-slate-700 dark:text-slate-300">
                     {{ t.category?.nameRu }}<template v-if="t.region"> · {{ t.region }}</template>
                   </span>
@@ -652,7 +665,7 @@ const formatDate = (iso: string): string => {
                 class="font-medium"
               >{{ item.type.country }}</span>
               <span v-if="item.type.category"> · {{ item.type.category }}</span>
-              · <span class="font-mono">{{ item.type.slug }}</span>
+              <span v-if="item.type.fromYear != null || item.type.toYear != null"> · {{ [item.type.fromYear, item.type.toYear].filter(Boolean).join('–') }}</span>
               <span v-if="item.type.region"> · {{ item.type.region }}</span>
               <span v-if="item.type.rarity != null"> · редкость {{ item.type.rarity }}/10</span>
               <span v-else> · не оценён</span>
@@ -670,6 +683,14 @@ const formatDate = (iso: string): string => {
           <p class="mt-1 text-xs text-slate-400 dark:text-slate-500">
             Добавлен {{ formatDate(item.createdAt) }}
             <span v-if="item.photoFileIds.length > 1"> · фото: {{ item.photoFileIds.length }}</span>
+            <template v-if="item.type">
+              · <NuxtLinkLocale
+                :to="`/plates/${item.type.slug}`"
+                class="text-brand-600 hover:underline dark:text-brand-400"
+              >
+                в общем каталоге
+              </NuxtLinkLocale>
+            </template>
           </p>
           <div class="mt-2 flex gap-3 text-sm">
             <button
