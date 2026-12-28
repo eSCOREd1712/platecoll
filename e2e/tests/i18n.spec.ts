@@ -327,3 +327,163 @@ test.describe('i18n UI-overrides (Бэклог №1)', () => {
     expect(get.data.translations[uiField]).toBeUndefined();
   });
 });
+
+// ── Задача A1: GET /api/admin/i18n/content-full — предзаполнение /admin/i18n ──
+// Все записи сущности: RU из колонок справочников, EN = перевод ?? базовый
+// EN-источник (country→nameEn, period→titleEn). admin-only (JwtAuthGuard+AdminGuard).
+
+test.describe('content-full — предзаполнение RU+EN (задача A1)', () => {
+  // Страна без перевода и без nameEn-колонки → en=null;
+  // страна с nameEn-колонкой → en=nameEn; страна с manual-переводом → en=перевод.
+  let a1NoTr: number | undefined;
+  let a1Base: number | undefined;
+  let a1Tr: number | undefined;
+  let a1Period: number | undefined;
+  let a1UserLogin: string | undefined;
+
+  test.beforeAll(async () => {
+    const h = await adminHeaders();
+    const noTr = await axios.post(
+      `${API_URL}/catalog/countries`,
+      { slug: `a1-notr-${uniq}`, nameRu: `А1 Без перевода ${uniq}` },
+      h,
+    );
+    a1NoTr = noTr.data.id;
+    const base = await axios.post(
+      `${API_URL}/catalog/countries`,
+      { slug: `a1-base-${uniq}`, nameRu: `А1 База ${uniq}`, nameEn: `A1 Base ${uniq}` },
+      h,
+    );
+    a1Base = base.data.id;
+    const tr = await axios.post(
+      `${API_URL}/catalog/countries`,
+      { slug: `a1-tr-${uniq}`, nameRu: `А1 Перевод ${uniq}`, nameEn: `A1 Column ${uniq}` },
+      h,
+    );
+    a1Tr = tr.data.id;
+    // Manual-перевод EN — должен перекрывать nameEn-колонку в content-full.
+    await axios.put(
+      `${API_URL}/i18n/content`,
+      { entity: 'country', entityId: a1Tr, field: 'name', lang: 'en', value: `A1 Manual ${uniq}` },
+      h,
+    );
+    // Период без titleEn и без перевода → en=null; countryId нужен фронту для фильтра.
+    const period = await axios.post(
+      `${API_URL}/catalog/periods`,
+      { countryId: a1Base, titleRu: `А1 период ${uniq}` },
+      h,
+    );
+    a1Period = period.data.id;
+    await settleQueue();
+  });
+
+  test.afterAll(async () => {
+    // Чистка best-effort: период → страны → translation-строки → тест-юзер.
+    try {
+      const h = await adminHeaders();
+      if (a1Period) await axios.delete(`${API_URL}/catalog/periods/${a1Period}`, h).catch(() => {});
+      for (const id of [a1NoTr, a1Base, a1Tr]) {
+        if (id) await axios.delete(`${API_URL}/catalog/countries/${id}`, h).catch(() => {});
+      }
+      const ids = [a1NoTr, a1Base, a1Tr].filter((v): v is number => Boolean(v));
+      if (ids.length) {
+        await dbRun(
+          `DELETE FROM translation WHERE entity = 'country' AND entityId IN (${ids.map(() => '?').join(',')})`,
+          ids,
+        );
+      }
+      if (a1UserLogin) {
+        await dbRun('DELETE FROM "user" WHERE login = ?', [a1UserLogin]);
+      }
+    } catch {
+      // Чистка best-effort — падение cleanup не валит отчёт.
+    }
+  });
+
+  test('content-full country: без перевода en=null; с nameEn-колонкой en=nameEn; перевод перекрывает колонку', async () => {
+    const res = await axios.get(`${API_URL}/admin/i18n/content-full`, {
+      params: { entity: 'country' },
+      headers: (await adminHeaders()).headers,
+    });
+    expect(res.status).toBe(200);
+    expect(res.data.entity).toBe('country');
+    const items = res.data.items as Array<{ entityId: number; ru: string | null; en: string | null }>;
+    expect(res.data.count).toBe(items.length);
+    const byId = new Map(items.map((it) => [it.entityId, it]));
+
+    // Страна без перевода и без nameEn-колонки → en=null (предзаполнить нечем).
+    expect(byId.get(a1NoTr!)?.ru).toBe(`А1 Без перевода ${uniq}`);
+    expect(byId.get(a1NoTr!)?.en).toBeNull();
+
+    // Базовый EN-источник — колонка nameEn (перевода нет).
+    expect(byId.get(a1Base!)?.ru).toBe(`А1 База ${uniq}`);
+    expect(byId.get(a1Base!)?.en).toBe(`A1 Base ${uniq}`);
+
+    // Manual-перевод перекрывает nameEn-колонку.
+    expect(byId.get(a1Tr!)?.en).toBe(`A1 Manual ${uniq}`);
+  });
+
+  test('content-full period: RU=titleRu, en=null (нет titleEn/перевода), countryId проставлен', async () => {
+    const res = await axios.get(`${API_URL}/admin/i18n/content-full`, {
+      params: { entity: 'period' },
+      headers: (await adminHeaders()).headers,
+    });
+    expect(res.status).toBe(200);
+    const item = (res.data.items as Array<{ entityId: number; ru: string | null; en: string | null; countryId?: number }>)
+      .find((it) => it.entityId === a1Period);
+    expect(item).toBeDefined();
+    expect(item?.ru).toBe(`А1 период ${uniq}`);
+    expect(item?.en).toBeNull();
+    expect(item?.countryId).toBe(a1Base);
+  });
+
+  test('правка EN country через PUT видна в content-full и в публичном GET', async () => {
+    const h = await adminHeaders();
+    const put = await axios.put(
+      `${API_URL}/i18n/content`,
+      { entity: 'country', entityId: a1NoTr, field: 'name', lang: 'en', value: `A1 Edited ${uniq}` },
+      h,
+    );
+    expect(put.status).toBe(200);
+    expect(put.data.source).toBe('manual');
+
+    const full = await axios.get(`${API_URL}/admin/i18n/content-full`, {
+      params: { entity: 'country' },
+      headers: h.headers,
+    });
+    const item = (full.data.items as Array<{ entityId: number; en: string | null }>)
+      .find((it) => it.entityId === a1NoTr);
+    expect(item?.en).toBe(`A1 Edited ${uniq}`);
+
+    // Публичная карта переводов тоже отдаёт новую строку (не сломали GET /i18n/content).
+    const pub = await axios.get(`${API_URL}/i18n/content`, {
+      params: { entity: 'country', lang: 'en', ids: String(a1NoTr) },
+    });
+    expect(pub.data.translations[`country:${a1NoTr}:name`]).toBe(`A1 Edited ${uniq}`);
+  });
+
+  test('content-full: без токена → 401; обычный пользователь → 403; entity=ui/bogus → 400', async () => {
+    await expect(
+      axios.get(`${API_URL}/admin/i18n/content-full`, { params: { entity: 'country' } }),
+    ).rejects.toMatchObject({ response: { status: 401 } });
+
+    const token = await createUserToken('a1');
+    a1UserLogin = `e2e-i18n-a1-${uniq}`;
+    await expect(
+      axios.get(`${API_URL}/admin/i18n/content-full`, {
+        params: { entity: 'country' },
+        headers: { Authorization: `Bearer ${token}` },
+      }),
+    ).rejects.toMatchObject({ response: { status: 403 } });
+
+    const h = await adminHeaders();
+    for (const badEntity of ['ui', 'bogus']) {
+      const res = await axios.get(`${API_URL}/admin/i18n/content-full`, {
+        params: { entity: badEntity },
+        headers: h.headers,
+        validateStatus: () => true,
+      });
+      expect(res.status).toBe(400);
+    }
+  });
+});

@@ -9,6 +9,7 @@ import {
   type TranslatableEntity,
 } from '../../src/i18n/translation.service';
 import { UpsertTranslationDto } from '../../src/i18n/dto/translations.dto';
+import { ContentFullService } from '../../src/i18n/content-full.service';
 import type { TranslationEntity } from '../../src/i18n/entities/translation.entity';
 import type { TranslationProvider } from '../../src/i18n/translation.provider';
 
@@ -479,5 +480,121 @@ describe("UpsertTranslationDto — ветка entity='ui'", () => {
     await flush();
     expect(provider.translate).not.toHaveBeenCalled();
     expect(repo.save).not.toHaveBeenCalled();
+  });
+});
+
+describe('ContentFullService.getContentFull — предзаполнение RU+EN /admin/i18n (задача A1)', () => {
+  /** Строка перевода (мок, минимальный набор полей). */
+  const tr = (
+    entity: string,
+    entityId: number,
+    field: string,
+    lang: string,
+    value: string,
+  ): TranslationEntity =>
+    ({ entity, entityId, field, lang, value, source: 'manual' }) as TranslationEntity;
+
+  /** Мок-репозитории: translation.find фильтрует по entity/field/lang; остальные — фикс-список. */
+  function makeService(opts: {
+    translations?: TranslationEntity[];
+    countries?: unknown[];
+    periods?: unknown[];
+    categories?: unknown[];
+    types?: unknown[];
+  } = {}): ContentFullService {
+    const translations = opts.translations ?? [];
+    const translationRepo = {
+      find: vi.fn(
+        async (query: { where?: { entity?: string; field?: string; lang?: string } }) => {
+          const w = query.where ?? {};
+          return translations.filter(
+            (r) => r.entity === w.entity && r.field === w.field && r.lang === w.lang,
+          );
+        },
+      ),
+    };
+    const listRepo = (rows: unknown[]) => ({ find: vi.fn(async () => rows) });
+    return new ContentFullService(
+      translationRepo as never,
+      listRepo(opts.countries ?? []) as never,
+      listRepo(opts.periods ?? []) as never,
+      listRepo(opts.categories ?? []) as never,
+      listRepo(opts.types ?? []) as never,
+    );
+  }
+
+  it('country: RU=nameRu; EN=перевод ?? nameEn; нет ни перевода ни колонки → null', async () => {
+    const svc = makeService({
+      countries: [
+        { id: 1, nameRu: 'Россия', nameEn: 'Russia' },
+        { id: 2, nameRu: 'Перу', nameEn: 'Peru Column' },
+        { id: 3, nameRu: 'Тестленд', nameEn: null },
+      ],
+      translations: [tr('country', 1, 'name', 'en', 'Russia Manual')],
+    });
+    expect(await svc.getContentFull('country')).toEqual([
+      { entityId: 1, ru: 'Россия', en: 'Russia Manual' }, // перевод перекрывает nameEn-колонку
+      { entityId: 2, ru: 'Перу', en: 'Peru Column' }, // нет перевода → базовый EN-источник
+      { entityId: 3, ru: 'Тестленд', en: null }, // нет перевода и нет nameEn → null
+    ]);
+  });
+
+  it('period: RU=titleRu, EN=перевод ?? titleEn, countryId проставлен', async () => {
+    const svc = makeService({
+      periods: [
+        { id: 10, countryId: 5, titleRu: '1932–1936', titleEn: '1932–1936' },
+        { id: 11, countryId: 5, titleRu: '?–н.в.', titleEn: null },
+      ],
+      translations: [tr('period', 11, 'title', 'en', 'To present')],
+    });
+    expect(await svc.getContentFull('period')).toEqual([
+      { entityId: 10, ru: '1932–1936', en: '1932–1936', countryId: 5 },
+      { entityId: 11, ru: '?–н.в.', en: 'To present', countryId: 5 }, // перевод ?? titleEn(null)
+    ]);
+  });
+
+  it('type_category: RU=nameRu, EN=перевод ?? nameEn', async () => {
+    const svc = makeService({
+      categories: [
+        { id: 1, nameRu: 'Гражданские', nameEn: 'Civilian' },
+        { id: 2, nameRu: 'Военные', nameEn: 'Military' },
+      ],
+      translations: [tr('type_category', 2, 'name', 'en', 'Military Manual')],
+    });
+    expect(await svc.getContentFull('type_category')).toEqual([
+      { entityId: 1, ru: 'Гражданские', en: 'Civilian' },
+      { entityId: 2, ru: 'Военные', en: 'Military Manual' },
+    ]);
+  });
+
+  it('plate_type: RU=перевод lang=ru; EN=перевод lang=en ?? attrsJsonb.description; нет описания → null', async () => {
+    const svc = makeService({
+      types: [
+        { id: 100, attrsJsonb: { description: 'Base EN description' } },
+        { id: 101, attrsJsonb: null }, // нет attrsJsonb → en=null
+        { id: 102, attrsJsonb: { region: 'x' } }, // нет ключа description → en=null
+        { id: 103, attrsJsonb: '{"description":"Строкой attrsJsonb"}' }, // simple-json строкой
+      ],
+      translations: [
+        tr('plate_type', 100, 'description', 'ru', 'RU описание'),
+        tr('plate_type', 101, 'description', 'en', 'Manual EN'),
+      ],
+    });
+    expect(await svc.getContentFull('plate_type')).toEqual([
+      { entityId: 100, ru: 'RU описание', en: 'Base EN description' },
+      { entityId: 101, ru: null, en: 'Manual EN' },
+      { entityId: 102, ru: null, en: null },
+      { entityId: 103, ru: null, en: 'Строкой attrsJsonb' },
+    ]);
+  });
+
+  it('plate_type: EN-перевод перекрывает attrsJsonb.description (приоритет manual)', async () => {
+    const svc = makeService({
+      types: [{ id: 100, attrsJsonb: { description: 'Base EN description' } }],
+      translations: [tr('plate_type', 100, 'description', 'en', 'Manual EN override')],
+    });
+    expect(await svc.getContentFull('plate_type')).toEqual([
+      { entityId: 100, ru: null, en: 'Manual EN override' },
+    ]);
   });
 });

@@ -10,20 +10,19 @@ const enBase: Record<string, unknown> = JSON.parse(enRaw);
 const ruBase: Record<string, unknown> = JSON.parse(ruRaw);
 
 /**
- * /admin/i18n — ручные правки переводов (задача 12, API задачи 10):
- * чтение GET /api/i18n/content?entity=&lang=en (карта «entity:id:field»),
- * запись PUT /api/i18n/content (upsert source='manual'; автоперевод manual
- * не перетирает). Две стороны строки:
- * - RU (исходник) — колонки справочников: правится здесь же через PATCH
- *   сущности (/catalog/countries|periods|categories/:id), публичные страницы
- *   читают именно их;
- * - EN (перевод) — PUT /api/i18n/content.
+ * /admin/i18n — переводы контента и интерфейса (задачи 10/12, A1).
+ *
+ * Таб «Контент справочников» (задача A1): чтение GET
+ * /api/admin/i18n/content-full?entity=X — все записи сущности с RU-исходником
+ * (колонка) и эффективным EN (перевод ?? базовый EN-источник); обе колонки
+ * предзаполнены. Правка сохраняется отдельно по каждому языку:
+ * - RU — PATCH колонки сущности (/catalog/countries|periods|categories/:id);
+ *   у plate_type RU-колонки нет — PUT /api/i18n/content lang=ru (source=manual);
+ * - EN — PUT /api/i18n/content lang=en (source=manual; автоперевод manual
+ *   не перетирает). Поиск — общий по всем четырём справочникам.
  *
  * Поля по white-листу TRANSLATABLE_FIELDS: country→name, period→title,
  * plate_type→description, type_category→name (по одному полю на сущность).
- * У plate_type RU-описание (attrsJsonb.description — исходник EN) правится
- * в модалке типа (/admin/catalog → Типы → Правка); здесь — только переводы
- * (+ ручной ввод id).
  */
 definePageMeta({
   layout: 'admin',
@@ -47,15 +46,20 @@ const ENTITY_LABELS: Record<Entity, string> = {
 
 interface Row {
   entityId: number;
-  ru: string; // исходник (пусто — нет публичного источника)
-  /** Исходник можно править здесь (PATCH сущности): есть у стран/периодов/категорий. */
-  ruEditable: boolean;
-  /** Значение исходника при загрузке — для детекта изменения перед PATCH. */
+  ru: string; // RU-исходник (колонка сущности; plate_type — translation lang=ru)
+  /** Значение RU при загрузке — для детекта изменения и disabled кнопки сохранения. */
   ruInitial: string;
-  en: string; // текущий перевод (пусто — ещё не переведено)
+  en: string; // эффективный EN (перевод ?? базовый EN-источник)
+  /** Значение EN при загрузке — для детекта изменения. */
+  enInitial: string;
+  /** Только period: FK → country.id (фильтр по стране). */
+  countryId?: number;
 }
 
-/** Куда слать правку RU-исходника (колонка сущности; plate_type — см. шапку). */
+/** Порядок сущностей в глобальном поиске и на вкладках. */
+const ENTITY_ORDER: Entity[] = ['country', 'period', 'plate_type', 'type_category'];
+
+/** Куда слать правку RU-колонки; plate_type колонки не имеет → PUT lang=ru. */
 const RU_PATCH: Partial<Record<Entity, { path: (id: number) => string; field: string }>> = {
   country: { path: (id) => `/catalog/countries/${id}`, field: 'nameRu' },
   period: { path: (id) => `/catalog/periods/${id}`, field: 'titleRu' },
@@ -65,174 +69,206 @@ const RU_PATCH: Partial<Record<Entity, { path: (id: number) => string; field: st
 const api = useApi();
 
 const entity = ref<Entity>('country');
-const rows = ref<Row[]>([]);
+/** Загруженные справочники (content-full); null — ещё не загружен. */
+const loaded = ref<Record<Entity, Row[] | null>>({
+  country: null,
+  period: null,
+  plate_type: null,
+  type_category: null,
+});
 const loading = ref(true);
 const error = ref<string | null>(null);
 const saveMsg = ref<string | null>(null);
+/** Ключ `${entity}:${entityId}:ru|en` — какая строка/язык сейчас сохраняются. */
 const savingKey = ref<string | null>(null);
 
-// Для сущности period — выбор страны (периоды читаются через /catalog/countries/:slug).
+// Для сущности period — выбор страны (список также показывает имена стран в поиске).
 const countries = ref<Array<{ id: number; slug: string; nameRu: string | null }>>([]);
 const selectedCountrySlug = ref('');
 
-// Ручное добавление перевода (для plate_type без публичного списка RU).
-const manualId = ref('');
+// Глобальный поиск по всем четырём справочникам (по RU/EN-значениям).
+const search = ref('');
+/** Доподгрузка оставшихся справочников для поиска (однократно). */
+const searchFilling = ref(false);
 
-const loadTranslations = async (): Promise<Record<string, string>> => {
-  const res = await api.request<{ lang: string; count: number; translations: Record<string, string> }>(
-    '/i18n/content',
-    { params: { entity: entity.value, lang: 'en' } },
-  );
-  return res.translations ?? {};
+const loadEntity = async (e: Entity): Promise<void> => {
+  const res = await api.request<{
+    items: Array<{ entityId: number; ru: string | null; en: string | null; countryId?: number }>;
+  }>('/admin/i18n/content-full', { params: { entity: e } });
+  loaded.value[e] = res.items.map((it) => ({
+    entityId: it.entityId,
+    ru: it.ru ?? '',
+    ruInitial: it.ru ?? '',
+    en: it.en ?? '',
+    enInitial: it.en ?? '',
+    countryId: it.countryId,
+  }));
 };
 
-const loadRows = async () => {
+const loadCountries = async (): Promise<void> => {
+  const list = await api.request<Array<{ id: number; slug: string; nameRu: string | null }>>('/catalog/countries');
+  countries.value = list.map((c) => ({ id: c.id, slug: c.slug, nameRu: c.nameRu }));
+  if (!selectedCountrySlug.value && countries.value.length) {
+    selectedCountrySlug.value = countries.value[0].slug;
+  }
+};
+
+const loadRows = async (): Promise<void> => {
   loading.value = true;
   error.value = null;
   saveMsg.value = null;
   try {
-    const map = await loadTranslations();
-    const next: Row[] = [];
-
-    if (entity.value === 'country') {
-      const list = await api.request<Array<{ id: number; slug: string; nameRu: string | null }>>('/catalog/countries');
-      countries.value = list.map((c) => ({ id: c.id, slug: c.slug, nameRu: c.nameRu }));
-      if (!selectedCountrySlug.value && countries.value.length) {
-        selectedCountrySlug.value = countries.value[0].slug;
-      }
-      for (const c of list) {
-        next.push({
-          entityId: c.id,
-          ru: c.nameRu ?? '',
-          ruEditable: true,
-          ruInitial: c.nameRu ?? '',
-          en: map[`country:${c.id}:name`] ?? '',
-        });
-      }
-    } else if (entity.value === 'type_category') {
-      const list = await api.request<Array<{ id: number; slug: string; nameRu: string }>>('/catalog/categories');
-      for (const c of list) {
-        next.push({
-          entityId: c.id,
-          ru: c.nameRu,
-          ruEditable: true,
-          ruInitial: c.nameRu,
-          en: map[`type_category:${c.id}:name`] ?? '',
-        });
-      }
-    } else if (entity.value === 'period') {
-      if (!countries.value.length) {
-        const list = await api.request<Array<{ id: number; slug: string; nameRu: string | null }>>('/catalog/countries');
-        countries.value = list.map((c) => ({ id: c.id, slug: c.slug, nameRu: c.nameRu }));
-        if (!selectedCountrySlug.value && countries.value.length) {
-          selectedCountrySlug.value = countries.value[0].slug;
-        }
-      }
-      if (selectedCountrySlug.value) {
-        const detail = await api.request<{ periods: Array<{ id: number; titleRu: string | null }> }>(
-          `/catalog/countries/${encodeURIComponent(selectedCountrySlug.value)}`,
-        );
-        for (const p of detail.periods ?? []) {
-          next.push({
-            entityId: p.id,
-            ru: p.titleRu ?? '',
-            ruEditable: true,
-            ruInitial: p.titleRu ?? '',
-            en: map[`period:${p.id}:title`] ?? '',
-          });
-        }
-        // Плюс уже сохранённые переводы периодов других стран (RU-источник не загружен).
-        for (const [key, value] of Object.entries(map)) {
-          const parts = key.split(':');
-          if (parts[0] !== 'period' || parts[2] !== 'title') continue;
-          const pid = Number(parts[1]);
-          if (!next.some((r) => r.entityId === pid)) {
-            next.push({ entityId: pid, ru: '', ruEditable: false, ruInitial: '', en: value });
-          }
-        }
-      }
-    } else {
-      // plate_type: RU-описание (attrsJsonb.description) в публичном списке не
-      // отдаётся и правится в модалке типа — здесь показываем существующие переводы;
-      // новый можно добавить по id.
-      for (const [key, value] of Object.entries(map)) {
-        const parts = key.split(':');
-        if (parts[0] !== 'plate_type' || parts[2] !== 'description') continue;
-        next.push({ entityId: Number(parts[1]), ru: '', ruEditable: false, ruInitial: '', en: value });
-      }
-    }
-    next.sort((a, b) => a.entityId - b.entityId);
-    rows.value = next;
+    await loadEntity(entity.value);
   } catch (e) {
-    error.value = 'Не удалось загрузить переводы';
+    error.value = 'Не удалось загрузить контент справочников';
     console.error(e);
   } finally {
     loading.value = false;
   }
 };
 
-onMounted(loadRows);
-
-watch(entity, () => {
+onMounted(() => {
   void loadRows();
-});
-watch(selectedCountrySlug, () => {
-  if (entity.value === 'period') void loadRows();
+  void loadCountries().catch((e) => console.error(e));
 });
 
-const saveRow = async (row: Row) => {
-  const key = String(row.entityId);
-  savingKey.value = key;
+// Справочники кешируются в loaded: повторный выбор вкладки — без запроса.
+watch(entity, () => {
+  if (loaded.value[entity.value] === null) void loadRows();
+});
+
+// Глобальный поиск: при первом запросе догружаем оставшиеся справочники.
+const missingEntities = computed(() => ENTITY_ORDER.filter((e) => loaded.value[e] === null));
+watch(search, (q) => {
+  if (!q.trim() || !missingEntities.value.length || searchFilling.value) return;
+  searchFilling.value = true;
+  const missing = missingEntities.value;
+  Promise.all(missing.map((e) => loadEntity(e)))
+    .catch((e) => {
+      error.value = 'Не удалось загрузить справочники для поиска';
+      console.error(e);
+    })
+    .finally(() => {
+      searchFilling.value = false;
+    });
+});
+
+/** Кнопка RU: disabled без изменения; plate_type требует непустое значение (PUT lang=ru, MinLength 1). */
+const ruSaveDisabled = (ent: Entity, row: Row): boolean =>
+  row.ru === row.ruInitial || (ent === 'plate_type' && !row.ru.trim());
+
+/** Кнопка EN: disabled без изменения или при пустом значении (API требует ≥1 символа). */
+const enSaveDisabled = (row: Row): boolean => row.en === row.enInitial || !row.en.trim();
+
+const saveRu = async (ent: Entity, row: Row): Promise<void> => {
+  savingKey.value = `${ent}:${row.entityId}:ru`;
   error.value = null;
   saveMsg.value = null;
   try {
-    // RU-исходник (колонка сущности) — если менялся: PATCH справочника до перевода.
-    const ruPatch = RU_PATCH[entity.value];
-    let ruSaved = false;
-    if (ruPatch && row.ruEditable && row.ru !== row.ruInitial) {
+    const ruPatch = RU_PATCH[ent];
+    if (ruPatch) {
+      // RU-исходник = колонка сущности (публичные страницы читают её) — PATCH справочника.
       await api.request(ruPatch.path(row.entityId), {
         method: 'PATCH',
         body: { [ruPatch.field]: row.ru.trim() },
       });
-      ruSaved = true;
+    } else {
+      // plate_type: RU-колонки нет — RU-описание живёт в translation lang=ru
+      // (source=manual), как в модалке типа /admin/catalog.
+      await api.request('/i18n/content', {
+        method: 'PUT',
+        body: {
+          entity: ent,
+          entityId: row.entityId,
+          field: FIELD_BY_ENTITY[ent],
+          lang: 'ru',
+          value: row.ru.trim(),
+        },
+      });
     }
-    await api.request('/i18n/content', {
-      method: 'PUT',
-      body: {
-        entity: entity.value,
-        entityId: row.entityId,
-        field: FIELD_BY_ENTITY[entity.value],
-        value: row.en,
-      },
-    });
-    saveMsg.value =
-      (ruSaved ? `RU-исходник #${row.entityId} обновлён. ` : '') +
-      `Перевод #${row.entityId} сохранён (source=manual).`;
-    await loadRows();
+    row.ruInitial = row.ru;
+    saveMsg.value = `RU сохранён: ${ENTITY_LABELS[ent]} #${row.entityId}.`;
   } catch (e: any) {
-    error.value = e?.data?.message || 'Не удалось сохранить перевод';
+    error.value = e?.data?.message || 'Не удалось сохранить RU';
   } finally {
     savingKey.value = null;
   }
 };
 
-const addManual = async () => {
-  const id = Number(manualId.value.trim());
-  if (!Number.isInteger(id) || id < 1) {
-    error.value = 'Укажите числовой id сущности';
-    return;
+const saveEn = async (ent: Entity, row: Row): Promise<void> => {
+  savingKey.value = `${ent}:${row.entityId}:en`;
+  error.value = null;
+  saveMsg.value = null;
+  try {
+    await api.request('/i18n/content', {
+      method: 'PUT',
+      body: {
+        entity: ent,
+        entityId: row.entityId,
+        field: FIELD_BY_ENTITY[ent],
+        lang: 'en',
+        value: row.en.trim(),
+      },
+    });
+    row.enInitial = row.en;
+    saveMsg.value = `EN сохранён: ${ENTITY_LABELS[ent]} #${row.entityId} (source=manual).`;
+  } catch (e: any) {
+    error.value = e?.data?.message || 'Не удалось сохранить EN';
+  } finally {
+    savingKey.value = null;
   }
-  const existing = rows.value.find((r) => r.entityId === id);
-  if (existing) {
-    error.value = null;
-    saveMsg.value = null;
-    existing.en = '';
-    return;
-  }
-  rows.value.push({ entityId: id, ru: '', ruEditable: false, ruInitial: '', en: '' });
-  rows.value.sort((a, b) => a.entityId - b.entityId);
-  manualId.value = '';
 };
+
+// ── Отображение строк: текущая сущность или глобальный поиск ──────────
+
+const searchActive = computed(() => search.value.trim().length > 0);
+
+interface VisibleRow {
+  ent: Entity;
+  row: Row;
+}
+
+const matchesSearch = (row: Row, q: string): boolean =>
+  row.ru.toLowerCase().includes(q) || row.en.toLowerCase().includes(q);
+
+const visibleRows = computed<VisibleRow[]>(() => {
+  const q = search.value.trim().toLowerCase();
+  if (!q) {
+    const current = loaded.value[entity.value] ?? [];
+    const countryId =
+      entity.value === 'period'
+        ? countries.value.find((c) => c.slug === selectedCountrySlug.value)?.id
+        : undefined;
+    const filtered = countryId != null ? current.filter((r) => r.countryId === countryId) : current;
+    return filtered.map((row) => ({ ent: entity.value, row }));
+  }
+  // Поиск по всем четырём справочникам; группы идут в порядке ENTITY_ORDER.
+  const out: VisibleRow[] = [];
+  for (const e of ENTITY_ORDER) {
+    for (const row of loaded.value[e] ?? []) {
+      if (matchesSearch(row, q)) out.push({ ent: e, row });
+    }
+  }
+  return out;
+});
+
+/** Счётчики совпадений по сущностям — бейджи на вкладках (во время поиска). */
+const matchCounts = computed<Record<Entity, number>>(() => {
+  const out: Record<Entity, number> = { country: 0, period: 0, plate_type: 0, type_category: 0 };
+  if (!searchActive.value) return out;
+  const q = search.value.trim().toLowerCase();
+  for (const e of ENTITY_ORDER) {
+    out[e] = (loaded.value[e] ?? []).filter((row) => matchesSearch(row, q)).length;
+  }
+  return out;
+});
+
+/** Имя страны для строк периодов (колонка «Справочник» в результатах поиска). */
+const countryNameById = computed(() => {
+  const map = new Map<number, string>();
+  for (const c of countries.value) map.set(c.id, c.nameRu || c.slug);
+  return map;
+});
 
 // ── Таб «Интерфейс»: переопределения UI-строк (Бэклог №1) ────────────
 // Хранение: translation entity='ui' (field=dotted-ключ, source=manual); фронт
@@ -385,10 +421,12 @@ const resetUiRow = async (row: UiRow): Promise<void> => {
       Переводы
     </h1>
     <p class="mb-4 text-sm text-slate-700 dark:text-slate-300">
-      Две стороны строки: RU-исходник (колонки справочников — countries/periods/categories,
-      правятся здесь же) и EN-перевод (PUT /i18n/content, source=manual; автоперевод ручную
-      правку не перетирает; нет перевода — на фронте RU-fallback). RU-описание типов —
-      в модалке типа (/admin/catalog). Таб «Интерфейс» — надписи самого сайта (UI-строки).
+      Обе колонки предзаполнены: RU — исходник (колонки стран/периодов/категорий; RU-описание
+      типов — перевод lang=ru), EN — перевод или базовый EN-источник (страна→nameEn,
+      период→titleEn, категория→nameEn, тип→attrsJsonb.description). Любое значение правится
+      и сохраняется отдельно по языку (кнопки RU/EN в строке); EN пишется как source=manual —
+      автоперевод ручную правку не перетирает. Поиск общий по всем четырём справочникам.
+      Таб «Интерфейс» — надписи самого сайта (UI-строки).
     </p>
 
     <!-- Табы: контент справочников / строки интерфейса (Бэклог №1) -->
@@ -421,7 +459,7 @@ const resetUiRow = async (row: UiRow): Promise<void> => {
     </div>
 
     <div v-show="tab === 'content'">
-      <!-- Выбор сущности -->
+      <!-- Выбор сущности + общий поиск по всем справочникам -->
       <div class="mb-4 flex flex-wrap items-center gap-2">
         <button
           v-for="(label, key) in ENTITY_LABELS"
@@ -432,12 +470,17 @@ const resetUiRow = async (row: UiRow): Promise<void> => {
             : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'"
           @click="entity = key as Entity"
         >
-          {{ label }}
+          {{ label }}<span
+            v-if="searchActive"
+            class="ml-1 rounded-full bg-slate-200 px-1.5 text-[10px] font-normal dark:bg-slate-700"
+            :title="`Совпадений в справочнике: ${matchCounts[key as Entity]}`"
+          >{{ matchCounts[key as Entity] }}</span>
         </button>
         <select
-          v-if="entity === 'period' && countries.length"
+          v-if="entity === 'period' && countries.length && !searchActive"
           v-model="selectedCountrySlug"
           class="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          title="Фильтр периодов по стране (когда поиск пуст)"
         >
           <option
             v-for="c in countries"
@@ -447,6 +490,24 @@ const resetUiRow = async (row: UiRow): Promise<void> => {
             {{ c.nameRu || c.slug }}
           </option>
         </select>
+        <input
+          v-model="search"
+          type="search"
+          placeholder="Поиск по всем справочникам (RU/EN)…"
+          class="w-72 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-brand-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+        >
+        <span
+          v-if="searchFilling"
+          class="text-xs text-slate-400"
+        >
+          Загрузка справочников для поиска…
+        </span>
+        <span
+          v-else-if="searchActive"
+          class="text-xs text-slate-400"
+        >
+          Совпадений: {{ visibleRows.length }} — поиск идёт по всем четырём справочникам
+        </span>
       </div>
 
       <div
@@ -471,74 +532,87 @@ const resetUiRow = async (row: UiRow): Promise<void> => {
 
       <template v-else>
         <p
-          v-if="!rows.length"
+          v-if="!visibleRows.length"
           class="mb-4 rounded-2xl border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400"
         >
-          Записей нет{{ entity === 'plate_type' ? ' — добавьте id типа ниже' : '' }}.
+          {{ searchActive ? 'Ничего не найдено — измените запрос.' : 'Записей нет.' }}
         </p>
 
         <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-          <table class="w-full min-w-[640px] text-left text-sm">
+          <table class="w-full min-w-[760px] text-left text-sm">
             <thead class="border-b border-slate-200 text-xs text-slate-500 uppercase dark:border-slate-800 dark:text-slate-400">
               <tr>
+                <th
+                  v-if="searchActive"
+                  class="px-4 py-3"
+                >
+                  Справочник
+                </th>
                 <th class="px-4 py-3">
                   ID
                 </th>
                 <th class="px-4 py-3">
-                  RU (исходник, правится здесь)
+                  RU (исходник)
                 </th>
                 <th class="px-4 py-3">
-                  EN (перевод, поле «{{ FIELD_BY_ENTITY[entity] }}»)
+                  EN (перевод / базовый источник)
                 </th>
-                <th class="px-4 py-3" />
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
               <tr
-                v-for="row in rows"
-                :key="row.entityId"
+                v-for="{ ent, row } in visibleRows"
+                :key="`${ent}:${row.entityId}`"
               >
-                <td class="px-4 py-2 text-slate-500">
+                <td
+                  v-if="searchActive"
+                  class="px-4 py-2 align-top whitespace-nowrap text-slate-500 dark:text-slate-400"
+                >
+                  {{ ENTITY_LABELS[ent] }}
+                  <template v-if="ent === 'period' && row.countryId">
+                    · {{ countryNameById.get(row.countryId) ?? `#${row.countryId}` }}
+                  </template>
+                </td>
+                <td class="px-4 py-2 align-top text-slate-500">
                   #{{ row.entityId }}
                 </td>
-                <td class="max-w-56 px-4 py-2">
+                <td class="max-w-64 px-4 py-2 align-top">
                   <input
-                    v-if="row.ruEditable"
                     v-model="row.ru"
                     type="text"
                     maxlength="200"
                     class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm outline-none focus:border-brand-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                    title="RU-исходник: колонка сущности (публичные страницы читают её)"
+                    :title="ent === 'plate_type'
+                      ? 'RU-описание типа: translation lang=ru (source=manual)'
+                      : 'RU-исходник: колонка сущности (публичные страницы читают её)'"
                   >
-                  <span
-                    v-else-if="row.ru"
-                    class="block truncate text-slate-700 dark:text-slate-300"
-                    :title="row.ru"
-                  >{{ row.ru }}</span>
-                  <span
-                    v-else
-                    class="text-xs text-slate-300 dark:text-slate-600"
-                    :title="entity === 'plate_type'
-                      ? 'RU-описание типа правится в модалке типа: /admin/catalog → Типы → Правка'
-                      : 'RU-исходник не загружен (выберите страну для periods)'"
-                  >—</span>
+                  <button
+                    class="mt-1 rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-medium text-white hover:bg-slate-900 disabled:opacity-40 dark:bg-slate-200 dark:text-slate-900 dark:hover:bg-white"
+                    :disabled="ruSaveDisabled(ent, row) || savingKey === `${ent}:${row.entityId}:ru`"
+                    :title="ent === 'plate_type'
+                      ? 'Сохранить RU-описание типа (translation lang=ru)'
+                      : 'Сохранить RU-исходник (PATCH колонки сущности)'"
+                    @click="saveRu(ent, row)"
+                  >
+                    {{ savingKey === `${ent}:${row.entityId}:ru` ? 'Сохранение…' : 'Сохранить RU' }}
+                  </button>
                 </td>
-                <td class="px-4 py-2">
+                <td class="max-w-96 px-4 py-2 align-top">
                   <input
                     v-model="row.en"
                     type="text"
                     maxlength="2000"
                     class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm outline-none focus:border-brand-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    title="EN: перевод (source=manual) или базовый EN-источник; пустое значение сохранить нельзя (API требует ≥1 символа)"
                     placeholder="Английский перевод…"
                   >
-                </td>
-                <td class="px-4 py-2 whitespace-nowrap">
                   <button
-                    class="rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-700 disabled:opacity-50"
-                    :disabled="savingKey === String(row.entityId)"
-                    @click="saveRow(row)"
+                    class="mt-1 rounded-lg bg-brand-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-brand-700 disabled:opacity-40"
+                    :disabled="enSaveDisabled(row) || savingKey === `${ent}:${row.entityId}:en`"
+                    title="Сохранить EN-перевод (PUT /i18n/content, source=manual)"
+                    @click="saveEn(ent, row)"
                   >
-                    {{ savingKey === String(row.entityId) ? '…' : 'Сохранить' }}
+                    {{ savingKey === `${ent}:${row.entityId}:en` ? 'Сохранение…' : 'Сохранить EN' }}
                   </button>
                 </td>
               </tr>
@@ -546,25 +620,13 @@ const resetUiRow = async (row: UiRow): Promise<void> => {
           </table>
         </div>
 
-        <!-- Ручное добавление строки (plate_type и другие без публичного списка) -->
-        <div class="mt-4 flex items-center gap-2">
-          <input
-            v-model="manualId"
-            type="number"
-            min="1"
-            placeholder="ID сущности"
-            class="w-36 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-          >
-          <button
-            class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-            @click="addManual"
-          >
-            Добавить строку
-          </button>
-          <span class="text-xs text-slate-400">
-            Для типов номер Description хранится в attrsJsonb и в публичном списке не отображается.
-          </span>
-        </div>
+        <p class="mt-3 text-xs text-slate-400">
+          RU стран/периодов/категорий — колонка сущности (сохраняется PATCH'ом, его читают
+          публичные страницы); RU-описание типов — translation lang=ru. EN — перевод
+          (source=manual; автоперевод ручную правку не перетирает) либо базовый EN-источник
+          (страна→nameEn, период→titleEn, категория→nameEn, тип→attrsJsonb.description).
+          Кнопки сохранения активны при изменении значения; пустой EN сохранить нельзя.
+        </p>
       </template>
     </div>
 

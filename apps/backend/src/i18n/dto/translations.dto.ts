@@ -1,6 +1,7 @@
 import { IsIn, IsInt, IsOptional, IsString, MaxLength, Min, MinLength, ValidateIf } from 'class-validator';
 import { Type } from 'class-transformer';
 import { TRANSLATABLE_ENTITIES, type TranslatableEntity } from '../translation.service';
+import { CONTENT_ENTITIES, type ContentEntity } from '../content-full.service';
 
 /** GET /api/i18n/content — пакетное чтение переводов для фронта (задача 10 п.3). */
 export class GetTranslationsQueryDto {
@@ -19,6 +20,21 @@ export class GetTranslationsQueryDto {
   @IsString()
   @MaxLength(4000)
   ids?: string;
+}
+
+/**
+ * GET /api/admin/i18n/content-full — предзаполнение вкладки «Контент справочников»
+ * /admin/i18n (задача A1): все записи сущности с RU-исходником и эффективным EN.
+ */
+export class GetContentFullQueryDto {
+  /** Сущность справочника; 'ui' не входит (отдельная вкладка «Интерфейс»). */
+  @IsIn(CONTENT_ENTITIES)
+  entity: ContentEntity;
+
+  /** Язык-акцент запроса (строка содержит обе колонки); по умолчанию en. */
+  @IsOptional()
+  @IsIn(['ru', 'en'])
+  lang?: string;
 }
 
 /** PUT /api/i18n/content — ручная правка перевода админом (source=manual). */

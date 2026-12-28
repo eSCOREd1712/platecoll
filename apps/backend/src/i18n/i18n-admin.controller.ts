@@ -1,8 +1,9 @@
-import { Body, Controller, Put, Request, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Put, Query, Request, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AdminGuard } from '../auth/admin.guard';
 import { TranslationService } from './translation.service';
-import { UpsertTranslationDto } from './dto/translations.dto';
+import { ContentFullService } from './content-full.service';
+import { GetContentFullQueryDto, UpsertTranslationDto } from './dto/translations.dto';
 import { AuditService } from '../audit/audit.service';
 
 /**
@@ -32,5 +33,23 @@ export class I18nAdminController {
       lang: dto.lang,
     });
     return result;
+  }
+}
+
+/**
+ * Чтение предзаполнения вкладки «Контент справочников» /admin/i18n (задача A1):
+ * admin-only GET /api/admin/i18n/content-full?entity=X — все записи сущности
+ * с RU-исходником (колонка) и эффективным EN (перевод ?? базовый EN-источник).
+ * Только чтение — правки идут через PUT /api/i18n/content (I18nAdminController).
+ */
+@Controller('admin/i18n')
+@UseGuards(JwtAuthGuard, AdminGuard)
+export class I18nAdminContentController {
+  constructor(private readonly contentFull: ContentFullService) {}
+
+  @Get('content-full')
+  async getContentFull(@Query() query: GetContentFullQueryDto) {
+    const items = await this.contentFull.getContentFull(query.entity);
+    return { entity: query.entity, lang: query.lang || 'en', count: items.length, items };
   }
 }

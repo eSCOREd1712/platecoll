@@ -1,13 +1,18 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { TranslationEntity } from './entities/translation.entity';
+import { CountryEntity } from '../catalog/entities/country.entity';
+import { PeriodEntity } from '../catalog/entities/period.entity';
+import { PlateTypeEntity } from '../catalog/entities/plate-type.entity';
+import { TypeCategoryEntity } from '../catalog/entities/type-category.entity';
 import { TranslationService } from './translation.service';
+import { ContentFullService } from './content-full.service';
 import {
   LibreTranslateProvider,
   TRANSLATION_PROVIDER,
 } from './translation.provider';
 import { I18nController } from './i18n.controller';
-import { I18nAdminController } from './i18n-admin.controller';
+import { I18nAdminController, I18nAdminContentController } from './i18n-admin.controller';
 import { AuditModule } from '../audit/audit.module';
 
 /**
@@ -21,13 +26,22 @@ import { AuditModule } from '../audit/audit.module';
  */
 @Module({
   imports: [
-    TypeOrmModule.forFeature([TranslationEntity]),
+    // Справочники (страны/периоды/типы/категории) — для content-full (задача A1):
+    // RU-исходник берётся из их колонок, EN — translation ?? базовый EN-источник.
+    TypeOrmModule.forFeature([
+      TranslationEntity,
+      CountryEntity,
+      PeriodEntity,
+      PlateTypeEntity,
+      TypeCategoryEntity,
+    ]),
     // AuditService — аудит ручных правок переводов (фикс дуальной проверки 12).
     AuditModule,
   ],
-  controllers: [I18nController, I18nAdminController],
+  controllers: [I18nController, I18nAdminController, I18nAdminContentController],
   providers: [
     TranslationService,
+    ContentFullService,
     { provide: TRANSLATION_PROVIDER, useClass: LibreTranslateProvider },
   ],
   exports: [TranslationService],
