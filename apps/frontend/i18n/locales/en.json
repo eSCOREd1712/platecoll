@@ -63,7 +63,14 @@
     "filterRarityTo": "Rarity to",
     "filterAny": "Any",
     "applyFilters": "Show",
-    "resetFilters": "Reset"
+    "resetFilters": "Reset",
+    "treeTitle": "Catalog sections",
+    "searchTitle": "Search",
+    "searchPlaceholder": "Search plates (region, type)…",
+    "searchBtn": "Search",
+    "jumpTitle": "Go to country",
+    "jumpPlaceholder": "Start typing a country…",
+    "noMatches": "No matches"
   },
   "forms": {
     "rect": "Rectangular",

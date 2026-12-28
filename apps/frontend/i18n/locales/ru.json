@@ -63,7 +63,14 @@
     "filterRarityTo": "Редкость до",
     "filterAny": "Любая",
     "applyFilters": "Показать",
-    "resetFilters": "Сбросить"
+    "resetFilters": "Сбросить",
+    "treeTitle": "Разделы каталога",
+    "searchTitle": "Поиск",
+    "searchPlaceholder": "Поиск по номерам (регион, тип)…",
+    "searchBtn": "Найти",
+    "jumpTitle": "Перейти к стране",
+    "jumpPlaceholder": "Начните вводить страну…",
+    "noMatches": "Ничего не найдено"
   },
   "forms": {
     "rect": "Прямоугольная",

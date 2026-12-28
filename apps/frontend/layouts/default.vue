@@ -22,6 +22,7 @@ import LanguageSwitch from '~/components/LanguageSwitch.vue';
  */
 const { isAuthenticated, logout } = useAuth();
 const { title, subtitle } = useBranding();
+const route = useRoute();
 // Двухцветный бренд (Manrope): «Plate» bold + «coll» violet. Если branding-титул
 // начинается с «Plate» — делим на две части, иначе рендерим титул целиком как раньше.
 const brandParts = computed(() => {
@@ -30,6 +31,12 @@ const brandParts = computed(() => {
 });
 // Локале-путь для внутренних переходов (ru — без префикса, en — /en/**).
 const localePath = useLocalePath();
+// Сайдбары каталога (дерево иерархии + поиск) — внутри /catalog/** и на
+// страницах типов /plates/** (префикс локали /en отрезаем при сравнении).
+const isCatalogRoute = computed(() => {
+  const p = route.path.replace(/^\/[a-z]{2}(?=\/)/, '');
+  return p === '/catalog' || p.startsWith('/catalog/') || p.startsWith('/plates/');
+});
 </script>
 
 <template>
@@ -153,8 +160,31 @@ const localePath = useLocalePath();
       </div>
     </header>
 
-    <main class="mx-auto flex min-h-[calc(100vh-88px)] max-w-7xl flex-col">
-      <slot />
+    <main
+      class="mx-auto flex min-h-[calc(100vh-88px)] flex-col"
+      :class="isCatalogRoute ? 'max-w-[1700px]' : 'max-w-7xl'"
+    >
+      <!-- Каталог: сайдбары — иерархия слева, окна поиска справа.
+           На узких экранах сайдбары скрыты (мобильный UX прежний). -->
+      <div
+        v-if="isCatalogRoute"
+        class="mx-auto flex w-full max-w-[1700px] flex-1 items-start gap-6 lg:px-6"
+      >
+        <aside
+          class="sticky top-24 hidden max-h-[calc(100dvh-7rem)] w-64 shrink-0 overflow-y-auto rounded-2xl border border-slate-200/80 bg-white/80 p-3 backdrop-blur-sm lg:block dark:border-slate-800 dark:bg-slate-900/80"
+        >
+          <CatalogTree />
+        </aside>
+        <div class="min-w-0 flex-1">
+          <slot />
+        </div>
+        <aside
+          class="sticky top-24 hidden max-h-[calc(100dvh-7rem)] w-72 shrink-0 overflow-y-auto xl:block"
+        >
+          <CatalogSearch />
+        </aside>
+      </div>
+      <slot v-else />
     </main>
   </div>
 </template>
