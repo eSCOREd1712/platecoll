@@ -396,6 +396,30 @@ const typeAttrsRaw = ref<Record<string, unknown> | null>(null);
 const typeInitialYears = ref<{ from: number | null; to: number | null }>({ from: null, to: null });
 const typeInitialDescRu = ref('');
 
+// Фото типа в модалке правки (задача A4): эталон из БД + URL источника из
+// манифеста photo-availability.json (GET /catalog/types/:slug/photos).
+interface TypePhotos {
+  slug: string;
+  sourceRef: string | null;
+  referenceFileId: number | null;
+  referenceUrl: string | null;
+  manifestPhotoUrl: string | null;
+}
+const typePhotos = ref<TypePhotos | null>(null);
+const typePhotosLoading = ref(false);
+
+const loadTypePhotos = async (slug: string) => {
+  typePhotos.value = null;
+  typePhotosLoading.value = true;
+  try {
+    typePhotos.value = await api.request<TypePhotos>(`/catalog/types/${encodeURIComponent(slug)}/photos`);
+  } catch {
+    typePhotos.value = null; // без фото-секции модалка работает как раньше
+  } finally {
+    typePhotosLoading.value = false;
+  }
+};
+
 /** attrsJsonb приходит объектом (PG jsonb) или строкой JSON (SQLite simple-json). */
 function parseTypeAttrs(raw: unknown): Record<string, unknown> {
   let value = raw;
@@ -454,6 +478,7 @@ const openTypeCreate = () => {
     yearTo: '',
   };
   typeAttrsRaw.value = null;
+  typePhotos.value = null;
   showTypeForm.value = true;
 };
 
@@ -480,6 +505,7 @@ const openTypeEdit = (t: TypeItem) => {
   typeInitialDescRu.value = '';
   showTypeForm.value = true;
   void loadTypeEditDetails(t);
+  void loadTypePhotos(t.slug);
 };
 
 /** Дозагрузка модалки правки: regionEn + attrsJsonb.description (EN) и RU-перевод. */
@@ -1402,6 +1428,65 @@ onMounted(() => {
                 @change="onReferencePicked"
               >
             </div>
+          </div>
+          <!-- Задача A4: все известные фото типа (эталон БД + манифест источника). -->
+          <div
+            v-if="editingTypeId != null"
+            class="sm:col-span-3"
+          >
+            <label class="mb-1 block text-xs font-medium text-slate-500">Фото (известные ссылки)</label>
+            <div
+              v-if="typePhotosLoading"
+              class="text-sm text-slate-400"
+            >
+              Загрузка…
+            </div>
+            <template v-else-if="typePhotos && (typePhotos.referenceUrl || typePhotos.manifestPhotoUrl)">
+              <ul class="space-y-2">
+                <li
+                  v-if="typePhotos.referenceUrl"
+                  class="flex items-center gap-3"
+                >
+                  <img
+                    :src="typePhotos.referenceUrl"
+                    alt="Эталон типа"
+                    class="h-12 w-16 shrink-0 rounded object-cover"
+                    loading="lazy"
+                  >
+                  <a
+                    :href="typePhotos.referenceUrl"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="truncate font-mono text-xs text-brand-700 hover:underline dark:text-brand-300"
+                  >{{ typePhotos.referenceUrl }}</a>
+                  <span class="shrink-0 text-[10px] text-slate-400 uppercase">эталон · БД</span>
+                </li>
+                <li
+                  v-if="typePhotos.manifestPhotoUrl"
+                  class="flex items-center gap-3"
+                >
+                  <a
+                    :href="typePhotos.manifestPhotoUrl"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="truncate font-mono text-xs text-brand-700 hover:underline dark:text-brand-300"
+                  >{{ typePhotos.manifestPhotoUrl }}</a>
+                  <span class="shrink-0 text-[10px] text-slate-400 uppercase">источник WLP</span>
+                </li>
+              </ul>
+              <p
+                v-if="typePhotos.manifestPhotoUrl && typeForm.referenceFileId == null"
+                class="mt-2 text-xs text-amber-600 dark:text-amber-400"
+              >
+                Внешний URL пока не привязывается как эталон (загрузка фото в хранилище — задача 21 после MinIO): загрузите файл кнопкой выше.
+              </p>
+            </template>
+            <p
+              v-else
+              class="text-sm text-slate-400"
+            >
+              Известных фото нет.
+            </p>
           </div>
         </div>
         <div class="mt-4 flex gap-2">

@@ -60,6 +60,14 @@ function readManifestFile(filePath: string): PhotoManifest | null {
 }
 
 /**
+ * Чтение манифеста для запросов (фото-ссылки типа в админке, задача A4);
+ * путь по умолчанию = photoManifestPath(). Нет файла / битый JSON → null.
+ */
+export function readPhotoManifest(filePath?: string): PhotoManifest | null {
+  return readManifestFile(filePath ?? photoManifestPath());
+}
+
+/**
  * Дописать записи в манифест: merge по typeRef (новая запись перекрывает старую,
  * порядок — по первому появлению), generatedAt обновляется. Бросает при ошибке
  * записи — вызывающий решает судьбу джобы (у нас: логируем, джобу не роняем).

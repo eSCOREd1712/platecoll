@@ -9,6 +9,7 @@ import { CollectionInstanceEntity } from '../collections/entities/collection-ins
 import { UserEntity } from '../users/entities/user.entity';
 import { FileEntity } from '../files/entities/file.entity';
 import { buildTypeFilters } from './type-filters';
+import { readPhotoManifest } from '../import/photo-manifest';
 import { CONTINENTS, mergeContinentCounts, type ContinentEntry } from './continent-meta';
 import { TypeFilterQueryDto } from './dto/type-filter.dto';
 
@@ -27,6 +28,21 @@ export interface PlateTypeListItem {
   /** Страна через период (задача 15: страна/период мелко на карточках списков). */
   country: { slug: string; nameRu: string | null; nameEn: string | null } | null;
   period: { titleRu: string | null; titleEn: string | null; fromYear: number | null; toYear: number | null };
+}
+
+/**
+ * Ответ GET /api/catalog/types/:slug/photos (задача A4): все известные фото типа.
+ * Только реальные URL — из привязки БД и манифеста photo-availability.json.
+ */
+export interface TypePhotosResponse {
+  slug: string;
+  /** sourceRef типа (= ключ typeRef в манифесте); null — не импортный тип. */
+  sourceRef: string | null;
+  referenceFileId: number | null;
+  /** Публичный стрим эталона /api/catalog/types/:slug/reference; null если эталон не привязан или файл утерян. */
+  referenceUrl: string | null;
+  /** photoUrl из data/photo-availability.json по sourceRef; null если совпадений нет / манифеста нет. */
+  manifestPhotoUrl: string | null;
 }
 
 /**
@@ -482,6 +498,46 @@ export class CatalogService {
       throw new NotFoundException(`Для типа "${slug}" эталонное фото не привязано`);
     }
     return String(row.fileKey);
+  }
+
+  /**
+   * Задача A4 (admin GET /api/catalog/types/:slug/photos): все известные фото типа.
+   * Эталон — из plate_type.reference_file_id (стримится публичным reference-роутом);
+   * источник — photoUrl манифеста data/photo-availability.json, ключ которого равен
+   * sourceRef типа (формат <pageUrl>#<anchor>, см. import/photo-manifest.ts).
+   * Ничего не достраивается: нет привязки/совпадения → null.
+   */
+  async getTypePhotos(slug: string): Promise<TypePhotosResponse> {
+    const row = await this.plateTypes
+      .createQueryBuilder('t')
+      .leftJoin(FileEntity, 'f', 'f.id = t.referenceFileId')
+      .select('t.id', 'id')
+      .addSelect('t.slug', 'slug')
+      .addSelect('t.sourceRef', 'sourceRef')
+      .addSelect('t.referenceFileId', 'referenceFileId')
+      .addSelect('f.fileKey', 'fileKey')
+      .where('t.slug = :slug', { slug })
+      .getRawOne();
+    if (!row) throw new NotFoundException(`Тип "${slug}" не найден`);
+
+    const sourceRef = row.sourceRef == null ? null : String(row.sourceRef);
+    // Манифест вне git и его дописывает импорт — читаем свежим, без кэша.
+    let manifestPhotoUrl: string | null = null;
+    if (sourceRef) {
+      const entry = readPhotoManifest()?.entries.find((e) => e.typeRef === sourceRef);
+      manifestPhotoUrl = entry ? entry.photoUrl : null;
+    }
+
+    return {
+      slug: String(row.slug),
+      sourceRef,
+      referenceFileId: row.referenceFileId == null ? null : Number(row.referenceFileId),
+      referenceUrl:
+        row.fileKey == null
+          ? null
+          : `/api/catalog/types/${encodeURIComponent(String(row.slug))}/reference`,
+      manifestPhotoUrl,
+    };
   }
 
   /** Общий список select-полей для getTypes/getPeriod. */

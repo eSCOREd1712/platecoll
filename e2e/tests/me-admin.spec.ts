@@ -25,6 +25,10 @@ const sqlite3 = require('sqlite3') as typeof import('sqlite3');
 const DB_PATH = process.env.DB_SQLITE_PATH
   ? path.resolve(process.cwd(), process.env.DB_SQLITE_PATH)
   : path.resolve(process.cwd(), 'apps/backend/data/database.sqlite');
+// Манифест фото (задача A4): тот же env/путь, что и на бэкенде (photoManifestPath()).
+const PHOTO_MANIFEST_PATH = process.env.PHOTO_MANIFEST_PATH
+  ? path.resolve(process.cwd(), process.env.PHOTO_MANIFEST_PATH)
+  : path.resolve(process.cwd(), 'apps/backend/data/photo-availability.json');
 // Outbox console-транспорта mailer (apps/backend/data/outbox) — для проверки
 // активационного письма при admin-создании юзера (как в rarity.spec.ts).
 const OUTBOX_DIR = process.env.MAIL_OUTBOX_DIR
@@ -809,6 +813,49 @@ test.describe('задача 12: ЛК + админка', () => {
     expect(
       await statusOf(axios.post(`${API_URL}/catalog/categories`, { nameRu: 'x' })),
     ).toBe(401);
+  });
+
+  test('Админ: GET /catalog/types/:slug/photos — эталон БД + URL манифеста (задача A4)', async () => {
+    const local = await createCatalogChain('photos');
+    try {
+      const h = await adminHeaders();
+      const url = (slug: string) => `${API_URL}/catalog/types/${encodeURIComponent(slug)}/photos`;
+
+      // Новый тип без эталона и sourceRef — пустой, но валидный ответ.
+      const empty = await axios.get(url(local.typeSlug!), h);
+      expect(empty.status).toBe(200);
+      expect(empty.data.referenceUrl).toBeNull();
+      expect(empty.data.manifestPhotoUrl).toBeNull();
+
+      // Доступ: анонимус → 401, неизвестный slug → 404.
+      expect(await statusOf(axios.get(url(local.typeSlug!)))).toBe(401);
+      expect(await statusOf(axios.get(url(`nope-${uniq}`), h))).toBe(404);
+
+      // sourceRef из манифеста → manifestPhotoUrl (только реальный URL из файла).
+      let entries: Array<{ typeRef: string; photoUrl: string }> = [];
+      try {
+        const manifest = JSON.parse(fs.readFileSync(PHOTO_MANIFEST_PATH, 'utf8'));
+        entries = Array.isArray(manifest.entries) ? manifest.entries : [];
+      } catch {
+        /* нет манифеста в среде — проверяем только ветку null */
+      }
+      if (entries.length) {
+        const entry = entries[0];
+        await axios.patch(`${API_URL}/catalog/types/${local.typeId}`, { sourceRef: entry.typeRef }, h);
+        const matched = await axios.get(url(local.typeSlug!), h);
+        expect(matched.data.sourceRef).toBe(entry.typeRef);
+        expect(matched.data.manifestPhotoUrl).toBe(entry.photoUrl);
+      }
+
+      // Эталон: file-запись + PATCH referenceFileId → referenceUrl на публичный стрим.
+      const [fileId] = await insertPhotoFileIds(1, 'photos-ref');
+      await axios.patch(`${API_URL}/catalog/types/${local.typeId}`, { referenceFileId: fileId }, h);
+      const withRef = await axios.get(url(local.typeSlug!), h);
+      expect(withRef.data.referenceFileId).toBe(fileId);
+      expect(withRef.data.referenceUrl).toBe(`/api/catalog/types/${encodeURIComponent(local.typeSlug!)}/reference`);
+    } finally {
+      await cleanupCatalog(local);
+    }
   });
 
   // ── SSR-стиль ─────────────────────────────────────────────────────

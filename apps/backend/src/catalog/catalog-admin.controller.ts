@@ -12,6 +12,7 @@ import {
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AdminGuard } from '../auth/admin.guard';
 import { CatalogAdminService } from './catalog-admin.service';
+import { CatalogService } from './catalog.service';
 import { CreateCountryDto, UpdateCountryDto } from './dto/country.dto';
 import { CreatePeriodDto, UpdatePeriodDto } from './dto/period.dto';
 import {
@@ -43,7 +44,10 @@ interface AdminRequest {
 @Controller('catalog')
 @UseGuards(JwtAuthGuard, AdminGuard)
 export class CatalogAdminController {
-  constructor(private readonly admin: CatalogAdminService) {}
+  constructor(
+    private readonly admin: CatalogAdminService,
+    private readonly catalog: CatalogService,
+  ) {}
 
   // ---- Страны ----
 
@@ -116,6 +120,16 @@ export class CatalogAdminController {
   @Post('types/:id/rarity')
   setRarity(@Param('id') id: string, @Body() dto: SetRarityDto, @Request() req: AdminRequest) {
     return this.admin.setRarity(parseInt(id, 10), dto.rarity, req.user.id);
+  }
+
+  /**
+   * Задача A4: все известные фото типа — эталон из БД (referenceUrl на публичный
+   * стрим /catalog/types/:slug/reference) + photoUrl манифеста по sourceRef.
+   * Только реальные URL; привязка внешнего URL как эталона — задача 21 (MinIO).
+   */
+  @Get('types/:slug/photos')
+  getTypePhotos(@Param('slug') slug: string) {
+    return this.catalog.getTypePhotos(slug);
   }
 
   // ---- Категории типы ----

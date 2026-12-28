@@ -1,3 +1,6 @@
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { describe, expect, it, vi } from 'vitest';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
@@ -341,6 +344,89 @@ describe('CatalogService.getReferenceFileKey (публичный эталон, �
     });
     const svc = new CatalogService(mockRepo(), mockRepo(), plateTypes, mockRepo(), mockRepo());
     await expect(svc.getReferenceFileKey('t-1')).resolves.toBe('uploads/ref-1.png');
+  });
+});
+
+/** Временный манифест photo-availability.json для тестов getTypePhotos (задача A4). */
+function tempManifestPath(entries: Array<{ typeRef: string; photoUrl: string }>): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'photo-manifest-'));
+  const file = path.join(dir, 'photo-availability.json');
+  fs.writeFileSync(file, JSON.stringify({ generatedAt: new Date().toISOString(), entries }), 'utf8');
+  return file;
+}
+
+describe('CatalogService.getTypePhotos (admin фото-ссылки типа, задача A4)', () => {
+  // Модалка модалкой, а сервис — с QB-моком plate_type (3-й аргумент ctor).
+  function photosService(rawOne: Record<string, unknown> | null) {
+    const plateTypes = mockRepo({ createQueryBuilder: vi.fn(() => mockQb({ rawOne: rawOne ?? undefined })) });
+    return new CatalogService(mockRepo(), mockRepo(), plateTypes, mockRepo(), mockRepo());
+  }
+
+  const PHOTO_ROW = {
+    id: 5, slug: 't-1', sourceRef: null, referenceFileId: null, fileKey: null,
+  };
+
+  it('тип не найден → 404', async () => {
+    const svc = photosService(null);
+    await expect(svc.getTypePhotos('nowhere')).rejects.toThrow(NotFoundException);
+  });
+
+  it('без эталона и без sourceRef → все URL null (манифест не читается)', async () => {
+    vi.stubEnv('PHOTO_MANIFEST_PATH', path.join(os.tmpdir(), 'definitely-missing-photo-manifest.json'));
+    try {
+      const svc = photosService({ ...PHOTO_ROW });
+      await expect(svc.getTypePhotos('t-1')).resolves.toEqual({
+        slug: 't-1',
+        sourceRef: null,
+        referenceFileId: null,
+        referenceUrl: null,
+        manifestPhotoUrl: null,
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('sourceRef есть, но манифеста нет (битый путь) → manifestPhotoUrl null, без падения', async () => {
+    vi.stubEnv('PHOTO_MANIFEST_PATH', path.join(os.tmpdir(), 'definitely-missing-photo-manifest.json'));
+    try {
+      const svc = photosService({ ...PHOTO_ROW, sourceRef: 'http://www.worldlicenseplates.com/world/X.html#A' });
+      const res = await svc.getTypePhotos('t-1');
+      expect(res.sourceRef).toBe('http://www.worldlicenseplates.com/world/X.html#A');
+      expect(res.manifestPhotoUrl).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('манифест с записью по sourceRef → manifestPhotoUrl = photoUrl (точное совпадение ключа)', async () => {
+    const ref = 'http://www.worldlicenseplates.com/world/AT_BAH2.html#AB';
+    vi.stubEnv('PHOTO_MANIFEST_PATH', tempManifestPath([
+      { typeRef: 'http://other.example/page.html#ZZ', photoUrl: 'http://other.example/zz.jpg' },
+      { typeRef: ref, photoUrl: 'http://www.worldlicenseplates.com/jpglps/AT_BSAB_GI.jpg' },
+    ]));
+    try {
+      const svc = photosService({ ...PHOTO_ROW, sourceRef: ref });
+      const res = await svc.getTypePhotos('t-1');
+      expect(res.manifestPhotoUrl).toBe('http://www.worldlicenseplates.com/jpglps/AT_BSAB_GI.jpg');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('эталон привязан (fileKey) → referenceUrl на публичный стрим, referenceFileId числом', async () => {
+    const svc = photosService({ ...PHOTO_ROW, referenceFileId: '42', fileKey: 'uploads/ref-1.png' });
+    const res = await svc.getTypePhotos('t-1');
+    expect(res.referenceFileId).toBe(42);
+    expect(res.referenceUrl).toBe('/api/catalog/types/t-1/reference');
+    expect(res.manifestPhotoUrl).toBeNull();
+  });
+
+  it('referenceFileId есть, но запись файла утеряна (fileKey null) → referenceUrl null', async () => {
+    const svc = photosService({ ...PHOTO_ROW, referenceFileId: 42, fileKey: null });
+    const res = await svc.getTypePhotos('t-1');
+    expect(res.referenceFileId).toBe(42);
+    expect(res.referenceUrl).toBeNull();
   });
 });
 
