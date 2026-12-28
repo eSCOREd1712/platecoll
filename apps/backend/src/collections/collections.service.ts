@@ -74,7 +74,11 @@ export class CollectionsService {
 
   async create(dto: CreateInstanceDto, userId: number): Promise<CollectionInstanceEntity & { photoFileIds: number[] }> {
     const status: InstanceStatus = dto.status ?? 'in_collection';
-    await this.assertPhotosValid(dto.photoFileIds);
+    const photoIds = dto.photoFileIds ?? [];
+    // «Хочу» — желание, физической пластинки нет: 0 фото допустимо (решение пользователя 2026-12-28).
+    if (status !== 'want' || photoIds.length > 0) {
+      await this.assertPhotosValid(photoIds);
+    }
     this.assertPriceRules(dto.priceRub, null, status);
     if (status === 'in_collection') {
       await this.assertUniqueInCollection(dto.plateTypeId, dto.number);
@@ -89,7 +93,7 @@ export class CollectionsService {
         comment: dto.comment ?? null,
       }),
     );
-    await this.replacePhotos(saved.id, dto.photoFileIds);
+    if (photoIds.length > 0) await this.replacePhotos(saved.id, photoIds);
     await this.audit.log(userId, 'create', 'collection_instance', saved.id, {
       plateTypeId: dto.plateTypeId,
       number: dto.number,
@@ -97,13 +101,13 @@ export class CollectionsService {
     });
     // Задача 09: пересчёт только если затронут состав владельцев in_collection.
     if (status === 'in_collection') this.rarity.scheduleRecount(dto.plateTypeId);
-    return Object.assign(saved, { photoFileIds: [...dto.photoFileIds] });
+    return Object.assign(saved, { photoFileIds: [...photoIds] });
   }
 
   async update(id: number, dto: UpdateInstanceDto, userId: number): Promise<CollectionInstanceEntity & { photoFileIds: number[] }> {
     const instance = await this.mustOwn(id, userId);
     // Фото валидируем ДО любых мутаций: невалидные фото → 400 без побочных эффектов.
-    if (dto.photoFileIds != null) {
+    if (dto.photoFileIds != null && dto.photoFileIds.length > 0) {
       await this.assertPhotosValid(dto.photoFileIds);
     }
     const nextStatus = dto.status ?? instance.status;
@@ -114,8 +118,13 @@ export class CollectionsService {
     const saved = await this.saveInstance(instance);
     let photoFileIds: number[];
     if (dto.photoFileIds != null) {
-      await this.replacePhotos(id, dto.photoFileIds);
-      photoFileIds = [...dto.photoFileIds];
+      if (dto.photoFileIds.length === 0 && nextStatus === 'want') {
+        await this.photos.delete({ instanceId: id });
+        photoFileIds = [];
+      } else {
+        await this.replacePhotos(id, dto.photoFileIds);
+        photoFileIds = [...dto.photoFileIds];
+      }
     } else {
       const existing = await this.photos.find({ where: { instanceId: id } });
       photoFileIds = existing.map((p) => p.fileId);

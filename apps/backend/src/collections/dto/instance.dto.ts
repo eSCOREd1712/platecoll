@@ -47,12 +47,15 @@ export class CreateInstanceDto {
   @MaxLength(2000)
   comment?: string | null;
 
-  /** file.id из POST /api/files; 1–2 шт., jpg/png/webp (валидирует сервис). */
+  /**
+   * file.id из POST /api/files; для in_collection/for_exchange/for_sale — 1–2 шт.
+   * (валидирует сервис); для want — допустимо 0 (желание без фото).
+   */
   @IsArray()
-  @ArrayMinSize(1)
   @ArrayMaxSize(2)
   @IsInt({ each: true })
-  photoFileIds: number[];
+  @IsOptional()
+  photoFileIds?: number[];
 }
 
 export class UpdateInstanceDto {
