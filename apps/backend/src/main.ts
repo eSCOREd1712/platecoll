@@ -7,6 +7,7 @@ import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { ensureDatabaseExists } from './database/ensure-database';
 import { buildHelmetOptions, permissionsPolicyMiddleware } from './security-headers';
+import { TRUST_PROXY } from './trust-proxy';
 import { MulterLimitFilter } from './files/multer-error.filter';
 
 /**
@@ -44,10 +45,12 @@ async function bootstrap() {
   // Cookie-parser — нужен для чтения httpOnly auth_token в JwtAuthGuard.
   app.use(cookieParser());
 
-  // Задача 19 (S5 + заголовки): реальный IP клиента за nginx (троттлер),
-  // скрыть X-Powered-By, security-заголовки CSP/helmet на API.
-  // Фронт (Nuxt SSR) — заголовки в задаче 14/11 (см. TODO в nuxt.config.ts).
-  app.set('trust proxy', 1);
+  // ponytail-audit 2026-12-28 (п.1): req.ip за цепочкой nginx-proxy → edge →
+  // Nitro → backend — политика 'uniquelocal' (доверенные все приватные хопы
+  // docker-сети; req.ip = первый недоверенный XFF = реальный клиент от edge).
+  // подробнее — src/trust-proxy.ts. Задача 19 (S5): скрыть X-Powered-By,
+  // security-заголовки CSP/helmet на API; на SSR-страницах — nuxt.config routeRules.
+  app.set('trust proxy', TRUST_PROXY);
   app.disable('x-powered-by');
   app.use(helmet(buildHelmetOptions()));
   // Задача 19 §2: Permissions-Policy (helmet 9 нативно не ставит) — минимум.
