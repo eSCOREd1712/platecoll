@@ -171,11 +171,55 @@ test.describe('catalog: публичное чтение', () => {
     expect(country.typesCount).toBe(1);
   });
 
-  test('GET /countries/:slug — страна + её периоды', async () => {
+  test('GET /countries/:slug — страна + её периоды + grouped «города/регионы»', async () => {
     const res = await axios.get(`${API_URL}/catalog/countries/${chain.countrySlug}`);
     expect(res.status).toBe(200);
     expect(res.data.country.slug).toBe(chain.countrySlug);
     expect(res.data.periods.some((p: { id: number }) => p.id === chain.ids.periodId)).toBe(true);
+    // Тип цепочки с region='Region-read' → группа регионов со счётчиком
+    // (перестройка каталога, 2026-12-27).
+    expect(
+      res.data.regions.some(
+        (r: { region: string; typesCount: number }) => r.region === 'Region-read' && r.typesCount >= 1,
+      ),
+    ).toBe(true);
+  });
+
+  test('GET /continents — 6 записей (5 континентов + other) со счётчиками стран/типов', async () => {
+    const res = await axios.get(`${API_URL}/catalog/continents`);
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.data)).toBe(true);
+    expect(res.data).toHaveLength(6);
+    expect(res.data.map((c: { code: string }) => c.code)).toEqual(['af', 'am', 'as', 'eu', 'oc', 'other']);
+    for (const c of res.data as Array<Record<string, unknown>>) {
+      expect(typeof c.nameRu).toBe('string');
+      expect(typeof c.nameEn).toBe('string');
+      expect(Number.isInteger(c.countriesCount)).toBe(true);
+      expect(Number.isInteger(c.typesCount)).toBe(true);
+    }
+    // Инвариант: каждая страна ровно в одной группе → сумма стран по континентам = все страны.
+    const allCountries = await axios.get(`${API_URL}/catalog/countries`);
+    const sum = (res.data as Array<{ countriesCount: number }>).reduce((acc, c) => acc + c.countriesCount, 0);
+    expect(sum).toBe(allCountries.data.length);
+  });
+
+  test('GET /countries?continent= — фильтр по континенту; неизвестный код → 400', async () => {
+    const eu = await axios.get(`${API_URL}/catalog/countries`, { params: { continent: 'eu' } });
+    expect(eu.status).toBe(200);
+    expect(eu.data.some((c: { slug: string }) => c.slug === chain.countrySlug)).toBe(true);
+    expect(eu.data.every((c: { continent: string }) => c.continent === 'eu')).toBe(true);
+
+    // 'other' = general/NULL/'' (витринная группировка «Прочее»).
+    const other = await axios.get(`${API_URL}/catalog/countries`, { params: { continent: 'other' } });
+    expect(other.status).toBe(200);
+    expect(
+      other.data.every((c: { continent: string | null }) => !c.continent || c.continent === 'general' || c.continent === ''),
+    ).toBe(true);
+
+    const bad = await statusOf(
+      axios.get(`${API_URL}/catalog/countries`, { params: { continent: 'zz' } }),
+    );
+    expect(bad).toBe(400);
   });
 
   test('GET /periods/:id — период + его типы', async () => {

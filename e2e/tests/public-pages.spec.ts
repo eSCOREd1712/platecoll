@@ -252,9 +252,19 @@ test.describe('public pages: SSR-страницы гостя (задача 11)',
     expect(headerOf(String(withAuth.data))).toBe(headerOf(html));
   });
 
-  test('GET /catalog — список стран с названием и ссылкой на страну', async () => {
+  test('GET /catalog — сетка континентов (перестройка «Континент → Страна», 2026-12-27)', async () => {
     const { status, html } = await getPage('/catalog');
     expect(status).toBe(200);
+    // countries больше не рендерятся списком на /catalog — только плитки континентов
+    // (страна цепочки имеет continent='eu' → её плитки нет, есть ссылка на континент).
+    expect(html).toContain('href="/catalog/continent/eu"');
+    expect(html).not.toContain(`href="/catalog/${chain.countrySlug}"`);
+  });
+
+  test('GET /catalog/continent/:code — страны континента (CountryCard + имя континента)', async () => {
+    const { status, html } = await getPage('/catalog/continent/eu');
+    expect(status).toBe(200);
+    expect(html).toContain('Европа'); // имя из GET /catalog/continents (SSR, локаль ru)
     expect(html).toContain(chain.countryName);
     expect(html).toContain(`href="/catalog/${chain.countrySlug}"`);
   });
@@ -266,7 +276,7 @@ test.describe('public pages: SSR-страницы гостя (задача 11)',
     expect(html).toContain(`href="/plates/${chain.typeSlug}"`);
   });
 
-  test('GET /catalog/:country — страна + периоды (год-диапазон, ссылка на период)', async () => {
+  test('GET /catalog/:country — страна + периоды + секция «Города/регионы»', async () => {
     const { status, html } = await getPage(`/catalog/${chain.countrySlug}`);
     expect(status).toBe(200);
     expect(html).toContain(chain.countryName);
@@ -274,6 +284,9 @@ test.describe('public pages: SSR-страницы гостя (задача 11)',
     expect(html).toContain('2050');
     expect(html).toContain(chain.periodTitle);
     expect(html).toContain(`href="/catalog/${chain.countrySlug}/${chain.ids.periodId}"`);
+    // Регион типа цепочки → плитка regions со счётчиком → фильтр типов ?region=X.
+    expect(html).toContain(chain.typeRegion);
+    expect(html).toContain(`href="/catalog/${chain.countrySlug}?region=`);
   });
 
   test('GET /catalog/:country/:period — типы периода (карточки → /plates/:slug)', async () => {

@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder } from 'typeorm';
 import { CountryEntity } from './entities/country.entity';
@@ -9,6 +9,7 @@ import { CollectionInstanceEntity } from '../collections/entities/collection-ins
 import { UserEntity } from '../users/entities/user.entity';
 import { FileEntity } from '../files/entities/file.entity';
 import { buildTypeFilters } from './type-filters';
+import { CONTINENTS, mergeContinentCounts, type ContinentEntry } from './continent-meta';
 import { TypeFilterQueryDto } from './dto/type-filter.dto';
 
 /** Списочный элемент типа (getTypes/getPeriod). */
@@ -56,9 +57,39 @@ export class CatalogService {
     return rows.map((c) => ({ id: c.id, slug: c.slug, nameRu: c.nameRu, nameEn: c.nameEn }));
   }
 
-  /** GET /api/catalog/countries — список стран со счётчиком типов (join Period+PlateType, groupBy). */
-  async getCountries(): Promise<Array<Record<string, unknown>>> {
-    const rows = await this.countries
+  /**
+   * GET /api/catalog/continents — счётчики стран/типов по континентам
+   * (перестройка каталога, решение 2026-12-27): всегда CONTINENTS.length записей.
+   * Два GROUP BY (страны; типы через join period→country), сводка в памяти (без N+1).
+   */
+  async getContinents(): Promise<ContinentEntry[]> {
+    const countryGroups = await this.countries
+      .createQueryBuilder('c')
+      .select('c.continent', 'code')
+      .addSelect('COUNT(*)', 'cnt')
+      .groupBy('c.continent')
+      .getRawMany();
+    const typeGroups = await this.plateTypes
+      .createQueryBuilder('t')
+      .innerJoin(PeriodEntity, 'p', 'p.id = t.periodId')
+      .innerJoin(CountryEntity, 'c', 'c.id = p.countryId')
+      .select('c.continent', 'code')
+      .addSelect('COUNT(t.id)', 'cnt')
+      .groupBy('c.continent')
+      .getRawMany();
+    return mergeContinentCounts(
+      countryGroups.map((r) => ({ code: r.code as string | null, count: Number(r.cnt) })),
+      typeGroups.map((r) => ({ code: r.code as string | null, count: Number(r.cnt) })),
+    );
+  }
+
+  /**
+   * GET /api/catalog/countries — список стран со счётчиком типов (join Period+PlateType, groupBy).
+   * ?continent=af|am|as|eu|oc|other|general — фильтр по континенту ('other'/'general'/NULL → «Прочее»;
+   * WLP 'am' = обе Америки, не дробим — решение 2026-12-27).
+   */
+  async getCountries(continent?: string): Promise<Array<Record<string, unknown>>> {
+    const qb = this.countries
       .createQueryBuilder('c')
       .select('c.id', 'id')
       .addSelect('c.slug', 'slug')
@@ -70,7 +101,22 @@ export class CatalogService {
       .addSelect('c.sort', 'sort')
       .addSelect('COUNT(t.id)', 'typesCount')
       .leftJoin(PeriodEntity, 'p', 'p.countryId = c.id')
-      .leftJoin(PlateTypeEntity, 't', 't.periodId = p.id')
+      .leftJoin(PlateTypeEntity, 't', 't.periodId = p.id');
+
+    const code = continent?.trim() ?? '';
+    if (code) {
+      const valid = new Set([...CONTINENTS.map((c) => c.code), 'general']);
+      if (!valid.has(code)) {
+        throw new BadRequestException(`Неизвестный континент "${code}"`);
+      }
+      if (code === 'other' || code === 'general') {
+        qb.andWhere("(c.continent IS NULL OR c.continent = '' OR c.continent = 'general')");
+      } else {
+        qb.andWhere('c.continent = :continent', { continent: code });
+      }
+    }
+
+    const rows = await qb
       .groupBy('c.id')
       .orderBy('c.sort', 'ASC')
       .addOrderBy('c.slug', 'ASC')
@@ -89,7 +135,10 @@ export class CatalogService {
     }));
   }
 
-  /** GET /api/catalog/countries/:slug — страна + её периоды. */
+  /**
+   * GET /api/catalog/countries/:slug — страна + её периоды + grouped «города/регионы»
+   * (plate_type.region по стране, где не NULL; перестройка каталога, решение 2026-12-27).
+   */
   async getCountry(slug: string) {
     const country = await this.countries.findOne({ where: { slug } });
     if (!country) throw new NotFoundException(`Страна "${slug}" не найдена`);
@@ -98,7 +147,26 @@ export class CatalogService {
       where: { countryId: country.id },
       order: { fromYear: 'ASC' },
     });
-    return { country, periods };
+
+    // Регионы только там, где реально заполнены (города появятся из источников
+    // с региональными системами — авtonomer и др.); пустой массив = секции нет в UI.
+    const regionRows = await this.plateTypes
+      .createQueryBuilder('t')
+      .innerJoin(PeriodEntity, 'p', 'p.id = t.periodId')
+      .where('p.countryId = :countryId', { countryId: country.id })
+      .andWhere("t.region IS NOT NULL AND t.region <> ''")
+      .select('t.region', 'region')
+      .addSelect('COUNT(t.id)', 'typesCount')
+      .groupBy('t.region')
+      .orderBy('typesCount', 'DESC')
+      .addOrderBy('region', 'ASC')
+      .getRawMany();
+    const regions = regionRows.map((r) => ({
+      region: r.region as string,
+      typesCount: Number(r.typesCount),
+    }));
+
+    return { country, periods, regions };
   }
 
   /** GET /api/catalog/periods/:id — период + его типы (маршрут SSR-страницы периода). */

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { slugify } from '../../src/catalog/slug.util';
 import { buildTypeFilters, TypeListFilters } from '../../src/catalog/type-filters';
+import { CONTINENTS, mergeContinentCounts, normalizeContinentCode } from '../../src/catalog/continent-meta';
 import { CatalogService } from '../../src/catalog/catalog.service';
 import { CatalogAdminService } from '../../src/catalog/catalog-admin.service';
 import { RarityService } from '../../src/rarity/rarity.service';
@@ -118,17 +119,28 @@ describe('buildTypeFilters (src/catalog/type-filters.ts)', () => {
 
 // ---- Моки репозиториев/QB для unit-тестов сервисов (без БД и сети) ----
 
-/** QB-моп: цепочка методов возвращает сам qb, терминалы — заданные результаты. */
-function mockQb(opts: { rawOne?: Record<string, unknown>; rawMany?: Array<Record<string, unknown>>; count?: number }) {
+/** QB-моп: цепочка методов возвращает сам qb, терминалы — заданные результаты.
+ *  qb.calls — журнал вызовов цепочки (для ассертов условий фильтрации). */
+interface MockQbResult {
+  calls: Array<{ method: string; args: unknown[] }>;
+  [key: string]: unknown;
+}
+
+function mockQb(opts: { rawOne?: Record<string, unknown>; rawMany?: Array<Record<string, unknown>>; count?: number }): MockQbResult {
   const qb: Record<string, unknown> = {};
-  const chain = () => qb;
-  for (const m of ['select', 'addSelect', 'leftJoin', 'where', 'setParameters', 'orderBy', 'addOrderBy', 'offset', 'limit', 'groupBy']) {
-    qb[m] = chain;
+  const calls: Array<{ method: string; args: unknown[] }> = [];
+  qb.calls = calls;
+  const chain = (method: string) => (...args: unknown[]) => {
+    calls.push({ method, args });
+    return qb;
+  };
+  for (const m of ['select', 'addSelect', 'leftJoin', 'innerJoin', 'where', 'andWhere', 'setParameters', 'orderBy', 'addOrderBy', 'offset', 'limit', 'groupBy']) {
+    qb[m] = chain(m);
   }
   qb.getRawOne = async () => opts.rawOne ?? null;
   qb.getRawMany = async () => opts.rawMany ?? [];
   qb.getCount = async () => opts.count ?? 0;
-  return qb;
+  return qb as MockQbResult;
 }
 
 // Моки репозиториев в unit-тестах — on-the-flyany-объекты без полной типизации TypeORM.
@@ -163,7 +175,7 @@ describe('CatalogService (mock-репозитории, публичное чте
     await expect(svc.getCountry('nowhere')).rejects.toThrow(NotFoundException);
   });
 
-  it('getCountry: страна + её периоды', async () => {
+  it('getCountry: страна + её периоды (+ пустой regions без типов с регионом)', async () => {
     const country = { id: 1, slug: 'russia' };
     const periods = [{ id: 10, fromYear: 1830 }];
     const svc = new CatalogService(
@@ -173,7 +185,29 @@ describe('CatalogService (mock-репозитории, публичное чте
       mockRepo(),
       mockRepo(),
     );
-    await expect(svc.getCountry('russia')).resolves.toEqual({ country, periods });
+    await expect(svc.getCountry('russia')).resolves.toEqual({ country, periods, regions: [] });
+  });
+
+  it('getCountry: grouped «города/регионы» из plate_type.region (счётчики → числа)', async () => {
+    const country = { id: 7, slug: 'france' };
+    const plateTypes = mockRepo({
+      createQueryBuilder: vi.fn(() =>
+        mockQb({ rawMany: [{ region: 'Иль-де-France', typesCount: '12' }, { region: 'Прованс', typesCount: 3 }] }),
+      ),
+    });
+    const svc = new CatalogService(
+      mockRepo({ findOne: vi.fn(async () => country) }),
+      mockRepo({ find: vi.fn(async () => []) }),
+      plateTypes,
+      mockRepo(),
+      mockRepo(),
+    );
+    await expect(svc.getCountry('france')).resolves.toMatchObject({
+      regions: [
+        { region: 'Иль-де-France', typesCount: 12 },
+        { region: 'Прованс', typesCount: 3 },
+      ],
+    });
   });
 
   it('getType: тип не найден → 404', async () => {
@@ -454,5 +488,99 @@ describe('AdminGuard (src/auth/admin.guard.ts)', () => {
 
   it('без req.user → 403 ForbiddenException', () => {
     expect(() => new AdminGuard().canActivate(ctx(undefined))).toThrow(ForbiddenException);
+  });
+});
+
+// ── Перестройка каталога «Континент → Страна» (решение 2026-12-27) ─────────
+
+describe('continent-meta (src/catalog/continent-meta.ts)', () => {
+  it('normalizeContinentCode: NULL/пусто/general/неизвестный → other; реальные коды проходят', () => {
+    expect(normalizeContinentCode(null)).toBe('other');
+    expect(normalizeContinentCode(undefined)).toBe('other');
+    expect(normalizeContinentCode('')).toBe('other');
+    expect(normalizeContinentCode('general')).toBe('other');
+    expect(normalizeContinentCode('zz')).toBe('other');
+    expect(normalizeContinentCode('eu')).toBe('eu');
+    expect(normalizeContinentCode('am')).toBe('am');
+  });
+
+  it('mergeContinentCounts: ровно CONTINENTS.length записей в фиксированном порядке, пустые — нули', () => {
+    const res = mergeContinentCounts([{ code: 'eu', count: 68 }], []);
+    expect(res).toHaveLength(CONTINENTS.length);
+    expect(res.map((c) => c.code)).toEqual(CONTINENTS.map((c) => c.code));
+    expect(res.find((c) => c.code === 'eu')).toMatchObject({ nameRu: 'Европа', countriesCount: 68, typesCount: 0 });
+    expect(res.find((c) => c.code === 'am')).toMatchObject({ nameRu: 'Америки', nameEn: 'Americas', countriesCount: 0 });
+    expect(res.every((c) => c.nameRu.length > 0 && c.nameEn.length > 0)).toBe(true);
+  });
+
+  it('merge: general+NULL сворачиваются в other; типы считаются независимо от стран', () => {
+    const res = mergeContinentCounts(
+      [
+        { code: 'eu', count: 68 },
+        { code: null, count: 14 },
+        { code: 'general', count: 4 },
+      ],
+      [{ code: 'eu', count: 250 }],
+    );
+    const byCode = Object.fromEntries(res.map((c) => [c.code, c]));
+    expect(byCode.eu).toMatchObject({ countriesCount: 68, typesCount: 250 });
+    expect(byCode.other).toMatchObject({ countriesCount: 18, typesCount: 0 });
+    expect(byCode.af).toMatchObject({ countriesCount: 0, typesCount: 0 });
+  });
+
+  it('merge: неизвестный код БД сворачивается в other (контракт API стабилен)', () => {
+    const res = mergeContinentCounts([{ code: 'zz', count: 3 }], [{ code: 'zz', count: 9 }]);
+    const other = res.find((c) => c.code === 'other')!;
+    expect(other.countriesCount).toBe(3);
+    expect(other.typesCount).toBe(9);
+  });
+});
+
+describe('CatalogService.getContinents/getCountries?continent= (mock-репозитории)', () => {
+  // Порядок конструктора CatalogService: countries, periods, plateTypes, instances, typeCategories.
+  it('getContinents: два GROUP BY сводятся в счётчики; строковые cnt (bigint из БД) → числа', async () => {
+    const countriesQb = mockQb({
+      rawMany: [{ code: 'eu', cnt: '68' }, { code: null, cnt: '14' }, { code: 'general', cnt: '4' }],
+    });
+    const typesQb = mockQb({ rawMany: [{ code: 'eu', cnt: '250' }] });
+    const svc = new CatalogService(
+      mockRepo({ createQueryBuilder: vi.fn(() => countriesQb) }),
+      mockRepo(),
+      mockRepo({ createQueryBuilder: vi.fn(() => typesQb) }),
+      mockRepo(),
+      mockRepo(),
+    );
+    const res = await svc.getContinents();
+    expect(res).toHaveLength(CONTINENTS.length);
+    expect(res.find((c) => c.code === 'eu')).toMatchObject({ countriesCount: 68, typesCount: 250 });
+    expect(res.find((c) => c.code === 'other')).toMatchObject({ countriesCount: 18, typesCount: 0 });
+  });
+
+  it('getCountries("eu"): условие c.continent = :continent с параметром', async () => {
+    const qb = mockQb({ rawMany: [] });
+    const svc = new CatalogService(mockRepo({ createQueryBuilder: vi.fn(() => qb) }), mockRepo(), mockRepo(), mockRepo(), mockRepo());
+    await svc.getCountries('eu');
+    expect(qb.calls).toContainEqual({ method: 'andWhere', args: ['c.continent = :continent', { continent: 'eu' }] });
+  });
+
+  it('getCountries(other/general): ветка IS NULL/пусто/general', async () => {
+    for (const code of ['other', 'general']) {
+      const qb = mockQb({ rawMany: [] });
+      const svc = new CatalogService(mockRepo({ createQueryBuilder: vi.fn(() => qb) }), mockRepo(), mockRepo(), mockRepo(), mockRepo());
+      await svc.getCountries(code);
+      const clause = qb.calls.find((c) => c.method === 'andWhere')?.args[0];
+      expect(String(clause)).toContain('IS NULL');
+      expect(String(clause)).toContain("'general'");
+    }
+  });
+
+  it('getCountries: неизвестный код → BadRequestException; без параметра — фильтра нет', async () => {
+    const svc = new CatalogService(mockRepo(), mockRepo(), mockRepo(), mockRepo(), mockRepo());
+    await expect(svc.getCountries('zz')).rejects.toThrow(BadRequestException);
+
+    const qb = mockQb({ rawMany: [] });
+    const svc2 = new CatalogService(mockRepo({ createQueryBuilder: vi.fn(() => qb) }), mockRepo(), mockRepo(), mockRepo(), mockRepo());
+    await svc2.getCountries();
+    expect(qb.calls.filter((c) => c.method === 'andWhere')).toHaveLength(0);
   });
 });

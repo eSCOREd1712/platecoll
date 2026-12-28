@@ -17,9 +17,20 @@ export class CatalogController {
     private readonly files: FileService,
   ) {}
 
+  /**
+   * Сетка континентов каталога (перестройка «Континент → Страна», решение
+   * 2026-12-27): {code, nameRu, nameEn, countriesCount, typesCount} × 6
+   * (5 континентов WLP + 'other' для general/NULL). Публичный счётчик — витрина /catalog.
+   */
+  @Get('continents')
+  getContinents() {
+    return this.catalog.getContinents();
+  }
+
+  /** Список стран; ?continent=af|am|as|eu|oc|other|general — фильтр по континенту. */
   @Get('countries')
-  getCountries() {
-    return this.catalog.getCountries();
+  getCountries(@Query('continent') continent?: string) {
+    return this.catalog.getCountries(continent);
   }
 
   /**

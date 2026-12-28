@@ -1,24 +1,26 @@
 <script setup lang="ts">
-import CountryCard from '~/components/CountryCard.vue';
 import PlateCard from '~/components/PlateCard.vue';
 import CatalogFilters from '~/components/CatalogFilters.vue';
+import { useLocaleName } from '~/composables/useLocaleName';
 
 /**
- * /catalog (задача 11+15): список стран (GET /catalog/countries со счётчиками)
- * ИЛИ выдача фильтрованного GET /catalog/types при любом активном фильтре
- * (q-поиск с главной, категория/редкость/регион/форма — панель CatalogFilters,
- * все фильтры поддержаны TypeFilterQueryDto). SSR + SEO (useHead title/desc).
+ * /catalog (перестройка «Континент → Страна», решение 2026-12-27): СЕТКА
+ * КОНТИНЕНТОВ (GET /catalog/continents — счётчики стран/типов) ИЛИ выдача
+ * фильтрованного GET /catalog/types при любом активном фильтре (q-поиск с
+ * главной, категория/редкость/регион/форма — панель CatalogFilters, все
+ * фильтры поддержаны TypeFilterQueryDto). Список стран переехал на
+ * /catalog/continent/[code]. SSR + SEO (useHead title/desc).
  */
 const route = useRoute();
 const { t } = useI18n();
 const api = useApi();
+const loc = useLocaleName();
 
-interface CountryRow {
-  slug: string;
-  nameRu: string | null;
-  nameEn: string | null;
-  code: string | null;
-  status: 'current' | 'former' | 'territory';
+interface ContinentRow {
+  code: string;
+  nameRu: string;
+  nameEn: string;
+  countriesCount: number;
   typesCount: number;
 }
 
@@ -36,7 +38,7 @@ interface TypeListResponse {
   total: number;
 }
 
-// Активные фильтры → режим выдачи типов (иначе — список стран).
+// Активные фильтры → режим выдачи типов (иначе — сетка континентов).
 const FILTER_KEYS = ['q', 'category', 'rarityMin', 'rarityMax', 'region', 'form'] as const;
 const strParam = (key: string): string =>
   typeof route.query[key] === 'string' ? String(route.query[key]).trim() : '';
@@ -45,9 +47,9 @@ const filters = computed<Record<string, string>>(() =>
 );
 const hasFilters = computed(() => FILTER_KEYS.some((k) => filters.value[k]));
 
-const { data: countries, error: countriesError } = await useAsyncData<CountryRow[]>(
-  'countries-list',
-  () => api.request<CountryRow[]>('/catalog/countries'),
+const { data: continents, error: continentsError } = await useAsyncData<ContinentRow[]>(
+  'continents-list',
+  () => api.request<ContinentRow[]>('/catalog/continents'),
   { default: () => [] },
 );
 
@@ -120,9 +122,9 @@ useHead({
       </div>
     </template>
 
-    <!-- Режим списка стран. -->
+    <!-- Режим сетки континентов (основной вид /catalog после перестройки 2026-12-27). -->
     <div
-      v-else-if="countriesError"
+      v-else-if="continentsError"
       class="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-4 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200"
     >
       {{ $t('common.loadError') }}
@@ -131,11 +133,20 @@ useHead({
       v-else
       class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
     >
-      <CountryCard
-        v-for="country in countries ?? []"
-        :key="country.slug"
-        :country="country"
-      />
+      <NuxtLinkLocale
+        v-for="continent in continents ?? []"
+        :key="continent.code"
+        :to="`/catalog/continent/${continent.code}`"
+        class="surface-card group flex flex-col gap-3 p-6 transition hover:border-brand-500/60 hover:shadow-soft"
+      >
+        <h2 class="text-xl font-semibold text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
+          {{ loc(continent.nameRu, continent.nameEn) || continent.code }}
+        </h2>
+        <p class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-500 dark:text-slate-400">
+          <span>{{ $t('catalog.countriesCount', continent.countriesCount) }}</span>
+          <span>{{ $t('catalog.typesCount', continent.typesCount) }}</span>
+        </p>
+      </NuxtLinkLocale>
     </div>
   </div>
 </template>

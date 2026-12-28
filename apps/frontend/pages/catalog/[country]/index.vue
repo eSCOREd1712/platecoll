@@ -2,9 +2,10 @@
 import { useLocaleName } from '~/composables/useLocaleName';
 
 /**
- * /catalog/:country (задача 11): страна + её периоды выпуска
- * (GET /catalog/countries/:slug). Карточки периодов ведут на
- * /catalog/:country/:period. SEO: title/description по стране.
+ * /catalog/:country (задача 11 + перестройка «Континент → Страна», решение
+ * 2026-12-27): страна + секции «Периоды» и «Города/регионы» (regions из
+ * GET /catalog/countries/:slug; плитки Региона ведут на /catalog/:country?region=X —
+ * фильтр типов уже поддержан TypeFilterQueryDto). SEO: title/description по стране.
  */
 const route = useRoute();
 const { t } = useI18n();
@@ -27,6 +28,8 @@ interface CountryDetail {
     status: 'current' | 'former' | 'territory';
   };
   periods: PeriodRow[];
+  /** Города/регионы (plate_type.region группы); пусто — секция не рендерится. */
+  regions: Array<{ region: string; typesCount: number }>;
 }
 
 const countrySlug = computed(() => String(route.params.country ?? ''));
@@ -131,6 +134,36 @@ useHead({
           </span>
         </NuxtLinkLocale>
       </div>
+
+      <!-- Города/регионы страны (только где region заполнен у типов). -->
+      <template v-if="data.regions && data.regions.length">
+        <h2 class="mt-8 text-lg font-semibold text-slate-950 dark:text-white">
+          {{ $t('catalog.regionsTitle') }}
+        </h2>
+
+        <div
+          class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+        >
+          <NuxtLinkLocale
+            v-for="region in data.regions"
+            :key="region.region"
+            :to="`/catalog/${countrySlug}?region=${encodeURIComponent(region.region)}`"
+            class="surface-card group flex items-center justify-between gap-3 p-5 transition hover:border-brand-500/60 hover:shadow-soft"
+          >
+            <span class="truncate text-base font-semibold text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
+              {{ region.region }}
+            </span>
+            <span
+              class="inline-flex shrink-0 items-center rounded-full bg-brand-50 px-3 py-1.5 dark:bg-brand-600/10"
+              :aria-label="$t('catalog.regionsTypesAria')"
+            >
+              <span class="text-base font-bold text-brand-600 dark:text-brand-400">
+                {{ region.typesCount }}
+              </span>
+            </span>
+          </NuxtLinkLocale>
+        </div>
+      </template>
     </template>
 
     <div
