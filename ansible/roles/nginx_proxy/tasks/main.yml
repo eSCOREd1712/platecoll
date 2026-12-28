@@ -10,16 +10,19 @@
     mode: "0755"
 
 # nginx-proxy по умолчанию ограничивает client_max_body_size 1M —
-# загрузка файлов >1M блокируется (413). Поднимаем лимит для всех vhost'ов.
+# загрузка файлов >1M блокируется (413). Поднимаем лимит до уровня приложения
+# (ponytail-audit 2026-12-28, п.7): multer в backend — 10MB, presigned PUT идёт
+# напрямую в MinIO мимо nginx — 20M хватает с запасом (было 500M — DoS-вектор
+# через длинные multipart-потоки без файла-поля).
 - name: Создать директорию vhost.d
   ansible.builtin.file:
     path: "{{ proxy_dir }}/vhost.d"
     state: directory
     mode: "0755"
 
-- name: Разрешить загрузку файлов до 500M (default vhost, client_max_body_size)
+- name: Разрешить загрузку файлов до 20M (default vhost, client_max_body_size)
   ansible.builtin.copy:
-    content: "client_max_body_size 500M;\n"
+    content: "client_max_body_size 20M;\n"
     dest: "{{ proxy_dir }}/vhost.d/default"
     mode: "0644"
   register: nginx_vhost_default
