@@ -361,6 +361,7 @@ export class CatalogService {
       .addSelect('t.typeCategoryId', 'typeCategoryId')
       .addSelect('t.form', 'form')
       .addSelect('t.region', 'region')
+      .addSelect('t.regionEn', 'regionEn')
       .addSelect('t.rarity', 'rarity')
       .addSelect('t.rarityManual', 'rarityManual')
       .addSelect('t.attrsJsonb', 'attrsJsonb')
@@ -432,6 +433,7 @@ export class CatalogService {
         typeCategoryId: Number(row.typeCategoryId),
         form: row.form,
         region: row.region,
+        regionEn: row.regionEn ?? null,
         rarity: row.rarity == null ? null : Number(row.rarity),
         // SQLite-сырой SELECT отдаёт boolean-колонку как 1/0 — нормализуем в boolean.
         rarityManual: Boolean(row.rarityManual),

@@ -50,6 +50,8 @@ interface TypeItem {
   rarityManual: boolean;
   referenceFileId: number | null;
   category: { id: number; slug: string; nameRu: string } | null;
+  /** Период в списочном ответе: годы для полей правки модалки типа. */
+  period: { titleRu: string | null; titleEn: string | null; fromYear: number | null; toYear: number | null } | null;
 }
 
 const api = useApi();
@@ -207,13 +209,15 @@ const savePeriod = async () => {
   periodSaving.value = true;
   error.value = null;
   try {
+    // Явные null — очистка полей (UpdatePeriodDto принимает null: @IsOptional
+    // пропускает null мимо валидаторов; без этого правка не стирала бы годы).
     const body: Record<string, unknown> = {
       countryId: currentPeriodCountry.value.id,
-      titleRu: periodForm.value.titleRu.trim() || undefined,
-      titleEn: periodForm.value.titleEn.trim() || undefined,
+      titleRu: periodForm.value.titleRu.trim() || null,
+      titleEn: periodForm.value.titleEn.trim() || null,
+      fromYear: periodForm.value.fromYear.trim() !== '' ? Number(periodForm.value.fromYear) : null,
+      toYear: periodForm.value.toYear.trim() !== '' ? Number(periodForm.value.toYear) : null,
     };
-    if (periodForm.value.fromYear.trim() !== '') body.fromYear = Number(periodForm.value.fromYear);
-    if (periodForm.value.toYear.trim() !== '') body.toYear = Number(periodForm.value.toYear);
     if (editingPeriodId.value != null) {
       await api.request(`/catalog/periods/${editingPeriodId.value}`, { method: 'PATCH', body });
     } else {
@@ -372,14 +376,48 @@ const typeForm = ref({
   typeCategoryId: '' as string | number,
   form: '',
   region: '',
+  regionEn: '',
   rarity: '',
   referenceFileId: null as number | null,
   slug: '',
+  descEn: '',
+  descRu: '',
+  yearFrom: '',
+  yearTo: '',
 });
 const typeFormPeriods = ref<PeriodRow[]>([]);
 const typeSaving = ref(false);
 const typeUploading = ref(false);
 const typeFileInput = ref<HTMLInputElement | null>(null);
+
+// Дозагрузка карточки типа в модалке правки: attrsJsonb (безопасный merge
+// описания EN — прочие ключи не теряем) + начальные значения для сравнения.
+const typeAttrsRaw = ref<Record<string, unknown> | null>(null);
+const typeInitialYears = ref<{ from: number | null; to: number | null }>({ from: null, to: null });
+const typeInitialDescRu = ref('');
+
+/** attrsJsonb приходит объектом (PG jsonb) или строкой JSON (SQLite simple-json). */
+function parseTypeAttrs(raw: unknown): Record<string, unknown> {
+  let value = raw;
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return {};
+    }
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return value as Record<string, unknown>;
+}
+
+/** Текущий attrsJsonb типа: если модалка ещё не дозагрузилась — добираем здесь. */
+const ensureTypeAttrs = async (slug: string): Promise<Record<string, unknown>> => {
+  if (typeAttrsRaw.value) return typeAttrsRaw.value;
+  const detail = await api.request<{ type: { attrsJsonb: unknown } }>(
+    `/catalog/types/${encodeURIComponent(slug)}`,
+  );
+  return parseTypeAttrs(detail.type.attrsJsonb);
+};
 
 watch(
   () => typeForm.value.formCountrySlug,
@@ -406,10 +444,16 @@ const openTypeCreate = () => {
     typeCategoryId: categories.value[0]?.id ?? '',
     form: 'rect',
     region: '',
+    regionEn: '',
     rarity: '',
     referenceFileId: null,
     slug: '',
+    descEn: '',
+    descRu: '',
+    yearFrom: '',
+    yearTo: '',
   };
+  typeAttrsRaw.value = null;
   showTypeForm.value = true;
 };
 
@@ -421,11 +465,48 @@ const openTypeEdit = (t: TypeItem) => {
     typeCategoryId: t.typeCategoryId,
     form: t.form ?? '',
     region: t.region ?? '',
+    regionEn: '',
     rarity: t.rarity != null ? String(t.rarity) : '',
     referenceFileId: t.referenceFileId,
     slug: t.slug,
+    descEn: '',
+    descRu: '',
+    // Годы берутся из периода в списочном ответе (в колонках типа их нет).
+    yearFrom: t.period?.fromYear != null ? String(t.period.fromYear) : '',
+    yearTo: t.period?.toYear != null ? String(t.period.toYear) : '',
   };
+  typeAttrsRaw.value = null;
+  typeInitialYears.value = { from: t.period?.fromYear ?? null, to: t.period?.toYear ?? null };
+  typeInitialDescRu.value = '';
   showTypeForm.value = true;
+  void loadTypeEditDetails(t);
+};
+
+/** Дозагрузка модалки правки: regionEn + attrsJsonb.description (EN) и RU-перевод. */
+const loadTypeEditDetails = async (t: TypeItem) => {
+  try {
+    const detail = await api.request<{ type: { regionEn: string | null; attrsJsonb: unknown } }>(
+      `/catalog/types/${encodeURIComponent(t.slug)}`,
+    );
+    if (editingTypeId.value !== t.id) return; // модалку закрыли/переключили
+    typeAttrsRaw.value = parseTypeAttrs(detail.type.attrsJsonb);
+    typeForm.value.regionEn = detail.type.regionEn ?? '';
+    const desc = typeAttrsRaw.value.description;
+    typeForm.value.descEn = typeof desc === 'string' ? desc : '';
+  } catch {
+    /* без дозагрузки модалка работает; перед mergeattrs save доберёт attrs сам */
+  }
+  try {
+    const tr = await api.request<{ translations: Record<string, string> }>('/i18n/content', {
+      params: { entity: 'plate_type', lang: 'ru', ids: t.id },
+    });
+    if (editingTypeId.value !== t.id) return;
+    const ru = tr.translations?.[`plate_type:${t.id}:description`] ?? '';
+    typeForm.value.descRu = ru;
+    typeInitialDescRu.value = ru;
+  } catch {
+    /* RU-описание можно ввести заново — PUT не сработает только при совпадении с неизвестным нам текущим */
+  }
 };
 
 const saveType = async () => {
@@ -439,19 +520,60 @@ const saveType = async () => {
     }
     if (typeForm.value.form) body.form = typeForm.value.form;
     if (typeForm.value.region.trim()) body.region = typeForm.value.region.trim();
+    if (typeForm.value.regionEn.trim()) body.regionEn = typeForm.value.regionEn.trim();
     if (typeForm.value.rarity.trim() !== '') body.rarity = Number(typeForm.value.rarity);
     if (typeForm.value.referenceFileId != null) body.referenceFileId = typeForm.value.referenceFileId;
     if (typeForm.value.slug.trim()) body.slug = typeForm.value.slug.trim();
 
-    if (editingTypeId.value != null) {
-      await api.request(`/catalog/types/${editingTypeId.value}`, { method: 'PATCH', body });
+    const editing = editingTypeId.value;
+    if (editing != null) {
+      // Категория теперь меняется и при правке (UpdatePlateTypeDto её принимает).
+      if (typeForm.value.typeCategoryId !== '') body.typeCategoryId = Number(typeForm.value.typeCategoryId);
+      // Годы живут в периоде (общие для всех типов страны/периода) — меняем периодом.
+      const yFrom = typeForm.value.yearFrom.trim() !== '' ? Number(typeForm.value.yearFrom) : null;
+      const yTo = typeForm.value.yearTo.trim() !== '' ? Number(typeForm.value.yearTo) : null;
+      if (yFrom !== typeInitialYears.value.from || yTo !== typeInitialYears.value.to) {
+        await api.request(`/catalog/periods/${Number(typeForm.value.periodId)}`, {
+          method: 'PATCH',
+          body: { fromYear: yFrom, toYear: yTo },
+        });
+        typeInitialYears.value = { from: yFrom, to: yTo };
+      }
+      // Описание EN → attrsJsonb.description; merge с остальными ключами (не теряем).
+      const enTrim = typeForm.value.descEn.trim();
+      const slug = types.value.find((t) => t.id === editing)?.slug ?? '';
+      if (slug && (enTrim || typeAttrsRaw.value?.description !== undefined)) {
+        const attrs = { ...(await ensureTypeAttrs(slug)) };
+        if (enTrim) attrs.description = enTrim;
+        else delete attrs.description;
+        body.attrsJsonb = attrs;
+      }
+      await api.request(`/catalog/types/${editing}`, { method: 'PATCH', body });
+      // Описание RU → строка перевода lang=ru (source=manual): RU-локаль витрины
+      // показывает только её (attrsJsonb.description — исходник EN, see plates/[slug]).
+      const ruTrim = typeForm.value.descRu.trim();
+      if (ruTrim && ruTrim !== typeInitialDescRu.value) {
+        await api.request('/i18n/content', {
+          method: 'PUT',
+          body: { entity: 'plate_type', entityId: editing, field: 'description', lang: 'ru', value: ruTrim },
+        });
+      }
     } else {
       if (!body.periodId || !body.typeCategoryId) {
         error.value = 'Выберите период и категорию типа';
         typeSaving.value = false;
         return;
       }
-      await api.request('/catalog/types', { method: 'POST', body });
+      const enTrim = typeForm.value.descEn.trim();
+      if (enTrim) body.attrsJsonb = { description: enTrim };
+      const created = await api.request<{ id: number }>('/catalog/types', { method: 'POST', body });
+      const ruTrim = typeForm.value.descRu.trim();
+      if (ruTrim && created?.id) {
+        await api.request('/i18n/content', {
+          method: 'PUT',
+          body: { entity: 'plate_type', entityId: created.id, field: 'description', lang: 'ru', value: ruTrim },
+        });
+      }
     }
     showTypeForm.value = false;
     okMsg.value = 'Тип сохранён';
@@ -1187,6 +1309,33 @@ onMounted(() => {
             >
           </div>
           <div>
+            <label class="mb-1 block text-xs font-medium text-slate-500">Регион EN</label>
+            <input
+              v-model="typeForm.regionEn"
+              type="text"
+              maxlength="128"
+              class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+            >
+          </div>
+          <template v-if="editingTypeId != null">
+            <div title="Годы общие для всех типов периода; пусто — очистить (null)">
+              <label class="mb-1 block text-xs font-medium text-slate-500">Годы периода: от</label>
+              <input
+                v-model="typeForm.yearFrom"
+                type="number"
+                class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              >
+            </div>
+            <div title="Годы общие для всех типов периода; пусто — очистить (null)">
+              <label class="mb-1 block text-xs font-medium text-slate-500">Годы периода: до</label>
+              <input
+                v-model="typeForm.yearTo"
+                type="number"
+                class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              >
+            </div>
+          </template>
+          <div>
             <label class="mb-1 block text-xs font-medium text-slate-500">Редкость 0–10 (необязательно)</label>
             <input
               v-model="typeForm.rarity"
@@ -1204,6 +1353,32 @@ onMounted(() => {
               maxlength="191"
               class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             >
+          </div>
+          <div class="sm:col-span-3 grid gap-3 sm:grid-cols-2">
+            <div>
+              <label class="mb-1 block text-xs font-medium text-slate-500">
+                Описание EN (attrsJsonb.description — исходник каталога)
+              </label>
+              <textarea
+                v-model="typeForm.descEn"
+                rows="3"
+                maxlength="2000"
+                placeholder="Английское описание типа…"
+                class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </div>
+            <div>
+              <label class="mb-1 block text-xs font-medium text-slate-500">
+                Описание RU (перевод lang=ru, source=manual)
+              </label>
+              <textarea
+                v-model="typeForm.descRu"
+                rows="3"
+                maxlength="2000"
+                placeholder="Русское описание типа…"
+                class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </div>
           </div>
           <div class="sm:col-span-3">
             <label class="mb-1 block text-xs font-medium text-slate-500">Фото-эталон</label>

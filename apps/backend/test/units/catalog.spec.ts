@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validateSync } from 'class-validator';
+import { UpdatePeriodDto } from '../../src/catalog/dto/period.dto';
+import { CreatePlateTypeDto, UpdatePlateTypeDto } from '../../src/catalog/dto/plate-type.dto';
 import { slugify } from '../../src/catalog/slug.util';
 import { buildTypeFilters, TypeListFilters } from '../../src/catalog/type-filters';
 import { CONTINENTS, mergeContinentCounts, normalizeContinentCode } from '../../src/catalog/continent-meta';
@@ -521,6 +525,29 @@ describe('CatalogAdminService (mock-репозитории, мутации + а�
     expect(dataSource.transaction).not.toHaveBeenCalled();
   });
 
+  it('updatePeriod: явные null очищают годы/название (админ может править любое поле)', async () => {
+    const period = { id: 3, countryId: 1, fromYear: 1900, toYear: 1950, titleRu: 'Период', titleEn: 'Period' };
+    const periods = mockRepo({ findOne: vi.fn(async () => period), save: vi.fn(async (x: unknown) => x) });
+    const { svc, audit } = makeAdmin({ periods });
+    const saved = await svc.updatePeriod(3, { fromYear: null, toYear: null, titleRu: null }, 7);
+    expect(saved.fromYear).toBeNull();
+    expect(saved.toYear).toBeNull();
+    expect(saved.titleRu).toBeNull();
+    // Нетронутые поля не трогаем: titleEn остался прежним.
+    expect(saved.titleEn).toBe('Period');
+    expect(audit.log).toHaveBeenCalledWith(7, 'update', 'period', 3, {
+      fields: ['fromYear', 'toYear', 'titleRu'],
+    });
+  });
+
+  it('updatePlateType: regionEn применяется к сущности (парная локаль region)', async () => {
+    const type = { id: 5, slug: 't-1', region: 'Москва', regionEn: null };
+    const plateTypes = mockRepo({ findOne: vi.fn(async () => type), save: vi.fn(async (x: unknown) => x) });
+    const { svc } = makeAdmin({ plateTypes });
+    const saved = await svc.updatePlateType(5, { regionEn: 'Moscow Oblast' }, 7);
+    expect(saved.regionEn).toBe('Moscow Oblast');
+  });
+
   // listCategories/getCategory удалены из админ-сервиса (чтение категорий —
   // в публичном CatalogController, задача 12); остаются listGroups/listAttributeDefs.
   it('listGroups/listAttributeDefs: отдают find() репозиториев', async () => {
@@ -643,5 +670,50 @@ describe('CatalogService.getContinents/getCountries?continent= (mock-репоз�
     const svc2 = new CatalogService(mockRepo({ createQueryBuilder: vi.fn(() => qb) }), mockRepo(), mockRepo(), mockRepo(), mockRepo());
     await svc2.getCountries();
     expect(qb.calls.filter((c) => c.method === 'andWhere')).toHaveLength(0);
+  });
+});
+
+/**
+ * DTO каталога — «админ правит любое поле»: nullable-очистка периодов и
+ * regionEn типа. Валидация как в рантайме: plainToInstance (transform:true)
+ * + validateSync; ValidationPipe глобально с whitelist/transform (main.ts).
+ */
+describe('DTO catalog — очистка полей и regionEn', () => {
+  it('UpdatePeriodDto: явные null годов/названий проходят и остаются null (@IsOptional пропускает null)', () => {
+    const dto = plainToInstance(UpdatePeriodDto, {
+      fromYear: null,
+      toYear: null,
+      titleRu: null,
+      titleEn: null,
+    });
+    expect(validateSync(dto)).toEqual([]);
+    expect(dto.fromYear).toBeNull();
+    expect(dto.toYear).toBeNull();
+    expect(dto.titleRu).toBeNull();
+    expect(dto.titleEn).toBeNull();
+  });
+
+  it('UpdatePeriodDto: строковый год трансформируется в число; нечисловой → ошибка валидации', () => {
+    const ok = plainToInstance(UpdatePeriodDto, { fromYear: '1991' });
+    expect(validateSync(ok)).toEqual([]);
+    expect(ok.fromYear).toBe(1991);
+
+    const bad = plainToInstance(UpdatePeriodDto, { fromYear: 'abc' });
+    expect(validateSync(bad).map((e) => e.property)).toContain('fromYear');
+  });
+
+  it('Create/UpdatePlateTypeDto: regionEn ≤128 проходит; длиннее → ошибка; пустой UpdatePlateTypeDto валиден', () => {
+    const ok = plainToInstance(UpdatePlateTypeDto, { regionEn: 'Moscow Oblast' });
+    expect(validateSync(ok)).toEqual([]);
+
+    const tooLong = plainToInstance(CreatePlateTypeDto, {
+      periodId: 1,
+      typeCategoryId: 2,
+      regionEn: 'x'.repeat(129),
+    });
+    expect(validateSync(tooLong).map((e) => e.property)).toContain('regionEn');
+
+    const empty = plainToInstance(UpdatePlateTypeDto, {});
+    expect(validateSync(empty)).toEqual([]);
   });
 });

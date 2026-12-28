@@ -490,3 +490,130 @@ test.describe('catalog: admin CRUD страны', () => {
     expect(gone).toBe(404);
   });
 });
+
+// ──3. Admin-поля «любое поле в любом окне»: период целиком, regionEn/категория/описания типа ──
+
+test.describe('catalog: admin — поля периода/типа и переводы описания', () => {
+  interface PeriodView {
+    id: number;
+    titleRu: string | null;
+    titleEn: string | null;
+    fromYear: number | null;
+    toYear: number | null;
+  }
+
+  test('период: добавление к стране со всеми полями → правка всех полей → очистка годов null', async () => {
+    const h = await adminHeaders();
+    const chain = await createCatalogChain('per');
+    let extraPeriodId: number | undefined;
+    try {
+      // 1) Добавление периода к стране: titleRu/titleEn/fromYear/toYear.
+      const created = await axios.post(
+        `${API_URL}/catalog/periods`,
+        {
+          countryId: chain.ids.countryId,
+          titleRu: 'Период е2е RU',
+          titleEn: 'E2E Period EN',
+          fromYear: 1960,
+          toYear: 1970,
+        },
+        h,
+      );
+      expect(created.status).toBe(201);
+      const pid = created.data.id as number;
+      extraPeriodId = pid;
+
+      // Публичный список страны содержит период со всеми полями.
+      const detail = await axios.get<{ periods: PeriodView[] }>(
+        `${API_URL}/catalog/countries/${chain.countrySlug}`,
+      );
+      expect(detail.data.periods.find((p) => p.id === pid)).toMatchObject({
+        titleRu: 'Период е2е RU',
+        titleEn: 'E2E Period EN',
+        fromYear: 1960,
+        toYear: 1970,
+      });
+
+      // 2) Правка всех полей периода.
+      const patched = await axios.patch(
+        `${API_URL}/catalog/periods/${pid}`,
+        { titleRu: 'Период е2е RU v2', titleEn: 'E2E Period EN v2', fromYear: 1961, toYear: 1971 },
+        h,
+      );
+      expect(patched.status).toBe(200);
+      expect(patched.data).toMatchObject({ titleRu: 'Период е2е RU v2', fromYear: 1961, toYear: 1971 });
+
+      // 3) Очистка годов: явный null проходит валидацию (@IsOptional) и стирает колонки.
+      const cleared = await axios.patch(`${API_URL}/catalog/periods/${pid}`, { fromYear: null, toYear: null }, h);
+      expect(cleared.status).toBe(200);
+      expect(cleared.data.fromYear).toBeNull();
+      expect(cleared.data.toYear).toBeNull();
+      // Названия не тронуты (partial PATCH).
+      expect(cleared.data.titleRu).toBe('Период е2е RU v2');
+    } finally {
+      // Лишний период — до страны (FK); цепочку чистит хелпер (тип→период→страна→категория).
+      if (extraPeriodId) await axios.delete(`${API_URL}/catalog/periods/${extraPeriodId}`, h).catch(() => {});
+      await cleanupCatalog(chain.ids);
+    }
+  });
+
+  test('тип: regionEn + смена категории при правке; описание EN через attrsJsonb; RU — PUT /i18n/content lang=ru', async () => {
+    const h = await adminHeaders();
+    const chain = await createCatalogChain('typ');
+    const tid = chain.ids.typeId!;
+    let secondCategoryId: number | undefined;
+    try {
+      // Вторая категория — чтобы доказать смену категории ПРИ ПРАВКЕ (раньше только при создании).
+      const cat2 = await axios.post(
+        `${API_URL}/catalog/categories`,
+        { nameRu: 'Категория е2е вторая', slug: `e2e-cat2-${uniq}-typ` },
+        h,
+      );
+      secondCategoryId = cat2.data.id;
+
+      // regionEn + описание EN (attrsJsonb.description) + смена категории — одним PATCH.
+      const patched = await axios.patch(
+        `${API_URL}/catalog/types/${tid}`,
+        {
+          regionEn: 'Moscow Oblast',
+          typeCategoryId: secondCategoryId,
+          attrsJsonb: { description: 'English description e2e' },
+        },
+        h,
+      );
+      expect(patched.status).toBe(200);
+      expect(patched.data.regionEn).toBe('Moscow Oblast');
+
+      // Детальная страница типа отдаётregionEn, attrsJsonb.description и новую категорию.
+      const detail = await axios.get<{ type: { regionEn: string | null; attrsJsonb: unknown; typeCategoryId: number } }>(
+        `${API_URL}/catalog/types/${chain.typeSlug}`,
+      );
+      expect(detail.data.type.regionEn).toBe('Moscow Oblast');
+      expect(detail.data.type.typeCategoryId).toBe(secondCategoryId);
+      const raw = detail.data.type.attrsJsonb;
+      const attrs = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      expect((attrs as { description?: string }).description).toBe('English description e2e');
+
+      // RU-описание — строка перевода lang=ru (source=manual): её показывает RU-локаль витрины.
+      const putRu = await axios.put(
+        `${API_URL}/i18n/content`,
+        { entity: 'plate_type', entityId: tid, field: 'description', lang: 'ru', value: 'Русское описание е2е' },
+        h,
+      );
+      expect(putRu.status).toBe(200);
+      const ruMap = await axios.get<{ translations: Record<string, string> }>(`${API_URL}/i18n/content`, {
+        params: { entity: 'plate_type', lang: 'ru', ids: tid },
+      });
+      expect(ruMap.data.translations[`plate_type:${tid}:description`]).toBe('Русское описание е2е');
+
+      // Пара вне белого списка TRANSLATABLE_FIELDS → 400 (защита от мусора).
+      const badField = await statusOf(
+        axios.put(`${API_URL}/i18n/content`, { entity: 'plate_type', entityId: tid, field: 'name', lang: 'ru', value: 'x' }, h),
+      );
+      expect(badField).toBe(400);
+    } finally {
+      if (secondCategoryId) await axios.delete(`${API_URL}/catalog/categories/${secondCategoryId}`, h).catch(() => {});
+      await cleanupCatalog(chain.ids);
+    }
+  });
+});

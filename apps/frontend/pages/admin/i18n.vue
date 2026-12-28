@@ -5,13 +5,17 @@ import { useApi } from '~/composables/useApi';
  * /admin/i18n — ручные правки переводов (задача 12, API задачи 10):
  * чтение GET /api/i18n/content?entity=&lang=en (карта «entity:id:field»),
  * запись PUT /api/i18n/content (upsert source='manual'; автоперевод manual
- * не перетирает). Показываем RU-исходник и EN-перевод, редактируется EN.
+ * не перетирает). Две стороны строки:
+ * - RU (исходник) — колонки справочников: правится здесь же через PATCH
+ *   сущности (/catalog/countries|periods|categories/:id), публичные страницы
+ *   читают именно их;
+ * - EN (перевод) — PUT /api/i18n/content.
  *
  * Поля по white-листу TRANSLATABLE_FIELDS: country→name, period→title,
  * plate_type→description, type_category→name (по одному полю на сущность).
- * RU-исходник стран/категорий/периодов берётся из публичных справочников;
- * у plate_type описание живёт в attrsJsonb и в списке типов не отдаётся —
- * для него показываем только существующие переводы (+ ручной ввод id).
+ * У plate_type RU-описание (attrsJsonb.description — исходник EN) правится
+ * в модалке типа (/admin/catalog → Типы → Правка); здесь — только переводы
+ * (+ ручной ввод id).
  */
 definePageMeta({
   layout: 'admin',
@@ -35,9 +39,20 @@ const ENTITY_LABELS: Record<Entity, string> = {
 
 interface Row {
   entityId: number;
-  ru: string | null; // исходник (null — нет публичного источника)
+  ru: string; // исходник (пусто — нет публичного источника)
+  /** Исходник можно править здесь (PATCH сущности): есть у стран/периодов/категорий. */
+  ruEditable: boolean;
+  /** Значение исходника при загрузке — для детекта изменения перед PATCH. */
+  ruInitial: string;
   en: string; // текущий перевод (пусто — ещё не переведено)
 }
+
+/** Куда слать правку RU-исходника (колонка сущности; plate_type — см. шапку). */
+const RU_PATCH: Partial<Record<Entity, { path: (id: number) => string; field: string }>> = {
+  country: { path: (id) => `/catalog/countries/${id}`, field: 'nameRu' },
+  period: { path: (id) => `/catalog/periods/${id}`, field: 'titleRu' },
+  type_category: { path: (id) => `/catalog/categories/${id}`, field: 'nameRu' },
+};
 
 const api = useApi();
 
@@ -78,12 +93,24 @@ const loadRows = async () => {
         selectedCountrySlug.value = countries.value[0].slug;
       }
       for (const c of list) {
-        next.push({ entityId: c.id, ru: c.nameRu, en: map[`country:${c.id}:name`] ?? '' });
+        next.push({
+          entityId: c.id,
+          ru: c.nameRu ?? '',
+          ruEditable: true,
+          ruInitial: c.nameRu ?? '',
+          en: map[`country:${c.id}:name`] ?? '',
+        });
       }
     } else if (entity.value === 'type_category') {
       const list = await api.request<Array<{ id: number; slug: string; nameRu: string }>>('/catalog/categories');
       for (const c of list) {
-        next.push({ entityId: c.id, ru: c.nameRu, en: map[`type_category:${c.id}:name`] ?? '' });
+        next.push({
+          entityId: c.id,
+          ru: c.nameRu,
+          ruEditable: true,
+          ruInitial: c.nameRu,
+          en: map[`type_category:${c.id}:name`] ?? '',
+        });
       }
     } else if (entity.value === 'period') {
       if (!countries.value.length) {
@@ -98,25 +125,32 @@ const loadRows = async () => {
           `/catalog/countries/${encodeURIComponent(selectedCountrySlug.value)}`,
         );
         for (const p of detail.periods ?? []) {
-          next.push({ entityId: p.id, ru: p.titleRu, en: map[`period:${p.id}:title`] ?? '' });
+          next.push({
+            entityId: p.id,
+            ru: p.titleRu ?? '',
+            ruEditable: true,
+            ruInitial: p.titleRu ?? '',
+            en: map[`period:${p.id}:title`] ?? '',
+          });
         }
-        // Плюс уже сохранённые переводы периодов других стран.
+        // Плюс уже сохранённые переводы периодов других стран (RU-источник не загружен).
         for (const [key, value] of Object.entries(map)) {
           const parts = key.split(':');
           if (parts[0] !== 'period' || parts[2] !== 'title') continue;
           const pid = Number(parts[1]);
           if (!next.some((r) => r.entityId === pid)) {
-            next.push({ entityId: pid, ru: null, en: value });
+            next.push({ entityId: pid, ru: '', ruEditable: false, ruInitial: '', en: value });
           }
         }
       }
     } else {
       // plate_type: RU-описание (attrsJsonb.description) в публичном списке не
-      // отдаётся — показываем существующие переводы; новый можно добавить по id.
+      // отдаётся и правится в модалке типа — здесь показываем существующие переводы;
+      // новый можно добавить по id.
       for (const [key, value] of Object.entries(map)) {
         const parts = key.split(':');
         if (parts[0] !== 'plate_type' || parts[2] !== 'description') continue;
-        next.push({ entityId: Number(parts[1]), ru: null, en: value });
+        next.push({ entityId: Number(parts[1]), ru: '', ruEditable: false, ruInitial: '', en: value });
       }
     }
     next.sort((a, b) => a.entityId - b.entityId);
@@ -139,11 +173,21 @@ watch(selectedCountrySlug, () => {
 });
 
 const saveRow = async (row: Row) => {
-  const key = `${row.entityId}`;
+  const key = String(row.entityId);
   savingKey.value = key;
   error.value = null;
   saveMsg.value = null;
   try {
+    // RU-исходник (колонка сущности) — если менялся: PATCH справочника до перевода.
+    const ruPatch = RU_PATCH[entity.value];
+    let ruSaved = false;
+    if (ruPatch && row.ruEditable && row.ru !== row.ruInitial) {
+      await api.request(ruPatch.path(row.entityId), {
+        method: 'PATCH',
+        body: { [ruPatch.field]: row.ru.trim() },
+      });
+      ruSaved = true;
+    }
     await api.request('/i18n/content', {
       method: 'PUT',
       body: {
@@ -153,7 +197,9 @@ const saveRow = async (row: Row) => {
         value: row.en,
       },
     });
-    saveMsg.value = `Перевод #${row.entityId} сохранён (source=manual).`;
+    saveMsg.value =
+      (ruSaved ? `RU-исходник #${row.entityId} обновлён. ` : '') +
+      `Перевод #${row.entityId} сохранён (source=manual).`;
     await loadRows();
   } catch (e: any) {
     error.value = e?.data?.message || 'Не удалось сохранить перевод';
@@ -175,7 +221,7 @@ const addManual = async () => {
     existing.en = '';
     return;
   }
-  rows.value.push({ entityId: id, ru: null, en: '' });
+  rows.value.push({ entityId: id, ru: '', ruEditable: false, ruInitial: '', en: '' });
   rows.value.sort((a, b) => a.entityId - b.entityId);
   manualId.value = '';
 };
@@ -187,8 +233,10 @@ const addManual = async () => {
       Переводы
     </h1>
     <p class="mb-4 text-sm text-slate-700 dark:text-slate-300">
-      Ручная правка английских переводов (source=manual). Автоперевод ручную правку не перетирает;
-      нет перевода — на фронте RU-fallback.
+      Две стороны строки: RU-исходник (колонки справочников — countries/periods/categories,
+      правятся здесь же) и EN-перевод (PUT /i18n/content, source=manual; автоперевод ручную
+      правку не перетирает; нет перевода — на фронте RU-fallback). RU-описание типов —
+      в модалке типа (/admin/catalog).
     </p>
 
     <!-- Выбор сущности -->
@@ -255,7 +303,7 @@ const addManual = async () => {
                 ID
               </th>
               <th class="px-4 py-3">
-                RU (исходник)
+                RU (исходник, правится здесь)
               </th>
               <th class="px-4 py-3">
                 EN (перевод, поле «{{ FIELD_BY_ENTITY[entity] }}»)
@@ -272,15 +320,25 @@ const addManual = async () => {
                 #{{ row.entityId }}
               </td>
               <td class="max-w-56 px-4 py-2">
+                <input
+                  v-if="row.ruEditable"
+                  v-model="row.ru"
+                  type="text"
+                  maxlength="200"
+                  class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm outline-none focus:border-brand-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  title="RU-исходник: колонка сущности (публичные страницы читают её)"
+                >
                 <span
-                  v-if="row.ru"
+                  v-else-if="row.ru"
                   class="block truncate text-slate-700 dark:text-slate-300"
                   :title="row.ru"
                 >{{ row.ru }}</span>
                 <span
                   v-else
                   class="text-xs text-slate-300 dark:text-slate-600"
-                  title="RU-исходник не отдаётся публичным API (attrsJsonb/вложенность)"
+                  :title="entity === 'plate_type'
+                    ? 'RU-описание типа правится в модалке типа: /admin/catalog → Типы → Правка'
+                    : 'RU-исходник не загружен (выберите страну для periods)'"
                 >—</span>
               </td>
               <td class="px-4 py-2">

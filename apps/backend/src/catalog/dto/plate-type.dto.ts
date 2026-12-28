@@ -30,6 +30,12 @@ export class CreatePlateTypeDto {
   @MaxLength(100)
   region?: string;
 
+  /** Английское имя региона (парная локаль region; колонка entity). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  regionEn?: string;
+
   /** 0–10; при создании обычно NULL — ставит автопересчёт (задача 09). */
   @IsOptional()
   @Type(() => Number)
@@ -79,6 +85,12 @@ export class UpdatePlateTypeDto {
   @IsString()
   @MaxLength(100)
   region?: string;
+
+  /** Английское имя региона (парная локаль region; колонка entity). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  regionEn?: string;
 
   @IsOptional()
   @Type(() => Number)
