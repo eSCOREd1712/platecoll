@@ -49,3 +49,5 @@ S3_FORCE_PATH_STYLE=true
 VIRTUAL_HOST=app.example.com
 LETSENCRYPT_HOST=app.example.com
 LETSENCRYPT_EMAIL=admin@example.com
+# ВНИМАНИЕ: этот файл ОТСЛЕЖИВАЕТСЯ git (placeholder-шаблон каркаса).
+# Реальные секреты сюда НЕ класть — для них .env.local / secret.enc.yaml (sops).

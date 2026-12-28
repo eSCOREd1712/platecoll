@@ -80,6 +80,14 @@ scripts/status-telegram-state.json
 # Локальные тестовые креды (задача 20) — секреты не коммитим
 scripts/.test-credentials.local.json
 
+# Реальные env сервисов (ponytail-audit 2026-12-28, п.2): в git остаются только
+# шаблоны — *.example и ansible/templates/env.j2. Личные значения держи в
+# .env.local (уже игнорится паттернами выше).
+# docker/env НЕ игнорится сознательно: это placeholder-шаблон без реальных
+# секретов, его читает dev docker-compose (env_file: ./env).
+apps/*/.env
+e2e/.env
+
 # Служебные рабочие каталоги
 tmp/
 artifacts/
