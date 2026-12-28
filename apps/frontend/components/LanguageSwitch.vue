@@ -24,7 +24,9 @@ function switchTo(code: 'ru' | 'en'): void {
       class="rounded-lg px-2 py-1 text-xs font-medium uppercase transition sm:px-2.5 sm:py-1.5"
       :class="
         locale === lang
-          ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white'
+          ? // Выбранная локаль — явный бренд-бейдж: в светлой теме белый пилюль
+            // на белом контейнере сливался (скриншот пользователя 28.12).
+            'bg-brand-600 text-white shadow-sm'
           : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
       "
       @click="switchTo(lang)"
