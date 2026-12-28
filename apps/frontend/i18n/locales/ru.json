@@ -49,7 +49,14 @@
     "popularCountries": "Популярные страны",
     "searchButton": "Найти",
     "searchPlaceholder": "Поиск по номерам (регион, тип)…",
-    "selectContinent": "Выберите континент"
+    "selectContinent": "Выберите континент",
+    "mapNorthAmerica": "Северная Америка",
+    "mapSouthAmerica": "Южная Америка",
+    "mapEurope": "Европа",
+    "mapAfrica": "Африка",
+    "mapAsia": "Азия",
+    "mapOceania": "Австралия и Океания",
+    "otherHint": "Непризнанные территории и служебные разделы каталога"
   },
   "catalog": {
     "allRegions": "Все регионы",
