@@ -245,12 +245,14 @@ const uiLoading = ref(false);
 const uiError = ref<string | null>(null);
 const uiSaveMsg = ref<string | null>(null);
 
-/** Базовый словарь → плоская карта dotted-ключей ('catalog.filterForm'). */
+/** Базовый словарь → плоская карта dotted-ключей ('catalog.filterForm').
+ * Разворачиваются только plain-объекты: массивы — как значения, не ключи
+ * (иначе в списке фантомные key.0/key.1 — тот же класс бага, что AST-листья). */
 function flattenDict(dict: Record<string, unknown>, prefix = ''): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(dict)) {
     const key = prefix ? `${prefix}.${k}` : k;
-    if (v && typeof v === 'object') {
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
       Object.assign(out, flattenDict(v as Record<string, unknown>, key));
     } else {
       out[key] = String(v ?? '');
@@ -277,22 +279,28 @@ interface UiRow {
 
 const uiRows = computed<UiRow[]>(() => {
   const q = uiSearch.value.trim().toLowerCase();
+  const matches = (key: string, base: string, effective: string): boolean =>
+    !q || key.toLowerCase().includes(q) || effective.toLowerCase().includes(q) || base.toLowerCase().includes(q);
   const out: UiRow[] = [];
-  for (const [key, base] of Object.entries(baseByKey.value)) {
-    const override = uiOverrides.value[key];
-    const overridden = override !== undefined;
-    const effective = overridden ? override : base;
-    if (
-      q &&
-      !key.toLowerCase().includes(q) &&
-      !effective.toLowerCase().includes(q) &&
-      !base.toLowerCase().includes(q)
-    ) {
-      continue;
-    }
-    out.push({ key, base, overridden, effective });
+
+  // По умолчанию — только переопределённые строки (то, что введено через форму):
+  // полный словарь ~4000 ключей рендерить полями нельзя ни по памяти, ни по UX.
+  for (const [key, override] of Object.entries(uiOverrides.value)) {
+    const base = baseByKey.value[key] ?? '';
+    if (matches(key, base, override)) out.push({ key, base, overridden: true, effective: override });
   }
-  return out;
+
+  // Поиск открывает и базовые ключи (ещё не переопределённые) — так находится
+  // и редактируется ЛЮБАЯ надпись интерфейса, хотя по умолчанию она скрыта.
+  if (q) {
+    for (const [key, base] of Object.entries(baseByKey.value)) {
+      if (uiOverrides.value[key] !== undefined) continue;
+      if (key.toLowerCase().includes(q) || base.toLowerCase().includes(q)) {
+        out.push({ key, base, overridden: false, effective: base });
+      }
+    }
+  }
+  return out.sort((a, b) => a.key.localeCompare(b.key));
 });
 
 const loadUiOverrides = async (): Promise<void> => {
@@ -555,7 +563,7 @@ const resetUiRow = async (row: UiRow): Promise<void> => {
       </template>
     </div>
 
-    <!-- ── Таб «Интерфейс»: все ключи базовых словарей + inline-правка ── -->
+    <!-- ── Таб «Интерфейс»: переопределённые строки (по умолчанию) + поиск по всем ключам ── -->
     <div v-show="tab === 'ui'">
       <div class="mb-4 flex flex-wrap items-center gap-2">
         <button
@@ -576,7 +584,8 @@ const resetUiRow = async (row: UiRow): Promise<void> => {
           class="w-64 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-brand-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
         >
         <span class="text-xs text-slate-400">
-          Переопределено: {{ Object.keys(uiOverrides).length }} из {{ Object.keys(baseByKey).length }}
+          Переопределено: {{ Object.keys(uiOverrides).length }} из {{ Object.keys(baseByKey).length }};
+          показаны только переопределённые — поиск найдёт и остальные ключи
         </span>
       </div>
 
@@ -675,7 +684,8 @@ const resetUiRow = async (row: UiRow): Promise<void> => {
                 colspan="4"
                 class="px-4 py-8 text-center text-sm text-slate-500 dark:text-slate-400"
               >
-                Ничего не найдено — измените поиск или язык.
+                Переопределений ещё нет — введите в поиск ключ или надпись, чтобы
+                найти и переопределить любую строку интерфейса.
               </td>
             </tr>
           </tbody>
