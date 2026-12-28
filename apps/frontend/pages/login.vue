@@ -16,13 +16,25 @@ const brandParts = computed(() => {
 
 const loginForm = ref({ login: '', password: '' });
 
+// Возврат на страницу, откуда просили вход (?redirect=... — vitrina действия
+// гостя просят авторизацию при попытке взаимодействия). Только внутренние пути.
+const route = useRoute();
+const redirectTarget = computed(() => {
+  const r = route.query.redirect;
+  return typeof r === 'string' && r.startsWith('/') && !r.startsWith('//') ? r : null;
+});
+
 const submit = async () => {
   if (!loginForm.value.login || !loginForm.value.password) return;
   const ok = await login(loginForm.value);
   if (ok) {
     // После сброса пароля админом backend отвечает mustChangePassword=true —
     // юзера ведём на принудительную смену (старый пароль = временный из письма).
-    await navigateTo(mustChangePassword.value ? '/me/force-password' : '/admin');
+    if (mustChangePassword.value) {
+      await navigateTo('/me/force-password');
+      return;
+    }
+    await navigateTo(redirectTarget.value ?? '/admin');
   }
 };
 </script>

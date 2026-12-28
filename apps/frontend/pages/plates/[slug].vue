@@ -25,6 +25,11 @@ const api = useApi();
 // Действия витрины для залогиненного (решение пользователя 2026-12-28):
 // «Хочу» — мгновенно без фото; остальные — форма в ЛК с выбранным типом.
 const addTypePath = computed(() => `/me/collection?add=${encodeURIComponent(data.value?.type?.slug ?? '')}`);
+// Аудит UX 28.12: авторизация спрашивается только при попытке взаимодействия
+// (клик по действию витрины) — после входа возвращаем на эту же страницу.
+const requireAuth = () => {
+  navigateTo(`/login?redirect=${encodeURIComponent(route.fullPath)}`);
+};
 async function quickWant() {
   if (!data.value || actionState.value.busy) return;
   actionState.value = { busy: true, done: null, error: null };
@@ -403,30 +408,33 @@ useHead({
                 {{ $t('plates.actionsHint') }}
               </p>
               <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <NuxtLinkLocale
-                  to="/login"
+                <!-- Гость может нажать любое действие: авторизация спрашивается
+                     ТОЛЬКО при попытке взаимодействия (28.12), после входа
+                     возвращаем на эту же страницу витрины. -->
+                <button
                   class="btn-primary"
+                  @click="requireAuth"
                 >
                   {{ $t('actions.addToCollection') }}
-                </NuxtLinkLocale>
-                <NuxtLinkLocale
-                  to="/login"
+                </button>
+                <button
                   class="btn-secondary"
+                  @click="requireAuth"
                 >
                   {{ $t('actions.wantBuy') }}
-                </NuxtLinkLocale>
-                <NuxtLinkLocale
-                  to="/login"
+                </button>
+                <button
                   class="btn-secondary"
+                  @click="requireAuth"
                 >
                   {{ $t('actions.exchange') }}
-                </NuxtLinkLocale>
-                <NuxtLinkLocale
-                  to="/login"
+                </button>
+                <button
                   class="btn-secondary"
+                  @click="requireAuth"
                 >
                   {{ $t('actions.sell') }}
-                </NuxtLinkLocale>
+                </button>
               </div>
             </template>
           </ClientOnly>

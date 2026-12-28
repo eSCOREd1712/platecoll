@@ -115,7 +115,9 @@ export function useAuth() {
     }
     user.value = null;
     if (import.meta.client) {
-      navigateTo('/login');
+      // Выход — на главную с картой мира (решение пользователя 28.12),
+      // а не на экран входа.
+      navigateTo('/');
     }
   };
 

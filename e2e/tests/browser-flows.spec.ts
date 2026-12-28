@@ -217,9 +217,17 @@ test.describe('browser flow: гость-витрина и фильтр ката�
     // ?e2e=... — уникальный query против возможного stale SWR-кэша /catalog (60с).
     await page.goto(`${BASE_URL}/catalog?e2e=${uniq}`);
 
-    // ── /catalog — сетка континентов: Европа (страна цепочки continent='eu') ──
-    await expect(page.getByRole('heading', { name: 'Европа' })).toBeVisible({ timeout: 15_000 });
-    await page.getByRole('heading', { name: 'Европа' }).click();
+    // ── /catalog — КАРТА континентов (28.12): клик по силуэту Европы ──
+    const europeShape = page.locator('svg[role=group] path[aria-label="Европа"]');
+    await expect(europeShape).toBeVisible({ timeout: 15_000 });
+    // Гидратация: SSR-карта видна сразу, но обработчик клика вешается Vue
+    // только после гидратации — ждём завершения (навигация не сработает до него).
+    await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});
+    await page.waitForTimeout(1000);
+    // force-клик ненадёжен: центр bbox может попасть в «дыру» полигона (море),
+    // где event перехватывает родительский svg. Реальный юзер кликает по суше —
+    // работает; e2e проверяет ПРОВОДКУ: синтетический click прямо по path.
+    await europeShape.dispatchEvent('click');
     await page.waitForURL(/\/catalog\/continent\/eu/, { timeout: 15_000 });
 
     // ── Карточка страны → клик ──
@@ -276,15 +284,14 @@ test.describe('browser flow: гость-витрина и фильтр ката�
     await tabs.nth(1).click();
     await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
 
-    // Действия гостя → ссылки на /login (AC задачи 11). ЯРЛЫКИ кнопок —
-    // переопределяемые в /admin/i18n (actions.*, 28.12: «Хочу»→«Ищу»), поэтому
-    // проверяем структуру (4 ссылки на /login), а не тексты.
-    const guestActions = page.getByTestId('plate-actions').getByRole('link');
+    // Действия гостя — АКТИВНЫЕ кнопки: авторизация спрашивается при попытке
+    // взаимодействия (28.12): клик → /login?redirect=<витрина>. Ярлыки —
+    // переопределяемые в /admin/i18n, проверяем структуру (4 кнопки), не тексты.
+    const guestActions = page.getByTestId('plate-actions').getByRole('button');
     await expect(guestActions).toHaveCount(4);
-    const hrefs = await guestActions.evaluateAll((els) => els.map((e) => e.getAttribute('href')));
-    for (const h of hrefs) expect(h, `действие ведёт на /login (${h})`).toMatch(/\/login$/);
     await guestActions.first().click();
-    await page.waitForURL(/\/login$/, { timeout: 15_000 });
+    await page.waitForURL(/\/login/, { timeout: 15_000 });
+    expect(new URL(page.url()).searchParams.get('redirect')).toContain('/plates/');
     await expect(page.getByPlaceholder('admin')).toBeVisible();
   });
 

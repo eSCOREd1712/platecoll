@@ -257,9 +257,10 @@ test.describe('public pages: SSR-страницы гостя (задача 11)',
   test('GET /catalog — сетка континентов (перестройка «Континент → Страна», 2026-12-27)', async () => {
     const { status, html } = await getPage('/catalog');
     expect(status).toBe(200);
-    // countries больше не рендерятся списком на /catalog — только плитки континентов
-    // (страна цепочки имеет continent='eu' → её плитки нет, есть ссылка на континент).
-    expect(html).toContain('href="/catalog/continent/eu"');
+    // countries больше не рендерятся списком на /catalog — 28.12: КАРТА
+    // континентов (SSR-svg) + плитка «Прочее» под ней.
+    expect(html).toContain('viewBox="0 0 1000 500"');
+    expect(html).toContain('href="/catalog/continent/other"');
     expect(html).not.toContain(`href="/catalog/${chain.countrySlug}"`);
   });
 

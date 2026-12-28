@@ -120,17 +120,21 @@ test.describe('i18n content (задача 10)', () => {
     }
   });
 
-  test('GET /api/i18n/content: нет перевода → карта пуста (фронт fallback RU); авто-хук при disabled-провайдере ничего не пишет', async () => {
-    const res = await axios.get(`${API_URL}/i18n/content`, {
-      params: { entity: 'country', lang: 'en', ids: String(countryA) },
-    });
-    expect(res.status).toBe(200);
-    expect(res.data.lang).toBe('en');
-    expect(res.data.count).toBe(0);
-    expect(res.data.translations[`country:${countryA}:name`]).toBeUndefined();
-    // beforeAll создал страну с nameRu (авто-перевод ставился в очередь) — записей нет:
-    // провайдер disabled, очередь пропускается с логом, БД не тронута.
-    expect(Object.keys(res.data.translations)).toHaveLength(0);
+  test('GET /api/i18n/content: новая страна автопереводится (провайдер Google всегда включён, 28.12)', async () => {
+    // beforeAll создал страну с nameRu → очередь автоперевода ставит EN-перевод
+    // (провайдер Google Translate активен всегда). Ждём до 5с (фоновая очередь).
+    let translated: Record<string, string> = {};
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const res = await axios.get(`${API_URL}/i18n/content`, {
+        params: { entity: 'country', lang: 'en', ids: String(countryA) },
+      });
+      expect(res.status).toBe(200);
+      expect(res.data.lang).toBe('en');
+      translated = res.data.translations ?? {};
+      if (translated[`country:${countryA}:name`]) break;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    expect(translated[`country:${countryA}:name`]).toBeTruthy();
   });
 
   test('admin PUT manual → перевод есть; повторный прогон manual НЕ перетирается', async () => {
@@ -227,10 +231,9 @@ test.describe('i18n content (задача 10)', () => {
     expect(en.status).toBe(200);
     expect(String(en.data)).toContain('Choose a continent');
 
-    // Список континентов рендерится в SSR на обоих языках (≥6 континент-ссылок).
-    const continentLinks = (html: string) => (html.match(/\/catalog\/continent\//g) ?? []).length;
-    expect(continentLinks(String(ru.data))).toBeGreaterThanOrEqual(6);
-    expect(continentLinks(String(en.data))).toBeGreaterThanOrEqual(6);
+    // Главная (28.12): карта континентов (SSR-svg) вместо списка ссылок.
+    expect(String(ru.data)).toContain('viewBox="0 0 1000 500"');
+    expect(String(en.data)).toContain('viewBox="0 0 1000 500"');
   });
 });
 
