@@ -94,7 +94,8 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="flex min-h-dvh bg-slate-50 transition-colors duration-200 dark:bg-slate-950">
+  <!-- Фон — «фирменный холст» из body (style.css). -->
+  <div class="flex min-h-dvh transition-colors duration-200">
     <div
       v-if="sidebarOpen"
       class="fixed inset-0 z-40 bg-black/40 lg:hidden"

@@ -14,11 +14,18 @@
 
 @layer base {
   html {
-    @apply bg-slate-950 text-slate-900 antialiased scroll-smooth;
+    @apply bg-[#f8fafc] text-slate-900 antialiased scroll-smooth dark:bg-[#0b1020];
   }
 
+  /* Дизайн «фирменный холст»: фон страницы с лёгким индиговым оттенком,
+     чтобы белые/тёмные карточки (surface-card) не сливались с фоном. */
   body {
-    @apply min-h-screen bg-slate-50 text-slate-900 transition-colors duration-200 dark:bg-slate-950 dark:text-slate-100;
+    @apply min-h-screen text-slate-900 transition-colors duration-200 dark:text-slate-100;
+    background: linear-gradient(180deg, #e4e9fc 0%, #f4f6fb 55%) #f4f6fb;
+  }
+
+  .dark body {
+    background: linear-gradient(180deg, #131634 0%, #0b1020 60%) #0b1020;
   }
 
   ::selection {
@@ -34,7 +41,12 @@
   }
 
   .surface-card {
-    @apply rounded-2xl border border-slate-200/80 bg-white/90 shadow-sm backdrop-blur-sm transition-colors duration-200 dark:border-slate-800 dark:bg-slate-900/80;
+    @apply rounded-2xl border border-slate-300/80 bg-white transition-colors duration-200 dark:border-slate-600/60 dark:bg-slate-900;
+    box-shadow: 0 1px 3px rgba(30, 27, 75, 0.08), 0 16px 40px -16px rgba(79, 70, 229, 0.3);
+  }
+
+  .dark .surface-card {
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45), 0 16px 40px -14px rgba(0, 0, 0, 0.65);
   }
 
   .surface-muted {

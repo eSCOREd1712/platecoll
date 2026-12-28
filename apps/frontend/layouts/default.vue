@@ -44,7 +44,7 @@ const localePath = useLocalePath();
           @click="navigateTo(localePath('/'))"
         >
           <span
-            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white shadow-soft ring-1 ring-slate-200/70 sm:h-11 sm:w-11 dark:ring-slate-700"
+            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white shadow-soft ring-1 ring-slate-300/80 sm:h-11 sm:w-11 dark:ring-slate-700"
           >
             <!-- Монограмма v5 (artifacts/logos/v5-monogram.svg, квадратный кроп без вордмарка). -->
             <img
@@ -58,7 +58,7 @@ const localePath = useLocalePath();
           <span class="hidden min-w-0 sm:block">
             <span class="brand-mark block truncate text-3xl leading-none text-slate-950 dark:text-white sm:text-4xl">
               <template v-if="brandParts">
-                <span class="font-bold">{{ brandParts[0] }}</span><span class="font-normal text-violet-600 dark:text-violet-400">{{ brandParts[1] }}</span>
+                <span class="font-extrabold">{{ brandParts[0] }}</span><span class="font-medium text-violet-600 dark:text-violet-400">{{ brandParts[1] }}</span>
               </template>
               <template v-else>{{ title }}</template>
             </span>
@@ -66,7 +66,7 @@ const localePath = useLocalePath();
                  не рендерится вовсе — никакого хардкода от сетапа. -->
             <span
               v-if="subtitle"
-              class="block text-sm text-slate-500 dark:text-slate-400"
+              class="block text-sm text-slate-700 dark:text-slate-300"
             >{{ subtitle }}</span>
           </span>
         </button>
@@ -91,7 +91,7 @@ const localePath = useLocalePath();
               <!-- Личный кабинет (задача 12): /me/* под middleware auth. -->
               <NuxtLink
                 to="/me/collection"
-                class="inline-flex h-8 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2 text-xs sm:h-9 sm:px-2.5 font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                class="inline-flex h-8 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2 text-xs sm:h-9 sm:px-2.5 font-medium text-slate-900 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
               >
                 <svg
                   class="h-3.5 w-3.5"
@@ -108,7 +108,7 @@ const localePath = useLocalePath();
               </NuxtLink>
               <NuxtLink
                 to="/admin"
-                class="inline-flex h-8 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2 text-xs sm:h-9 sm:px-2.5 font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                class="inline-flex h-8 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2 text-xs sm:h-9 sm:px-2.5 font-medium text-slate-900 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
               >
                 <svg
                   class="h-3.5 w-3.5"
@@ -128,7 +128,7 @@ const localePath = useLocalePath();
                 {{ $t('nav.admin') }}
               </NuxtLink>
               <button
-                class="inline-flex h-8 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2 text-xs sm:h-9 sm:px-2.5 font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                class="inline-flex h-8 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2 text-xs sm:h-9 sm:px-2.5 font-medium text-slate-900 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
                 @click="logout"
               >
                 {{ $t('nav.logout') }}
@@ -137,7 +137,7 @@ const localePath = useLocalePath();
             <template v-else>
               <NuxtLinkLocale
                 to="/login"
-                class="inline-flex h-9 items-center rounded-xl border border-slate-200 bg-white px-2.5 text-sm sm:h-11 sm:px-3 font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                class="inline-flex h-9 items-center rounded-xl border border-slate-200 bg-white px-2.5 text-sm sm:h-11 sm:px-3 font-medium text-slate-900 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
               >
                 {{ $t('nav.login') }}
               </NuxtLinkLocale>
