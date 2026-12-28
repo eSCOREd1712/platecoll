@@ -122,11 +122,12 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # Build-push-action (как в build-джобе) — проверенный механизм пуша.
+      # file от корня воркспейса (не контекста) — иначе lstat docker/ не найдёт.
       - name: Build & push MinIO
         uses: docker/build-push-action@v6
         with:
           context: src-minio
-          file: docker/Dockerfile.minio
+          file: ${{ github.workspace }}/docker/Dockerfile.minio
           push: true
           platforms: linux/amd64
           tags: ghcr.io/escored1712/platecoll/minio:latest
@@ -137,7 +138,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: src-mc
-          file: docker/Dockerfile.mc
+          file: ${{ github.workspace }}/docker/Dockerfile.mc
           push: true
           platforms: linux/amd64
           tags: ghcr.io/escored1712/platecoll/mc:latest
