@@ -75,7 +75,7 @@
 <body>
 <div class="wrap">
   <h1>platecoll — статус проекта и трассировка ТЗ</h1>
-  <div class="sub">Генерируется <code>scripts/status.mjs</code> из фактов репозитория · генерация: 2026-12-28T13:12:48.562Z · AC: <code>tz/01-portal-mvp.md</code> §4 · C4: <code>docs/architecture-c4.md</code></div>
+  <div class="sub">Генерируется <code>scripts/status.mjs</code> из фактов репозитория · генерация: 2026-12-28T15:26:05.219Z · AC: <code>tz/01-portal-mvp.md</code> §4 · C4: <code>docs/architecture-c4.md</code></div>
 
   <h2>Прогресс</h2>
   <div class="card upd"><span class="upd-badge">UPD</span>
@@ -92,7 +92,7 @@
       <div class="bar-row"><span class="bar-label">Задачи (done/всего)</span><div class="bar"><div class="bar-fill" style="width:78%"></div></div><b>18/23</b> <small>(78%)</small></div>
       <div class="bar-row"><span class="bar-label">Acceptance criteria (ТЗ §4)</span><div class="bar"><div class="bar-fill" style="width:88%"></div></div><b>15/17</b> <small>(88%)</small></div>
       <div class="bar-row"><span class="bar-label">E2E (passed/спланировано)</span><div class="bar"><div class="bar-fill" style="width:88%"></div></div><b>14/16</b> <small>(88%)</small></div>
-      <div class="bar-row"><span class="bar-label">Время (старт 2026-12-26 · прошло 43.8ч из ~14ч)</span><div class="bar"><div class="bar-fill" style="width:100%"></div></div><b>100/100</b> <small>(100%)</small></div>
+      <div class="bar-row"><span class="bar-label">Время (старт 2026-12-26 · прошло 46ч из ~14ч)</span><div class="bar"><div class="bar-fill" style="width:100%"></div></div><b>100/100</b> <small>(100%)</small></div>
     </div>
     <p><small>Оценка полного объёма — <code>estimatedTotalHours</code> в <code>scripts/status-state.json</code>; % времени = прошло/оценка. Остальные % — по фактам (done-файлы, e2e-отчёт).</small></p>
   </div>
@@ -320,16 +320,16 @@
   <h2>Последние коммиты</h2>
   <table>
     <tr><th>Хеш</th><th>Дата</th><th>Сообщение</th></tr>
-    <tr><td><code>a59e21f</code></td><td>2026-12-28</td><td>docs: актуализация architecture.md/c4 под правки UI и данных после 9454402</td></tr>
-<tr><td><code>6f4b8bf</code></td><td>2026-12-28</td><td>fix(ui): шапка без «Каталог» и сегмента темы (одна иконка), компактные кнопки; главная = поиск + континенты</td></tr>
-<tr><td><code>8e1878a</code></td><td>2026-12-28</td><td>chore: сгенераты дашбордов (финал)</td></tr>
-<tr><td><code>59b6988</code></td><td>2026-12-28</td><td>chore: сгенераты дашбордов + trace-tree; tmp/artifacts в gitignore</td></tr>
-<tr><td><code>6fc3948</code></td><td>2026-12-28</td><td>feat(branding): Manrope в шапке — two-tone «Plate» bold + «coll» violet, размер вровень с лого</td></tr>
-<tr><td><code>2176a85</code></td><td>2026-12-28</td><td>feat(home): главная = только список континентов (решение пользователя); smoke под новую главную</td></tr>
-<tr><td><code>11ca9db</code></td><td>2026-12-28</td><td>fix(i18n): RU-витрина без английского — заголовок типа = локализованная категория + период, описание типа из GET /i18n/content</td></tr>
-<tr><td><code>323f545</code></td><td>2026-12-28</td><td>feat(task10): RU-локализация данных — lang=ru в DTO translations, 580 nameRu стран, скрипт fill-country-names-ru</td></tr>
-<tr><td><code>5f230c5</code></td><td>2026-12-28</td><td>feat(branding): логотип v5 в шапке — белая плашка + монограмма (logo-icon.svg)</td></tr>
-<tr><td><code>e5e8ce7</code></td><td>2026-12-28</td><td>fix: заголовок /catalog — «Каталог» (первая страница — континенты)</td></tr>
+    <tr><td><code>e591c41</code></td><td>2026-12-28</td><td>docs: финальная актуализация architecture.md + architecture-c4.md под пять коммитов — titleCase e6e0b7d, бэклог task_backlog+/api/admin/backlog+/admin/backlog 2efe899, полное admin-редактирование полей (периоды с очисткой, regionEn, категория, годы, описания EN+RU, inline RU /admin/i18n) a4b0e58, запрет самоудаления 400 83bb6c2, анти-FOUC тёмной темы inline-скриптом 8c06238; e2e полный набор 118 passed cfcbd5f</td></tr>
+<tr><td><code>8c06238</code></td><td>2026-12-28</td><td>fix(ui): анти-FOUC тёмной темы — inline-скрипт в &lt;head&gt; + инлайн-фон html</td></tr>
+<tr><td><code>cfcbd5f</code></td><td>2026-12-28</td><td>test: e2e под новый UI (сайдбар каталога, главная=континенты); полный набор 118 passed</td></tr>
+<tr><td><code>83bb6c2</code></td><td>2026-12-28</td><td>fix(users): запрет самоудаления — DELETE /users/:id при target==caller → 400 «Нельзя удалить собственную учётную запись», отказ до удаления и audit-записи; unit (self→400 без delete/audit, другой админ удаляется) + e2e me-admin (свой id → 400, юзер жив); в админке кнопка на своей строке уже была скрыта («(вы)&quot;)</td></tr>
+<tr><td><code>a4b0e58</code></td><td>2026-12-28</td><td>feat(admin): админ правит любое поле — периоды полностью (в т.ч. очистка годов/названий в null), модалка типа: regionEn, смена категории при правке, годы периода, описания EN (attrsJsonb.description) и RU (PUT /i18n/content lang=ru); /admin/i18n — inline-правка RU-исходника; getType отдаёт regionEn; unit+e2e</td></tr>
+<tr><td><code>2efe899</code></td><td>2026-12-28</td><td>feat(admin): бэклог задач — сущность task_backlog + диалект-агностик миграция, admin-CRUD /api/admin/backlog (JwtAuthGuard+AdminGuard, аудит create/update/delete), страница /admin/backlog и пункт меню «Бэклог»; unit-тесты + e2e backlog.spec</td></tr>
+<tr><td><code>69c8be6</code></td><td>2026-12-28</td><td>chore(frontend): чистка hydration-предупреждений — иконки темы через CSS-классы, дерево в ClientOnly, общий useContinentCountries (единый handler на общий ключ), id/name/autocomplete у полей поиска</td></tr>
+<tr><td><code>e6e0b7d</code></td><td>2026-12-28</td><td>fix(ui): title case для стран/городов/регионов вместо капс-класса; утилита utils/titleCase</td></tr>
+<tr><td><code>1d7db61</code></td><td>2026-12-28</td><td>feat(catalog): сайдбары — дерево иерархии континент/страна/регион + окна поиска (типы и страны); /catalog/** и /plates/**</td></tr>
+<tr><td><code>2fa7997</code></td><td>2026-12-28</td><td>feat(catalog): группировка племенных регионов в папку + сортировка по локали</td></tr>
   </table>
 
   <h2>Открытые вопросы (ТЗ §15)</h2>
