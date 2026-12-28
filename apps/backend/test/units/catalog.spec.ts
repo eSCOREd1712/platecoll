@@ -126,7 +126,7 @@ interface MockQbResult {
   [key: string]: unknown;
 }
 
-function mockQb(opts: { rawOne?: Record<string, unknown>; rawMany?: Array<Record<string, unknown>>; count?: number }): MockQbResult {
+function mockQb(opts: { rawOne?: Record<string, unknown>; rawMany?: Array<Record<string, unknown>>; count?: number; entities?: unknown[] }): MockQbResult {
   const qb: Record<string, unknown> = {};
   const calls: Array<{ method: string; args: unknown[] }> = [];
   qb.calls = calls;
@@ -139,6 +139,7 @@ function mockQb(opts: { rawOne?: Record<string, unknown>; rawMany?: Array<Record
   }
   qb.getRawOne = async () => opts.rawOne ?? null;
   qb.getRawMany = async () => opts.rawMany ?? [];
+  qb.getMany = async () => opts.entities ?? [];
   qb.getCount = async () => opts.count ?? 0;
   return qb as MockQbResult;
 }
@@ -178,9 +179,11 @@ describe('CatalogService (mock-репозитории, публичное чте
   it('getCountry: страна + её периоды (+ пустой regions без типов с регионом)', async () => {
     const country = { id: 1, slug: 'russia' };
     const periods = [{ id: 10, fromYear: 1830 }];
+    // Периоды читаются через QB (сортировка по локали titleRu/titleEn,
+    // решение 2026-12-28) — мокаем цепочку до getMany.
     const svc = new CatalogService(
       mockRepo({ findOne: vi.fn(async () => country) }),
-      mockRepo({ find: vi.fn(async () => periods) }),
+      mockRepo({ createQueryBuilder: vi.fn(() => mockQb({ entities: periods })) }),
       mockRepo(),
       mockRepo(),
       mockRepo(),
@@ -206,6 +209,64 @@ describe('CatalogService (mock-репозитории, публичное чте
       regions: [
         { region: 'Иль-де-France', typesCount: 12 },
         { region: 'Прованс', typesCount: 3 },
+      ],
+    });
+  });
+
+  it('getCountry: ?sort=en — регионы сортируются по regionEn (решение 2026-12-28)', async () => {
+    const country = { id: 7, slug: 'france' };
+    const plateTypes = mockRepo({
+      createQueryBuilder: vi.fn(() =>
+        mockQb({
+          rawMany: [
+            { region: 'Прованс', regionEn: 'Provence', typesCount: '3' },
+            { region: 'Иль-де-France', regionEn: 'Île-de-France', typesCount: '12' },
+          ],
+        }),
+      ),
+    });
+    const svc = new CatalogService(
+      mockRepo({ findOne: vi.fn(async () => country) }),
+      mockRepo(),
+      plateTypes,
+      mockRepo(),
+      mockRepo(),
+    );
+    await expect(svc.getCountry('france', undefined, 'en')).resolves.toMatchObject({
+      regions: [
+        { region: 'Иль-де-France', regionEn: 'Île-de-France', typesCount: 12 },
+        { region: 'Прованс', regionEn: 'Provence', typesCount: 3 },
+      ],
+    });
+  });
+
+  it('getCountry: ?regionParent=X — дети папки без префикса + метаданные папки', async () => {
+    const country = { id: 7, slug: 'usa' };
+    const plateTypes = mockRepo({
+      createQueryBuilder: vi.fn(() =>
+        mockQb({
+          rawMany: [
+            { region: 'Номерные знаки коренных жителей / Чероки', regionEn: 'Native American Plates / Cherokee Nation', typesCount: '4' },
+            { region: 'Номерные знаки коренных жителей / Апачи', regionEn: 'Native American Plates / Apache Tribe', typesCount: '2' },
+          ],
+        }),
+      ),
+    });
+    const svc = new CatalogService(
+      mockRepo({ findOne: vi.fn(async () => country) }),
+      mockRepo(),
+      plateTypes,
+      mockRepo(),
+      mockRepo(),
+    );
+    // Сортировка детей по локали ru: «Апачи» < «Чероки»; префикс отрезан у обоих полей.
+    await expect(
+      svc.getCountry('usa', undefined, undefined, 'Номерные знаки коренных жителей'),
+    ).resolves.toMatchObject({
+      folder: { region: 'Номерные знаки коренных жителей', regionEn: 'Native American Plates' },
+      children: [
+        { region: 'Апачи', regionEn: 'Apache Tribe', typesCount: 2 },
+        { region: 'Чероки', regionEn: 'Cherokee Nation', typesCount: 4 },
       ],
     });
   });

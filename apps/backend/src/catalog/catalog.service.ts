@@ -140,18 +140,58 @@ export class CatalogService {
     }));
   }
 
+  /** Разделитель двухуровневых регионов («Папка / Ребёнок», решение 2026-12-28). */
+  private static readonly REGION_SEP = ' / ';
+
+  /** EN-префикс папки племенных регионов (пара REGION_SEP для regionEn). */
+  private static readonly REGION_EN_PREFIX = 'Native American Plates / ';
+
+  /**
+   * Сортировка строк по локали (решение 2026-12-28): isEn → ключ EN
+   * (fallback RU), иначе RU; tie-break — второе поле (EN при ru, RU при en).
+   */
+  private static localeSort<T>(
+    rows: T[],
+    keys: (row: T) => { ru: string; en: string | null },
+    isEn: boolean,
+  ): T[] {
+    return rows.sort((a, b) => {
+      const ka = keys(a);
+      const kb = keys(b);
+      return isEn
+        ? (ka.en ?? ka.ru).localeCompare(kb.en ?? kb.ru, 'en') ||
+            ka.ru.localeCompare(kb.ru, 'ru')
+        : ka.ru.localeCompare(kb.ru, 'ru') ||
+            (ka.en ?? '').localeCompare(kb.en ?? '', 'en');
+    });
+  }
+
   /**
    * GET /api/catalog/countries/:slug — страна + её периоды + grouped «города/регионы»
    * (plate_type.region по стране, где не NULL; перестройка каталога, решение 2026-12-27).
    * ?region=X — иерархия «регионы первичны» (решение 2026-12-28): годы живут
    * внутри региона, поэтому периоды ограничиваются теми, у которых есть хотя
    * бы один тип с region=X (плитка региона → /catalog/:country?region=X).
+   * ?sort=ru|en — сортировка периодов (titleRu/titleEn) и регионов по локали
+   * (default ru, решение 2026-12-28). ?regionParent=X — страница папки:
+   * {folder: {region, regionEn}, children: [...]} — дети (region LIKE 'X / %')
+   * без префикса, отсортированы по локали; folder.regionEn — из префикса
+   * regionEn строк (данные, не хардкод). Группировка племенных регионов США.
    */
-  async getCountry(slug: string, region?: string) {
+  async getCountry(
+    slug: string,
+    region?: string,
+    sort?: string,
+    regionParent?: string,
+  ) {
     const country = await this.countries.findOne({ where: { slug } });
     if (!country) throw new NotFoundException(`Страна "${slug}" не найдена`);
 
     const regionFilter = region?.trim() ?? '';
+    const parentFilter = regionParent?.trim() ?? '';
+    const isEn = sort === 'en';
+    const titleOrder = isEn ? 'p.titleEn' : 'p.titleRu';
+
     let periods: PeriodEntity[];
     if (regionFilter) {
       const rows = await this.plateTypes
@@ -167,33 +207,91 @@ export class CatalogService {
         ? await this.periods
             .createQueryBuilder('p')
             .where('p.id IN (:...ids)', { ids })
-            .orderBy('p.fromYear', 'ASC')
+            .orderBy(titleOrder, 'ASC')
+            .addOrderBy('p.fromYear', 'ASC')
             .getMany()
         : [];
     } else {
-      periods = await this.periods.find({
-        where: { countryId: country.id },
-        order: { fromYear: 'ASC' },
+      periods = await this.periods
+        .createQueryBuilder('p')
+        .where('p.countryId = :countryId', { countryId: country.id })
+        .orderBy(titleOrder, 'ASC')
+        .addOrderBy('p.fromYear', 'ASC')
+        .getMany();
+    }
+
+    if (parentFilter) {
+      // Дети папки: region = «<папка> / <ребёнок>», в ответе — без префикса.
+      // LIKE-спецсимволы входного параметра экранированы (ESCAPE '\').
+      const sep = CatalogService.REGION_SEP;
+      const escaped = parentFilter.replace(/[\\%_]/g, (m) => `\\${m}`);
+      const rows = await this.plateTypes
+        .createQueryBuilder('t')
+        .innerJoin(PeriodEntity, 'p', 'p.id = t.periodId')
+        .where('p.countryId = :countryId', { countryId: country.id })
+        .andWhere("t.region LIKE :pref ESCAPE '\\'", {
+          pref: `${escaped}${sep}%`,
+        })
+        .select('t.region', 'region')
+        .addSelect('MAX(t.regionEn)', 'regionEn')
+        .addSelect('COUNT(t.id)', 'typesCount')
+        .groupBy('t.region')
+        .getRawMany();
+      const children = rows.map((r) => {
+        const full: string = r.region as string;
+        const en: string | null = (r.regionEn as string | null) ?? null;
+        return {
+          region: full.slice(parentFilter.length + sep.length),
+          regionEn: en?.startsWith(CatalogService.REGION_EN_PREFIX)
+            ? en.slice(CatalogService.REGION_EN_PREFIX.length)
+            : en,
+          typesCount: Number(r.typesCount),
+        };
       });
+      CatalogService.localeSort(
+        children,
+        (c) => ({ ru: c.region, en: c.regionEn }),
+        isEn,
+      );
+      // EN-имя папки — из префикса regionEn первой строки (данные, не хардкод).
+      const enSource = rows.find((r) => {
+        const en = r.regionEn as string | null;
+        return !!en && en.includes(sep);
+      })?.regionEn as string | null | undefined;
+      const enIndex = enSource ? enSource.indexOf(sep) : -1;
+      return {
+        country,
+        folder: {
+          region: parentFilter,
+          regionEn: enIndex > 0 ? (enSource as string).slice(0, enIndex) : null,
+        },
+        children,
+      };
     }
 
     // Регионы только там, где реально заполнены (города появятся из источников
     // с региональными системами — авtonomer и др.); пустой массив = секции нет в UI.
+    // Сортировка по локали (решение 2026-12-28): sort=en → regionEn, default ru.
     const regionRows = await this.plateTypes
       .createQueryBuilder('t')
       .innerJoin(PeriodEntity, 'p', 'p.id = t.periodId')
       .where('p.countryId = :countryId', { countryId: country.id })
       .andWhere("t.region IS NOT NULL AND t.region <> ''")
       .select('t.region', 'region')
+      .addSelect('MAX(t.regionEn)', 'regionEn')
       .addSelect('COUNT(t.id)', 'typesCount')
       .groupBy('t.region')
-      .orderBy('typesCount', 'DESC')
-      .addOrderBy('region', 'ASC')
       .getRawMany();
     const regions = regionRows.map((r) => ({
       region: r.region as string,
+      regionEn: (r.regionEn as string | null) ?? null,
       typesCount: Number(r.typesCount),
     }));
+    CatalogService.localeSort(
+      regions,
+      (r) => ({ ru: r.region, en: r.regionEn }),
+      isEn,
+    );
 
     return { country, periods, regions };
   }

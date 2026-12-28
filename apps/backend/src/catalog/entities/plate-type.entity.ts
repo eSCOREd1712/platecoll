@@ -33,6 +33,15 @@ export class PlateTypeEntity {
   @Column({ type: 'varchar', length: 128, nullable: true })
   region: string | null;
 
+  /**
+   * Английское имя региона (парная локаль region; решение 2026-12-28 —
+   * EN-локаль каталога показывает EN-имена регионов). Двухуровневые значения
+   * («Родитель / Ребёнок») хранят полную строку с префиксом; заполняется
+   * скриптом scripts/group-native-regions.mjs из бэкапа псевдо-стран.
+   */
+  @Column({ type: 'varchar', length: 128, nullable: true })
+  regionEn: string | null;
+
   /** Редкость 0–10;NULL = не оценён (импорт не ставит псевдозначения). */
   @Column({ type: 'integer', nullable: true })
   rarity: number | null;

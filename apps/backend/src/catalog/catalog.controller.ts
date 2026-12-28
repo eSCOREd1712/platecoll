@@ -46,9 +46,19 @@ export class CatalogController {
     return this.catalog.getPublicCategories();
   }
 
+  /**
+   * ?sort=ru|en — сортировка периодов/регионов по локали (default ru);
+   * ?regionParent=X — дети папки «X / …» (группировка племенных регионов,
+   * решение 2026-12-28): [{region, regionEn, typesCount}] без префикса.
+   */
   @Get('countries/:slug')
-  getCountry(@Param('slug') slug: string, @Query('region') region?: string) {
-    return this.catalog.getCountry(slug, region);
+  getCountry(
+    @Param('slug') slug: string,
+    @Query('region') region?: string,
+    @Query('sort') sort?: string,
+    @Query('regionParent') regionParent?: string,
+  ) {
+    return this.catalog.getCountry(slug, region, sort, regionParent);
   }
 
   @Get('periods/:id')

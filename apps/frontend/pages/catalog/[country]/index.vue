@@ -11,10 +11,13 @@ import { usePeriodTitle } from '~/composables/usePeriodTitle';
  * СКРЫТА: годы живут внутри региона — плитка региона ведёт на
  * /catalog/:country?region=X, где отдаются только периоды этого региона
  * (GET /catalog/countries/:slug?region=X). Регионов нет — прежнее
- * поведение (секция периодов). SEO: title/description по стране.
+ * поведение (секция периодов). Двухуровневые регионы («Папка / Ребёнок», решение
+ * 2026-12-28) свёрнуты в плитку-папку (?regionParent=…) со счётчиком-суммой;
+ * страница папки — плитки детей с хлебной крошкой «← Все регионы». Сортировка
+ * регионов/периодов по локали бэкендом (?sort=locale). SEO: title/description по стране.
  */
 const route = useRoute();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const loc = useLocaleName();
 const periodLabel = usePeriodTitle();
 
@@ -26,6 +29,23 @@ interface PeriodRow {
   titleEn: string | null;
 }
 
+interface RegionRow {
+  region: string;
+  regionEn: string | null;
+  typesCount: number;
+}
+
+/** Папка двухуровневых регионов («Родитель / Ребёнок», решение 2026-12-28). */
+interface FolderBlock {
+  kind: 'folder';
+  folder: string;
+  folderEn: string | null;
+  typesCount: number;
+}
+
+/** Блок сетки: простая плитка региона или свёрнутая папка. */
+type RegionBlock = FolderBlock | { kind: 'region'; row: RegionRow };
+
 interface CountryDetail {
   country: {
     slug: string;
@@ -34,10 +54,16 @@ interface CountryDetail {
     code: string | null;
     status: 'current' | 'former' | 'territory';
   };
-  periods: PeriodRow[];
-  /** Города/регионы (plate_type.region группы); пусто — секция не рендерится. */
-  regions: Array<{ region: string; typesCount: number }>;
+  periods?: PeriodRow[];
+  /** Города/регионы (пары локалей); пусто — секция не рендерится. */
+  regions?: RegionRow[];
+  /** Ответ ?regionParent=X: метаданные папки и её дети (имена без префикса). */
+  folder?: { region: string; regionEn: string | null };
+  children?: RegionRow[];
 }
+
+/** Разделитель двухуровневых регионов — как в БД (plate_type.region/regionEn). */
+const REGION_SEP = ' / ';
 
 const countrySlug = computed(() => String(route.params.country ?? ''));
 
@@ -46,11 +72,29 @@ const regionParam = computed(() =>
   typeof route.query.region === 'string' ? String(route.query.region).trim() : '',
 );
 
+/** Папка из URL (?regionParent=X) — под ней плитки детей этой папки. */
+const regionParentParam = computed(() =>
+  typeof route.query.regionParent === 'string' ? String(route.query.regionParent).trim() : '',
+);
+
+const parentMode = computed(() => regionParentParam.value !== '');
+
+// Сортировка по локали (backend ?sort=ru|en, default ru): ключ кейша включает
+// локаль — иначе после переключения языка в кэше останется старый порядок.
+const detailKey = computed(
+  () =>
+    `country-${countrySlug.value}-${regionParam.value}-${regionParentParam.value}-${locale.value}`,
+);
 const { data, error } = await useAsyncData<CountryDetail | null>(
-  `country-${countrySlug.value}-${regionParam.value}`,
+  detailKey,
   () => {
-    const qs = regionParam.value ? `?region=${encodeURIComponent(regionParam.value)}` : '';
-    return useApi().request<CountryDetail>(`/catalog/countries/${countrySlug.value}${qs}`);
+    const qs = new URLSearchParams();
+    if (regionParam.value) qs.set('region', regionParam.value);
+    if (regionParentParam.value) qs.set('regionParent', regionParentParam.value);
+    qs.set('sort', locale.value);
+    return useApi().request<CountryDetail>(
+      `/catalog/countries/${encodeURIComponent(countrySlug.value)}?${qs.toString()}`,
+    );
   },
   { default: () => null },
 );
@@ -58,6 +102,46 @@ const { data, error } = await useAsyncData<CountryDetail | null>(
 const hasRegions = computed(() => Boolean(data.value?.regions?.length));
 /** Периоды показываем при regionParam только когда регионы реально есть. */
 const showRegionPeriods = computed(() => hasRegions.value && regionParam.value !== '');
+
+/**
+ * Группировка двухуровневых регионов в папку (решение 2026-12-28): члены с
+ * разделителем ' / ' сворачиваются в одну плитку-папку на позиции первого
+ * члена (count = сумма); простые регионы остаются отдельными плитками.
+ * Порядок уже задан бэкендом (сортировка по локали ?sort).
+ */
+const regionBlocks = computed<RegionBlock[]>(() => {
+  const out: RegionBlock[] = [];
+  const folders = new Map<string, FolderBlock>();
+  for (const row of data.value?.regions ?? []) {
+    const sepIdx = row.region.indexOf(REGION_SEP);
+    if (sepIdx > 0) {
+      const name = row.region.slice(0, sepIdx);
+      let folder = folders.get(name);
+      if (!folder) {
+        const enSepIdx = row.regionEn ? row.regionEn.indexOf(REGION_SEP) : -1;
+        folder = {
+          kind: 'folder',
+          folder: name,
+          folderEn:
+            enSepIdx > 0 && row.regionEn ? row.regionEn.slice(0, enSepIdx) : null,
+          typesCount: 0,
+        };
+        folders.set(name, folder);
+        out.push(folder);
+      }
+      folder.typesCount += row.typesCount;
+    } else {
+      out.push({ kind: 'region', row });
+    }
+  }
+  return out;
+});
+
+/** Заголовок страницы ?regionParent=X (локаль через folder.regionEn из API). */
+const folderLabel = computed(() => {
+  const f = data.value?.folder;
+  return loc(f?.region ?? regionParentParam.value, f?.regionEn ?? null);
+});
 
 const countryName = computed(() => {
   const d = data.value?.country;
@@ -121,10 +205,50 @@ useHead({
         </span>
       </div>
 
+      <!-- Страница папки ?regionParent=X (двухуровневые регионы, решение
+           2026-12-28): хлебная крошка «← Все регионы» + плитки детей, отсортированы
+           по локали; плитка ребёнка → ?region=<папка / ребёнок> (полное имя в БД). -->
+      <template v-if="parentMode">
+        <NuxtLinkLocale
+          :to="`/catalog/${countrySlug}`"
+          class="mt-6 inline-block text-sm text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
+        >
+          ← {{ $t('catalog.allRegions') }}
+        </NuxtLinkLocale>
+        <h2 class="mt-4 text-xl font-semibold text-slate-950 dark:text-white">
+          {{ folderLabel }}
+        </h2>
+
+        <div
+          class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+        >
+          <NuxtLinkLocale
+            v-for="child in data.children ?? []"
+            :key="child.region"
+            :to="`/catalog/${countrySlug}?region=${encodeURIComponent(regionParentParam + REGION_SEP + child.region)}`"
+            class="surface-card group flex items-center justify-between gap-3 p-6 transition hover:border-brand-500/60 hover:shadow-soft"
+            :class="regionParam === regionParentParam + REGION_SEP + child.region ? 'border-brand-500/60' : ''"
+          >
+            <span class="truncate text-lg font-semibold text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
+              {{ loc(child.region, child.regionEn) }}
+            </span>
+            <span
+              class="inline-flex shrink-0 items-center rounded-full bg-brand-50 px-3 py-1.5 dark:bg-brand-600/10"
+              :aria-label="$t('catalog.regionsTypesAria')"
+            >
+              <span class="text-base font-bold text-brand-600 dark:text-brand-400">
+                {{ child.typesCount }}
+              </span>
+            </span>
+          </NuxtLinkLocale>
+        </div>
+      </template>
+
       <!-- «Города и регионы» — ГЛАВНАЯ секция, если у страны есть регионы
            (иерархия «регионы первичны», решение 2026-12-28): первый блок,
-           крупно; годы живут внутри региона (?region=X). -->
-      <template v-if="hasRegions">
+           крупно; годы живут внутри региона (?region=X). Двухуровневые
+           регионы свёрнуты в плитку-папку (?regionParent=…). -->
+      <template v-else-if="hasRegions">
         <h2 class="mt-8 text-xl font-semibold text-slate-950 dark:text-white">
           {{ $t('catalog.regionsTitle') }}
         </h2>
@@ -132,32 +256,56 @@ useHead({
         <div
           class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
         >
-          <NuxtLinkLocale
-            v-for="region in data.regions"
-            :key="region.region"
-            :to="`/catalog/${countrySlug}?region=${encodeURIComponent(region.region)}`"
-            class="surface-card group flex items-center justify-between gap-3 p-6 transition hover:border-brand-500/60 hover:shadow-soft"
-            :class="region.region === regionParam ? 'border-brand-500/60' : ''"
+          <template
+            v-for="block in regionBlocks"
+            :key="block.kind === 'folder' ? `folder:${block.folder}` : `region:${block.row.region}`"
           >
-            <span class="truncate text-lg font-semibold uppercase text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
-              {{ region.region }}
-            </span>
-            <span
-              class="inline-flex shrink-0 items-center rounded-full bg-brand-50 px-3 py-1.5 dark:bg-brand-600/10"
-              :aria-label="$t('catalog.regionsTypesAria')"
+            <!-- Плитка-папка: счётчик = сумма типов всех членов папки. -->
+            <NuxtLinkLocale
+              v-if="block.kind === 'folder'"
+              :to="`/catalog/${countrySlug}?regionParent=${encodeURIComponent(block.folder)}`"
+              class="surface-card group flex items-center justify-between gap-3 border-l-4 border-l-brand-400 p-6 transition hover:border-brand-500/60 hover:shadow-soft"
             >
-              <span class="text-base font-bold text-brand-600 dark:text-brand-400">
-                {{ region.typesCount }}
+              <span class="truncate text-lg font-semibold uppercase text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
+                {{ loc(block.folder, block.folderEn) }}
               </span>
-            </span>
-          </NuxtLinkLocale>
+              <span
+                class="inline-flex shrink-0 items-center rounded-full bg-brand-50 px-3 py-1.5 dark:bg-brand-600/10"
+                :aria-label="$t('catalog.regionsTypesAria')"
+              >
+                <span class="text-base font-bold text-brand-600 dark:text-brand-400">
+                  {{ block.typesCount }}
+                </span>
+              </span>
+            </NuxtLinkLocale>
+
+            <!-- Простой регион: как раньше, только имя локализовано. -->
+            <NuxtLinkLocale
+              v-else
+              :to="`/catalog/${countrySlug}?region=${encodeURIComponent(block.row.region)}`"
+              class="surface-card group flex items-center justify-between gap-3 p-6 transition hover:border-brand-500/60 hover:shadow-soft"
+              :class="block.row.region === regionParam ? 'border-brand-500/60' : ''"
+            >
+              <span class="truncate text-lg font-semibold uppercase text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
+                {{ loc(block.row.region, block.row.regionEn) }}
+              </span>
+              <span
+                class="inline-flex shrink-0 items-center rounded-full bg-brand-50 px-3 py-1.5 dark:bg-brand-600/10"
+                :aria-label="$t('catalog.regionsTypesAria')"
+              >
+                <span class="text-base font-bold text-brand-600 dark:text-brand-400">
+                  {{ block.row.typesCount }}
+                </span>
+              </span>
+            </NuxtLinkLocale>
+          </template>
         </div>
       </template>
 
       <!-- «Периоды выпуска»: СКРЫТА, пока у страны есть регионы и не выбран
            регион (годы внутри региона); при ?region=X — периоды этого
            региона; регионов нет — прежнее поведение. -->
-      <template v-if="!hasRegions || showRegionPeriods">
+      <template v-if="!parentMode && (!hasRegions || showRegionPeriods)">
         <template v-if="showRegionPeriods">
           <NuxtLinkLocale
             :to="`/catalog/${countrySlug}`"
@@ -177,7 +325,7 @@ useHead({
         </h2>
 
         <p
-          v-if="data.periods.length === 0"
+          v-if="(data.periods?.length ?? 0) === 0"
           class="mt-4 rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400"
         >
           {{ $t('catalog.noPeriods') }}
@@ -188,7 +336,7 @@ useHead({
           class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
         >
           <NuxtLinkLocale
-            v-for="period in data.periods"
+            v-for="period in data.periods ?? []"
             :key="period.id"
             :to="`/catalog/${countrySlug}/${period.id}`"
             class="surface-card group flex flex-col gap-2 p-5 transition hover:border-brand-500/60 hover:shadow-soft"
