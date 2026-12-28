@@ -14,12 +14,18 @@
     state: directory
     mode: "0755"
 
-- name: Распаковать архив исходников
+# БЕЗ creates: (ponytail-audit 2026-12-28, п.3) — с creates вторая и
+# последующие распаковки ПРОПУСКАЛИСЬ (package.json уже существует), и
+# инфра-файлы на сервере (docker-compose, nginx/conf.d/edge.conf, скрипты
+# деплоя) ЗАМОРАЖИВАЛИСЬ на состоянии первого деплоя: правки «зелёно»
+# деплоились, но молча не применялись. Распаковка идемпотентна по содержимому
+# архива; серверные файлы вне архива (docker/env, .active-slot, logs/)
+# не затираются — tar их не содержит.
+- name: Распаковать архив исходников (обновляется КАЖДЫЙ деплой)
   ansible.builtin.unarchive:
     src: "{{ archive_path }}"
     dest: "{{ project_dir }}"
     remote_src: true
-    creates: "{{ project_dir }}/package.json"
 
 - name: Рендерить docker/env из шаблона (backend + compose-интерполяция)
   ansible.builtin.template:
@@ -104,3 +110,20 @@
     msg:
       - "Blue-green: scripts/deploy/deploy_0downtime.sh (docker/.active-slot)."
       - "Логи: docker compose -p {{ project_name }} logs edge-nginx"
+
+# --- Бэкапы (ponytail-audit 2026-12-28, п.4): cron 04:00 ежедневно. ---
+# Скрипт scripts/deploy/backup.sh приехал в архиве исходников (распаковка
+# выше); делает pg_dump + зеркало MinIO в {{ project_dir }}/backups, ротация
+# 7 дней. Креды (DB_*, S3_*) читает из отрендеренного docker/env (уже готов).
+- name: Установить cron-задание бэкапов (/etc/cron.d/platecoll-backup, 04:00)
+  ansible.builtin.copy:
+    dest: /etc/cron.d/platecoll-backup
+    mode: "0644"
+    content: |
+      # Platecoll: pg_dump + MinIO-зеркало, ротация 7 дней (backup.sh).
+      # RPO 24ч — docs/deployment.md §9. Креды — из docker/env.
+      SHELL=/bin/bash
+      PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      PROJECT_NAME={{ project_name }}
+      # Сам лог скрипт пишет сам (exec >> в backup.sh) — строка короткой.
+      0 4 * * * root {{ project_dir }}/scripts/deploy/backup.sh

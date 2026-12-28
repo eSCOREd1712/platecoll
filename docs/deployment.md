@@ -211,6 +211,16 @@ cd /opt/platecoll/docker
   `docker/nginx/runtime/upstream-frontend.conf` на живой слот +
   `docker compose -p platecoll -f docker-compose.prod.yml exec -T edge-nginx nginx -s reload`.
 
+### 6d. Инфра-файлы при повторных деплоях (не замораживаются)
+
+Каждый деплой заново распаковывает архив исходников в `/opt/platecoll` (ansible app-роль,
+без `creates:`): `docker-compose.prod.yml`, `docker/nginx/conf.d/edge.conf`, скрипты
+деплоя и прочие файлы репо всегда приводятся к версии коммита. Серверные файлы вне
+архива НЕ затираются: `docker/env` + `docker/.env` (рендерятся ansible из env.j2),
+`docker/.active-slot`, `nginx/logs/`, `backups/`, `.app.*` секреты. Правки edge.conf /
+deploy_0downtime.sh применяются со следующего деплоя без ручных шагов.
+(ponytail-audit 2026-12-28, п.3: ранее `unarchive creates:` молча замораживал эти файлы.)
+
 ## 7. MinIO (object storage)
 
 - Сервис `minio` в `docker/docker-compose.prod.yml` (внутренний, без публикации портов;
@@ -243,77 +253,56 @@ MAIL_TRANSPORT="smtp"              # smtp|console|auto (auto: smtp если ес
 Без кредов mailer падает в console/outbox-режим (`apps/backend/data/outbox`) —
 деплой не блокируется, но письма (активация аккаунта и т.п.) уходят в outbox-файлы.
 
-## 9. Бэкапы — RPO 24ч / RTO 2ч (зафиксировано)
+## 9. Бэкапы — RPO 24ч / RTO 2ч (автоматизировано)
 
 **Коммитменты:**
-- **RPO = 24 часа**: ежедневный `pg_dump` (03:00 MSK) + ежедневное зеркалирование
-  MinIO. Худший случай потери данных — сутки.
-- **RTO = 2 часа**: процедура восстановления (§9c) доведена до автоматизма и
-  проверена на тестовом окружении (AC задачи 14: «Бэкап восстановлен на тестовом
-  окружении»).
+- **RPO = 24 часа**: ежедневный `pg_dump` + зеркало MinIO в 04:00 MSK. Худший
+  случай потери данных — сутки.
+- **RTO = 2 часа**: процедура восстановления (§9b) отработана; AC задачи 14 включает
+  «Бэкап восстановлен на тестовом окружении».
 
-### 9a. PostgreSQL: pg_dump off-host (cron на сервере)
+### 9a. Ежедневный бэкап: scripts/deploy/backup.sh + cron (ставится деплоем)
 
-```bash
-# /etc/cron.d/platecoll-backup (или root crontab):
-# 03:00 MSK ежедневно
-0 3 * * * root /opt/platecoll/scripts/backup-pg.sh >> /var/log/platecoll-backup.log 2>&1
+Канонический скрипт — в репо: **`scripts/deploy/backup.sh`**. Он приезжает на сервер
+в архиве исходников при КАЖДОМ деплое (см. §6d), а ansible app-роль ставит cron-
+задание (одна задача = полное состояние бэкапа):
+
+```text
+# /etc/cron.d/platecoll-backup (рендерит app-роль; PROJECT_NAME берётся из vars):
+0 4 * * * root /opt/platecoll/scripts/deploy/backup.sh
 ```
 
-`backup-pg.sh` (создать при первом деплое; шаблон):
+Что делает скрипт:
+1. `pg_dump -Fc` из контейнера postgres → `/opt/platecoll/backups/pg/platecoll_<дата_время>.dump`
+   (атомарно: пишется `.part`, потом `mv`);
+2. зеркало бакета MinIO через образ `minio/mc` (`mc cp --recursive` всего бакета)
+   → `/opt/platecoll/backups/minio/<дата_время>/`;
+3. ротация: хранение **7 дней** (и дампы, и датированные каталоги зеркала).
+
+Креды (`DB_USERNAME`/`DB_DATABASE`/`S3_ACCESS_KEY`/`S3_SECRET_KEY`/`S3_BUCKET`) читаются
+из отрендеренного `docker/env`. Переопределения: `PROJECT_NAME`, `BACKUP_DIR`,
+`BACKUP_LOG` (через env). Лог пишет сам скрипт: `/var/log/platecoll-backup.log`.
+Ручной запуск: `sudo PROJECT_NAME=platecoll /opt/platecoll/scripts/deploy/backup.sh`
+затем `tail /var/log/platecoll-backup.log`.
+
+Off-host копия (второй сервер/хранилище) — по-прежнему решение пользователя (§1 п.6):
+опционально rsync/age-шифруйте `/opt/platecoll/backups` после прогона скрипта; только
+локальная копия не защищает от потери всего хоста.
+
+### 9b. Восстановление (RTO 2ч)
 
 ```bash
-#!/usr/bin/env bash
-set -euo pipefail
-# 1. Дамп (custom format, сжатый) из контейнера postgres:
-STAMP=$(date +%F_%H%M)
-mkdir -p /var/backups/platecoll
+# PostgreSQL (на сервере или тестовом окружении), из свежего дампа:
+ls -t /opt/platecoll/backups/pg/*.dump | head -1
 docker compose -p platecoll -f /opt/platecoll/docker/docker-compose.prod.yml \
-  exec -T postgres pg_dump -U platecoll -d platecoll -Fc \
-  > /var/backups/platecoll/platecoll_$STAMP.dump
-# 2. Ротация: хранить 7 дней локально:
-find /var/backups/platecoll -name '*.dump' -mtime +7 -delete
-# 3. Off-host копия (destination — решение пользователя; пример rsync):
-rsync -a /var/backups/platecoll/ backup-host:/backups/platecoll/pg/
-#    (или age-шифрование + s3-совместимое хранилище — см. ниже)
-```
-
-### 9b. MinIO: зеркало + age-шифрование (cron)
-
-```bash
-# Ежедневно: снапшот каталога MinIO → age-шифрование → off-host:
-0 4 * * * root /opt/platecoll/scripts/backup-minio.sh >> /var/log/platecoll-backup.log 2>&1
-```
-
-```bash
-#!/usr/bin/env bash
-set -euo pipefail
-STAMP=$(date +%F)
-TMP=$(mktemp -d)
-# снапшот данных MinIO (остановка не нужна — mc mirror по S3 API):
-docker run --rm --network platecoll_slot_blue -v platecoll_minio_data:/data:ro \
-  -v "$TMP":/out minio/mc:latest \
-  sh -c "mc alias set local http://minio:9000 \$S3_ACCESS_KEY \$S3_SECRET_KEY && \
-         mc mirror --newer-than 24h local/platecoll /out/platecoll" || true
-# age-шифрование (ключ — у пользователя, хранится ВНЕ сервера):
-tar czf - -C "$TMP" . | age -r "$(cat /root/.age-recipients.txt)" \
-  > /var/backups/platecoll/minio_$STAMP.tar.gz.age
-rm -rf "$TMP"
-rsync -a /var/backups/platecoll/minio_*.age backup-host:/backups/platecoll/minio/
-find /var/backups/platecoll -name 'minio_*.age' -mtime +7 -delete
-```
-
-Ключи age: `age-keygen -o ~/.config/age/platecoll.key` (приватный ключ — НЕ на сервере,
-у пользователя/в password-manager; recipient — в `--age-recipients`).
-
-### 9c. Восстановление (RTO 2ч)
-
-```bash
-# PostgreSQL (на сервере или тестовом окружении):
-gunzip -c platecoll_2026-12-27_0300.dump | \
-  docker compose -p platecoll -f docker-compose.prod.yml exec -T postgres \
-  pg_restore -U platecoll -d platecoll --clean --if-exists
-# MinIO: age -d minio_....tar.gz.age | tar xz -C <data-dir> (или mc mirror обратно)
+  exec -T postgres pg_restore -U platecoll -d platecoll --clean --if-exists \
+  < /opt/platecoll/backups/pg/platecoll_<STAMP>.dump
+# MinIO (зеркало обратно в живой бакет; креды — из docker/env сервера):
+docker run --rm --network platecoll_slot_blue \
+  -v /opt/platecoll/backups/minio/<STAMP>:/backup \
+  -e MC_ACCESS_KEY="$S3_ACCESS_KEY" -e MC_SECRET_KEY="$S3_SECRET_KEY" minio/mc:latest \
+  sh -c 'mc alias set dst http://minio:9000 "$MC_ACCESS_KEY" "$MC_SECRET_KEY" && \
+         mc cp --recursive /backup/ "dst/platecoll/"'
 # Проверка: /api/health + сквозной сценарий (e2e smoke) — см. §11.
 ```
 
@@ -355,8 +344,9 @@ docker compose -p platecoll -f docker-compose.prod.yml \
 8. **Почта**: сценарий регистрации → письмо активации (SMTP или outbox).
 9. **Миграции**: в логах backend-слота нет ошибок миграций; `docker compose ... logs
    backend-<slot> | grep -i migration`.
-10. **Бэкапы**: `ls /var/backups/platecoll/` — свежий дамп за сегодня; off-host копия
-    доехала.
+10. **Бэкапы**: `cat /etc/cron.d/platecoll-backup` (ежедневно 04:00) +
+    `ls /opt/platecoll/backups/pg/` — свежий дамп за сегодня; если настроен off-host
+    копирование — копия доехала.
 
 ## 12. Эксплуатация: логи и статус
 
