@@ -114,14 +114,15 @@ watch([data, locale], async () => {
     return;
   }
   const items = data.value?.collection.items ?? [];
+  const profileId = data.value?.profile.id ?? null;
   const countryIds = [...new Set(items.map((i) => i.type?.countryId).filter((x): x is number => x != null))];
   const catIds = [...new Set(items.map((i) => i.type?.categoryId).filter((x): x is number => x != null))];
-  if (countryIds.length === 0 && catIds.length === 0) {
+  if (countryIds.length === 0 && catIds.length === 0 && profileId == null) {
     localized.value = {};
     return;
   }
   try {
-    const [countries, cats] = await Promise.all([
+    const [countries, cats, userAbout] = await Promise.all([
       countryIds.length
         ? api.request<{ translations: Record<string, string> }>('/i18n/content', {
             params: { entity: 'country', lang: 'en', ids: countryIds.join(',') },
@@ -132,12 +133,27 @@ watch([data, locale], async () => {
             params: { entity: 'type_category', lang: 'en', ids: catIds.join(',') },
           })
         : { translations: {} },
+      // «О себе» — переводится автопереводчиком при сохранении профиля (28.12).
+      profileId != null
+        ? api.request<{ translations: Record<string, string> }>('/i18n/content', {
+            params: { entity: 'user', lang: 'en', ids: String(profileId) },
+          })
+        : { translations: {} },
     ]);
-    localized.value = { ...countries.translations, ...cats.translations };
+    localized.value = { ...countries.translations, ...cats.translations, ...userAbout.translations };
   } catch {
     localized.value = {};
   }
 }, { immediate: true });
+
+// «О себе»: EN-перевод из /i18n/content (ставится в очередь при сохранении
+// профиля), нет перевода → оригинальный текст автора.
+const aboutText = computed<string | null>(() => {
+  const p = data.value?.profile;
+  if (!p) return null;
+  const translated = localized.value[`user:${p.id}:about`];
+  return translated || p.about || null;
+});
 
 const partsFor = (item: CollectionItem): string | null => {
   const ty = item.type;
@@ -309,15 +325,16 @@ useHead({
       </ClientOnly>
 
       <div class="mt-4 grid gap-4 lg:grid-cols-3">
-        <div class="surface-card p-6 lg:col-span-1">
+        <!-- self-start: карточка не растягивается пустотой на высоту колонки коллекции. -->
+        <div class="surface-card self-start p-6 lg:col-span-1">
           <h2 class="text-sm font-semibold text-slate-500 uppercase dark:text-slate-400">
             {{ $t('users.about') }}
           </h2>
           <p
-            v-if="data.profile.about"
+            v-if="aboutText"
             class="mt-2 text-sm whitespace-pre-line text-slate-900 dark:text-slate-100"
           >
-            {{ data.profile.about }}
+            {{ aboutText }}
           </p>
           <p
             v-else

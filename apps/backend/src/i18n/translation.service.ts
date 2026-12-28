@@ -14,6 +14,7 @@ export const TRANSLATABLE_ENTITIES = [
   'period',
   'plate_type',
   'type_category',
+  'user',
   'ui',
 ] as const;
 export type TranslatableEntity = (typeof TRANSLATABLE_ENTITIES)[number];
@@ -32,6 +33,10 @@ export const TRANSLATABLE_FIELDS: Record<TranslatableEntity, readonly string[]> 
   period: ['title'],
   plate_type: ['description'],
   type_category: ['name'],
+  // «О себе» (public profile): пользовательский текст переводится в EN вместе
+  // с контентом каталога (28.12, скриншот: EN-интерфейс показывал RU-текст).
+  // В очередь ставится при сохранении профиля (UsersService.update).
+  user: ['about'],
   ui: [],
 };
 

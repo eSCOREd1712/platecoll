@@ -11,12 +11,14 @@ import * as bcrypt from 'bcrypt';
 import { UserEntity } from './entities/user.entity';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { emailVerificationRequired } from '../env';
+import { TranslationService } from '../i18n/translation.service';
 
 @Injectable()
 export class UsersService {
   constructor(
     @InjectRepository(UserEntity)
     private readonly usersRepo: Repository<UserEntity>,
+    private readonly translations: TranslationService,
   ) {}
 
   async findAll(): Promise<Omit<UserEntity, 'passwordHash'>[]> {
@@ -193,7 +195,12 @@ export class UsersService {
       if (caller.id !== id) {
         throw new ForbiddenException('Редактировать можно только свой профиль');
       }
-      if (dto.about !== undefined) user.about = dto.about;
+      if (dto.about !== undefined) {
+        user.about = dto.about;
+        // «О себе» в очередь автоперевода ru→en (28.12: EN-интерфейс показывал
+        // RU-текст). Ошибки очереди не валят сохранение профиля.
+        this.translations.scheduleTranslate('user', id, 'about', dto.about);
+      }
       if (dto.avatarFileId !== undefined) user.avatarFileId = dto.avatarFileId;
     }
 

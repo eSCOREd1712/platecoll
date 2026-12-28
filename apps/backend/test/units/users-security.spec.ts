@@ -65,7 +65,9 @@ function makeSvc(user: unknown | null, extra: Record<string, unknown> = {}) {
     count: vi.fn(async () => 1),
     ...extra,
   };
-  return { svc: new UsersService(repo), repo };
+  // TranslationService — стаб: about ставится в очередь автоперевода при update.
+  const translations = { scheduleTranslate: vi.fn() };
+  return { svc: new UsersService(repo, translations as never), translations, repo };
 }
 
 // ── Приватность публичного профиля ─────────────────────────────────────

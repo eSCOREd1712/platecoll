@@ -249,15 +249,13 @@ test.describe('auth register: регистрация с активацией ema
     const r1 = await resend(email);
     expect(r1.status).toBe(200); // @HttpCode(HttpStatus.OK)
     const newToken = latestMailToken(email);
+    // Верификация включена (иначе skip выше) → resend-письмо есть тоже.
+    expect(newToken, 'письмо resend').not.toBeNull();
     expect(newToken).not.toBe(oldToken);
     // Старый токен отозван: issueAndSendActivation удаляет неиспользованные
     // строки → активация старого даёт 404 (не 409/410 — сверено с auth.service).
-    if (!oldToken) {
-      test.skip(true, 'EMAIL_VERIFICATION_REQUIRED=false — письма нет, юзер уже verified (задача A2)');
-      return;
-    }
     expect(await statusOf(getActivate(oldToken))).toBe(404);
-    expect((await getActivate(newToken)).status).toBe(200);
+    expect((await getActivate(newToken as string)).status).toBe(200);
     // Задача 19 (S4): уже активированный → тот же нейтральный 200, что и при
     // реальной отправке; письмо НЕ отправляется (счётчик писем не растёт).
     const mailsBefore = countMails(email);
