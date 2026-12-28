@@ -13,6 +13,7 @@ import { useLocaleName } from '~/composables/useLocaleName';
  */
 const route = useRoute();
 const { t } = useI18n();
+const localePath = useLocalePath();
 const api = useApi();
 const loc = useLocaleName();
 
@@ -127,6 +128,7 @@ useHead({
       <WorldMap
         :continents="continents ?? []"
         class="mt-6"
+        @select="(code: string) => navigateTo(localePath(`/catalog/continent/${code}`))"
       />
 
       <!-- «Прочее»: некаталоговые сущности — плиткой под картой (как на главной). -->
