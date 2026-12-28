@@ -143,15 +143,39 @@ export class CatalogService {
   /**
    * GET /api/catalog/countries/:slug — страна + её периоды + grouped «города/регионы»
    * (plate_type.region по стране, где не NULL; перестройка каталога, решение 2026-12-27).
+   * ?region=X — иерархия «регионы первичны» (решение 2026-12-28): годы живут
+   * внутри региона, поэтому периоды ограничиваются теми, у которых есть хотя
+   * бы один тип с region=X (плитка региона → /catalog/:country?region=X).
    */
-  async getCountry(slug: string) {
+  async getCountry(slug: string, region?: string) {
     const country = await this.countries.findOne({ where: { slug } });
     if (!country) throw new NotFoundException(`Страна "${slug}" не найдена`);
 
-    const periods = await this.periods.find({
-      where: { countryId: country.id },
-      order: { fromYear: 'ASC' },
-    });
+    const regionFilter = region?.trim() ?? '';
+    let periods: PeriodEntity[];
+    if (regionFilter) {
+      const rows = await this.plateTypes
+        .createQueryBuilder('t')
+        .innerJoin(PeriodEntity, 'p', 'p.id = t.periodId')
+        .where('p.countryId = :countryId', { countryId: country.id })
+        .andWhere('t.region = :region', { region: regionFilter })
+        .select('p.id', 'periodId')
+        .groupBy('p.id')
+        .getRawMany();
+      const ids = rows.map((r) => Number(r.periodId));
+      periods = ids.length
+        ? await this.periods
+            .createQueryBuilder('p')
+            .where('p.id IN (:...ids)', { ids })
+            .orderBy('p.fromYear', 'ASC')
+            .getMany()
+        : [];
+    } else {
+      periods = await this.periods.find({
+        where: { countryId: country.id },
+        order: { fromYear: 'ASC' },
+      });
+    }
 
     // Регионы только там, где реально заполнены (города появятся из источников
     // с региональными системами — авtonomer и др.); пустой массив = секции нет в UI.

@@ -4,9 +4,14 @@ import { usePeriodTitle } from '~/composables/usePeriodTitle';
 
 /**
  * /catalog/:country (задача 11 + перестройка «Континент → Страна», решение
- * 2026-12-27): страна + секции «Периоды» и «Города/регионы» (regions из
- * GET /catalog/countries/:slug; плитки Региона ведут на /catalog/:country?region=X —
- * фильтр типов уже поддержан TypeFilterQueryDto). SEO: title/description по стране.
+ * 2026-12-27; иерархия «регионы первичны», решение 2026-12-28): страна +
+ * секции «Города и регионы» / «Периоды выпуска» (regions из
+ * GET /catalog/countries/:slug). Если у страны есть регионы — секция
+ * «Города и регионы» ГЛАВНАЯ (первый блок, крупно), а «Периоды выпуска»
+ * СКРЫТА: годы живут внутри региона — плитка региона ведёт на
+ * /catalog/:country?region=X, где отдаются только периоды этого региона
+ * (GET /catalog/countries/:slug?region=X). Регионов нет — прежнее
+ * поведение (секция периодов). SEO: title/description по стране.
  */
 const route = useRoute();
 const { t } = useI18n();
@@ -36,11 +41,23 @@ interface CountryDetail {
 
 const countrySlug = computed(() => String(route.params.country ?? ''));
 
+/** Активный регион из URL (?region=X) — периоды этого региона под ним. */
+const regionParam = computed(() =>
+  typeof route.query.region === 'string' ? String(route.query.region).trim() : '',
+);
+
 const { data, error } = await useAsyncData<CountryDetail | null>(
-  `country-${countrySlug.value}`,
-  () => useApi().request<CountryDetail>(`/catalog/countries/${countrySlug.value}`),
+  `country-${countrySlug.value}-${regionParam.value}`,
+  () => {
+    const qs = regionParam.value ? `?region=${encodeURIComponent(regionParam.value)}` : '';
+    return useApi().request<CountryDetail>(`/catalog/countries/${countrySlug.value}${qs}`);
+  },
   { default: () => null },
 );
+
+const hasRegions = computed(() => Boolean(data.value?.regions?.length));
+/** Периоды показываем при regionParam только когда регионы реально есть. */
+const showRegionPeriods = computed(() => hasRegions.value && regionParam.value !== '');
 
 const countryName = computed(() => {
   const d = data.value?.country;
@@ -104,42 +121,11 @@ useHead({
         </span>
       </div>
 
-      <h2 class="mt-8 text-lg font-semibold text-slate-950 dark:text-white">
-        {{ $t('catalog.periodsTitle') }}
-      </h2>
-
-      <p
-        v-if="data.periods.length === 0"
-        class="mt-4 rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400"
-      >
-        {{ $t('catalog.noPeriods') }}
-      </p>
-
-      <div
-        v-else
-        class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
-      >
-        <NuxtLinkLocale
-          v-for="period in data.periods"
-          :key="period.id"
-          :to="`/catalog/${countrySlug}/${period.id}`"
-          class="surface-card group flex flex-col gap-2 p-5 transition hover:border-brand-500/60 hover:shadow-soft"
-        >
-          <span class="text-base font-semibold text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
-            {{ periodLabel(period) || yearRange(period) || $t('catalog.noDates') }}
-          </span>
-          <span
-            v-if="yearRange(period)"
-            class="text-sm text-slate-700 dark:text-slate-300"
-          >
-            {{ yearRange(period) }}
-          </span>
-        </NuxtLinkLocale>
-      </div>
-
-      <!-- Города/регионы страны (только где region заполнен у типов). -->
-      <template v-if="data.regions && data.regions.length">
-        <h2 class="mt-8 text-lg font-semibold text-slate-950 dark:text-white">
+      <!-- «Города и регионы» — ГЛАВНАЯ секция, если у страны есть регионы
+           (иерархия «регионы первичны», решение 2026-12-28): первый блок,
+           крупно; годы живут внутри региона (?region=X). -->
+      <template v-if="hasRegions">
+        <h2 class="mt-8 text-xl font-semibold text-slate-950 dark:text-white">
           {{ $t('catalog.regionsTitle') }}
         </h2>
 
@@ -150,9 +136,10 @@ useHead({
             v-for="region in data.regions"
             :key="region.region"
             :to="`/catalog/${countrySlug}?region=${encodeURIComponent(region.region)}`"
-            class="surface-card group flex items-center justify-between gap-3 p-5 transition hover:border-brand-500/60 hover:shadow-soft"
+            class="surface-card group flex items-center justify-between gap-3 p-6 transition hover:border-brand-500/60 hover:shadow-soft"
+            :class="region.region === regionParam ? 'border-brand-500/60' : ''"
           >
-            <span class="truncate text-base font-semibold uppercase text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
+            <span class="truncate text-lg font-semibold uppercase text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
               {{ region.region }}
             </span>
             <span
@@ -162,6 +149,58 @@ useHead({
               <span class="text-base font-bold text-brand-600 dark:text-brand-400">
                 {{ region.typesCount }}
               </span>
+            </span>
+          </NuxtLinkLocale>
+        </div>
+      </template>
+
+      <!-- «Периоды выпуска»: СКРЫТА, пока у страны есть регионы и не выбран
+           регион (годы внутри региона); при ?region=X — периоды этого
+           региона; регионов нет — прежнее поведение. -->
+      <template v-if="!hasRegions || showRegionPeriods">
+        <template v-if="showRegionPeriods">
+          <NuxtLinkLocale
+            :to="`/catalog/${countrySlug}`"
+            class="mt-6 inline-block text-sm text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
+          >
+            ← {{ $t('catalog.allRegions') }}
+          </NuxtLinkLocale>
+          <h2 class="mt-4 text-lg font-semibold text-slate-950 dark:text-white">
+            {{ $t('catalog.periodsTitle') }} — {{ regionParam }}
+          </h2>
+        </template>
+        <h2
+          v-else
+          class="mt-8 text-lg font-semibold text-slate-950 dark:text-white"
+        >
+          {{ $t('catalog.periodsTitle') }}
+        </h2>
+
+        <p
+          v-if="data.periods.length === 0"
+          class="mt-4 rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400"
+        >
+          {{ $t('catalog.noPeriods') }}
+        </p>
+
+        <div
+          v-else
+          class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+        >
+          <NuxtLinkLocale
+            v-for="period in data.periods"
+            :key="period.id"
+            :to="`/catalog/${countrySlug}/${period.id}`"
+            class="surface-card group flex flex-col gap-2 p-5 transition hover:border-brand-500/60 hover:shadow-soft"
+          >
+            <span class="text-base font-semibold text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
+              {{ periodLabel(period) || yearRange(period) || $t('catalog.noDates') }}
+            </span>
+            <span
+              v-if="yearRange(period)"
+              class="text-sm text-slate-700 dark:text-slate-300"
+            >
+              {{ yearRange(period) }}
             </span>
           </NuxtLinkLocale>
         </div>

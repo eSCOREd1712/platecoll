@@ -281,17 +281,35 @@ test.describe('public pages: SSR-страницы гостя (задача 11)',
     expect(html).toContain(`href="/plates/${chain.typeSlug}"`);
   });
 
-  test('GET /catalog/:country — страна + периоды + секция «Города/регионы»', async () => {
+  test('GET /catalog/:country — «регионы первичны»: секция «Города и регионы» главная, периоды скрыты', async () => {
+    // Иерархия «регионы первичны» (решение 2026-12-28): у страны есть регион
+    // (тип цепочки) → секция «Города и регионы» первый блок, секция
+    // «Периоды выпуска» СКРЫТА — годы живут внутри региона (?region=X).
     const { status, html } = await getPage(`/catalog/${chain.countrySlug}`);
     expect(status).toBe(200);
     expect(html).toContain(chain.countryName);
-    expect(html).toContain('1900');
-    expect(html).toContain('2050');
-    expect(html).toContain(chain.periodTitle);
-    expect(html).toContain(`href="/catalog/${chain.countrySlug}/${chain.ids.periodId}"`);
-    // Регион типа цепочки → плитка regions со счётчиком → фильтр типов ?region=X.
+    // Регион типа цепочки → плитка regions со счётчиком → ?region=X.
     expect(html).toContain(chain.typeRegion);
     expect(html).toContain(`href="/catalog/${chain.countrySlug}?region=`);
+    // Периоды скрыты: нет заголовка/ссылок периода и его годов/титула.
+    expect(html).not.toContain(chain.periodTitle);
+    expect(html).not.toContain(`href="/catalog/${chain.countrySlug}/${chain.ids.periodId}"`);
+    expect(html).not.toContain('1900–2050');
+  });
+
+  test('GET /catalog/:country?region=X — периоды этого региона (годы внутри региона)', async () => {
+    const { status, html } = await getPage(
+      `/catalog/${chain.countrySlug}?region=${encodeURIComponent(chain.typeRegion)}`,
+    );
+    expect(status).toBe(200);
+    expect(html).toContain(chain.countryName);
+    // Секция регионов остаётся главной (плитки для переключения регионов).
+    expect(html).toContain(chain.typeRegion);
+    expect(html).toContain(`href="/catalog/${chain.countrySlug}?region=`);
+    // Периоды выбранного региона видны: годы + титул + ссылка на период.
+    expect(html).toContain('1900–2050');
+    expect(html).toContain(chain.periodTitle);
+    expect(html).toContain(`href="/catalog/${chain.countrySlug}/${chain.ids.periodId}"`);
   });
 
   test('GET /catalog/:country/:period — типы периода (карточки → /plates/:slug)', async () => {

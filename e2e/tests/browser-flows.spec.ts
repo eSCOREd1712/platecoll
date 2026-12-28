@@ -12,10 +12,13 @@ import path from 'path';
 //   apps/backend/data/outbox (console-транспорт mailer) → токен из письма →
 //   /activate/<token> → экран успеха → /login → вход → редирект /admin +
 //   авторизованная шапка default-layout («Кабинет»/«Админ», ClientOnly по cookie).
-// Сценарий 2 «Гость-витрина»: /catalog → карточка страны → период → тип →
-//   /plates/<slug>: эталон-блок, табы «У кого есть/Хочу купить/Продают»,
-//   «Не оценён» (rarity null), действия → /login. Плюс фильтр: категория →
-//   «Показать» → состояние в URL-query + выдача типов.
+// Сценарий 2 «Гость-витрина»: /catalog → Европа → карточка страны → регион →
+//   период → тип → /plates/<slug>: эталон-блок, табы «У кого есть/Хочу купить/
+//   Продают», «Не оценён» (rarity null), действия → /login. Плюс фильтр:
+//   категория → «Показать» → состояние в URL-query + выдача типов.
+//   Иерархия «регионы первичны» (решение 2026-12-28): на странице страны
+//   секция «Города и регионы» главная, «Периоды выпуска» скрыты — годы
+//   доступны через ?region=X (периоды выбранного региона).
 //
 // Cleanup: юзер — admin DELETE /users/:id (id ищется по логину в GET /users);
 // каталог-цепочка — admin DELETE types/periods/countries/categories (обратный
@@ -193,17 +196,31 @@ test.describe('browser flow: гость-витрина и фильтр ката�
     await cleanupCatalog(chain);
   });
 
-  test('гость: /catalog → страна → период → витрина типа (эталон, табы, «Не оценён», действия → /login)', async ({ page }) => {
+  test('гость: /catalog → Европа → страна → регион → период → витрина типа (эталон, табы, «Не оценён», действия → /login)', async ({ page }) => {
     // ?e2e=... — уникальный query против возможного stale SWR-кэша /catalog (60с).
     await page.goto(`${BASE_URL}/catalog?e2e=${uniq}`);
+
+    // ── /catalog — сетка континентов: Европа (страна цепочки continent='eu') ──
+    await expect(page.getByRole('heading', { name: 'Европа' })).toBeVisible({ timeout: 15_000 });
+    await page.getByRole('heading', { name: 'Европа' }).click();
+    await page.waitForURL(/\/catalog\/continent\/eu/, { timeout: 15_000 });
 
     // ── Карточка страны → клик ──
     await expect(page.getByRole('heading', { name: COUNTRY_NAME, exact: true })).toBeVisible({ timeout: 15_000 });
     await page.getByRole('heading', { name: COUNTRY_NAME, exact: true }).click();
     await page.waitForURL(new RegExp(`/catalog/${COUNTRY_SLUG}$`), { timeout: 15_000 });
 
-    // ── Страна: периоды выпуска → клик по периоду ──
-    await expect(page.getByRole('heading', { name: 'Периоды выпуска' })).toBeVisible();
+    // ── Страна: «регионы первичны» — секция «Города и регионы» главная,
+    //    «Периоды выпуска» скрыта (годы живут внутри региона: ?region=X). ──
+    await expect(page.getByRole('heading', { name: 'Города и регионы' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Периоды выпуска' })).toHaveCount(0);
+    await page.getByRole('link', { name: new RegExp(REGION) }).click();
+    await page.waitForURL(new RegExp(`/catalog/${COUNTRY_SLUG}\\?region=`), { timeout: 15_000 });
+
+    // ── Регион: периоды этого региона → клик по периоду ──
+    await expect(
+      page.getByRole('heading', { name: new RegExp(`Периоды выпуска — ${REGION}`) }),
+    ).toBeVisible();
     await page.getByRole('link', { name: new RegExp(PERIOD_TITLE) }).click();
     await page.waitForURL(new RegExp(`/catalog/${COUNTRY_SLUG}/\\d+$`), { timeout: 15_000 });
 

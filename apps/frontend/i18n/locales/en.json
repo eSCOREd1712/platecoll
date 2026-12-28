@@ -45,6 +45,7 @@
     "typesCount": "{count} plate type|{count} plate types",
     "continentEmpty": "No countries on this continent yet",
     "regionsTitle": "Cities & regions",
+    "allRegions": "All regions",
     "regionsTypesAria": "Number of types in this region",
     "searchResults": "Search results",
     "searchEmpty": "Nothing found. Try another query.",

@@ -45,6 +45,7 @@
     "typesCount": "{count} тип|{count} типа|{count} типов",
     "continentEmpty": "На континенте пока нет стран",
     "regionsTitle": "Города и регионы",
+    "allRegions": "Все регионы",
     "regionsTypesAria": "Количество типов в регионе",
     "searchResults": "Результаты поиска",
     "searchEmpty": "Ничего не найдено. Попробуйте другой запрос.",

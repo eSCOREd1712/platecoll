@@ -47,8 +47,8 @@ export class CatalogController {
   }
 
   @Get('countries/:slug')
-  getCountry(@Param('slug') slug: string) {
-    return this.catalog.getCountry(slug);
+  getCountry(@Param('slug') slug: string, @Query('region') region?: string) {
+    return this.catalog.getCountry(slug, region);
   }
 
   @Get('periods/:id')
