@@ -120,7 +120,8 @@
     "want": "Хочу"
   },
   "rarity": {
-    "notRated": "Не оценён"
+    "notRated": "Не оценён",
+    "title": "Редкость"
   },
   "users": {
     "about": "О себе",

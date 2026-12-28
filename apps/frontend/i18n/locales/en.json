@@ -120,7 +120,8 @@
     "want": "Want"
   },
   "rarity": {
-    "notRated": "Not rated"
+    "notRated": "Not rated",
+    "title": "Rarity"
   },
   "users": {
     "about": "About",

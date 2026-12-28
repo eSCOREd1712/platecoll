@@ -674,6 +674,8 @@ const formatDate = (iso: string): string => {
 
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-2">
+            <!-- Редкость — бейджем возле фото (решение 28.12), не текстом в описании. -->
+            <RarityBadge :value="item.type?.rarity ?? null" />
             <span class="font-mono text-lg font-semibold text-slate-950 dark:text-white">{{ item.number }}</span>
             <span
               class="rounded-lg px-2 py-0.5 text-xs font-medium"
@@ -697,8 +699,6 @@ const formatDate = (iso: string): string => {
               <span v-if="item.type.category"> · {{ item.type.category }}</span>
               <span v-if="item.type.fromYear != null || item.type.toYear != null"> · {{ [item.type.fromYear, item.type.toYear].filter(Boolean).join('–') }}</span>
               <span v-if="item.type.region"> · {{ item.type.region }}</span>
-              <span v-if="item.type.rarity != null"> · {{ $t('me.rarityLabel') }} {{ item.type.rarity }}/10</span>
-              <span v-else> · не оценён</span>
             </template>
             <template v-else>
               Тип #{{ item.plateTypeId }} (удалён из каталога)

@@ -378,6 +378,7 @@ useHead({
                 :title="partsFor(item)"
                 :photo-url="photoUrlFor(item)"
                 :type-slug="item.type?.slug ?? null"
+                :rarity="item.type?.rarity ?? null"
               />
             </div>
           </section>

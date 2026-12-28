@@ -18,6 +18,8 @@ const props = defineProps<{
   /** Публичный URL фото экземпляра (/api/files/public-stream) или null. */
   photoUrl?: string | null;
   typeSlug?: string | null;
+  /** Редкость типа 0–10 (бейдж возле фото, решение пользователя 28.12). */
+  rarity?: number | null;
 }>();
 
 const STATUS_CLASSES: Record<string, string> = {
@@ -73,6 +75,8 @@ const linkComponent = computed(() =>
 
     <div class="min-w-0 flex-1 py-0.5">
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <!-- Редкость — бейджем возле фото (решение 28.12), не текстом в описании. -->
+        <RarityBadge :value="rarity ?? null" />
         <span
           v-if="number"
           class="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-sm font-bold tracking-wide text-slate-800 dark:bg-slate-800 dark:text-slate-100"
