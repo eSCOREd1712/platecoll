@@ -140,6 +140,12 @@ const filteredItems = computed(() => {
 // ── Фото-превью: fileId → fileKey через /files/:id/meta (задача 12) ──
 
 const photoUrls = reactive<Record<number, string>>({});
+// Фото, чей стрим упал (хранилище недоступно) — показываем заглушку вместо
+// битой картинки (скриншот пользователя 28.12: «Фото DEMO…» с иконкой слома).
+const brokenPhotos = reactive<Record<number, boolean>>({});
+const onPhotoError = (fid?: number | null) => {
+  if (fid != null) brokenPhotos[fid] = true;
+};
 const resolvePhoto = async (fileId: number) => {
   if (photoUrls[fileId]) return;
   try {
@@ -554,10 +560,11 @@ const formatDate = (iso: string): string => {
               class="relative h-20 w-20 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700"
             >
               <img
-                v-if="photoUrls[fid]"
+                v-if="photoUrls[fid] && !brokenPhotos[fid]"
                 :src="photoUrls[fid]"
                 alt="Фото экземпляра"
                 class="h-full w-full object-cover"
+                @error="onPhotoError(fid)"
               >
               <div
                 v-else
@@ -644,16 +651,17 @@ const formatDate = (iso: string): string => {
         <!-- Первое фото -->
         <div class="h-24 w-24 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800">
           <img
-            v-if="photoUrls[item.photoFileIds[0]]"
+            v-if="photoUrls[item.photoFileIds[0]] && !brokenPhotos[item.photoFileIds[0]]"
             :src="photoUrls[item.photoFileIds[0]]"
             :alt="`Фото ${item.number}`"
             class="h-full w-full object-cover"
+            @error="onPhotoError(item.photoFileIds[0])"
           >
           <div
             v-else
             class="flex h-full w-full items-center justify-center text-xs text-slate-400"
           >
-            {{ item.photoFileIds.length ? `#${item.photoFileIds[0]}` : 'нет фото' }}
+            {{ item.photoFileIds.length && !brokenPhotos[item.photoFileIds[0]] ? `#${item.photoFileIds[0]}` : 'нет фото' }}
           </div>
         </div>
 

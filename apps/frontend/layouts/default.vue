@@ -41,10 +41,12 @@ const brandParts = computed(() => {
 });
 // Локале-путь для внутренних переходов (ru — без префикса, en — /en/**).
 const localePath = useLocalePath();
-// Сайдбары каталога (дерево иерархии + поиск) — внутри /catalog/** и на
-// страницах типов /plates/** (префикс локали /en отрезаем при сравнении).
+// Сайдбары каталога (дерево иерархии + поиск) — внутри /catalog/**, на
+// страницах типов /plates/** и в кабинете /me/** (обе панели в ЛК — решение
+// пользователя). Срезаем ТОЛЬКО реальный префикс локали: старый regex
+// /^^\/[a-z]{2}(?=\/)/ принимал '/me' за локаль и прятал сайдбары в ЛК (RU).
 const isCatalogRoute = computed(() => {
-  const p = route.path.replace(/^\/[a-z]{2}(?=\/)/, '');
+  const p = route.path.replace(/^\/en(?=\/)/, '');
   return p === '/catalog' || p.startsWith('/catalog/') || p.startsWith('/plates/') || p.startsWith('/me/');
 });
 </script>
