@@ -171,7 +171,8 @@ test.describe('browser flow: регистрация → активация → �
     // (ClientOnly-блок хедера подставляется гидратацией по cookie auth_logged_in;
     // роль подтягивается GET /auth/me — до ответа «Админ»-ссылки нет.)
     await page.goto(`${BASE_URL}/`);
-    await expect(page.getByRole('link', { name: 'Кабинет', exact: true })).toBeVisible({ timeout: 15_000 });
+    // exact: false через регэксп: в ссылку входит бейдж логина («Кабинет <login>»).
+    await expect(page.getByRole('link', { name: /Кабинет/ })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole('link', { name: 'Админ', exact: true })).toHaveCount(0);
   });
 });
@@ -275,11 +276,14 @@ test.describe('browser flow: гость-витрина и фильтр ката�
     await tabs.nth(1).click();
     await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
 
-    // Действия гостя → ссылка на /login (AC задачи 11).
-    for (const name of ['Добавить в коллекцию', 'Хочу', 'Обмен', 'Продам']) {
-      await expect(page.getByRole('link', { name, exact: true })).toHaveAttribute('href', /\/login$/);
-    }
-    await page.getByRole('link', { name: 'Добавить в коллекцию', exact: true }).click();
+    // Действия гостя → ссылки на /login (AC задачи 11). ЯРЛЫКИ кнопок —
+    // переопределяемые в /admin/i18n (actions.*, 28.12: «Хочу»→«Ищу»), поэтому
+    // проверяем структуру (4 ссылки на /login), а не тексты.
+    const guestActions = page.getByTestId('plate-actions').getByRole('link');
+    await expect(guestActions).toHaveCount(4);
+    const hrefs = await guestActions.evaluateAll((els) => els.map((e) => e.getAttribute('href')));
+    for (const h of hrefs) expect(h, `действие ведёт на /login (${h})`).toMatch(/\/login$/);
+    await guestActions.first().click();
     await page.waitForURL(/\/login$/, { timeout: 15_000 });
     await expect(page.getByPlaceholder('admin')).toBeVisible();
   });

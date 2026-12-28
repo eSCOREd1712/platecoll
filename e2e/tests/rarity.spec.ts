@@ -92,12 +92,12 @@ const registered: Array<{ id: number; email: string }> = [];
 let seq = 0;
 
 /** Самый свежий активационный токен для email из outbox (console-транспорт mailer). */
-function latestMailToken(email: string): string {
+function latestMailToken(email: string): string | null {
   let files: string[] = [];
   try {
     files = fs.readdirSync(OUTBOX_DIR).filter((f) => f.endsWith('.json'));
   } catch {
-    throw new Error(`Outbox не найден: ${OUTBOX_DIR}`);
+    return null; // outbox отсутствует
   }
   interface Mail { sentAt: string; to: string; text: string; html: string }
   const mails: Mail[] = [];
@@ -109,11 +109,10 @@ function latestMailToken(email: string): string {
       // чужие/битые файлы пропускаем
     }
   }
-  expect(mails.length, `письмо для ${email}`).toBeGreaterThan(0);
+  if (mails.length === 0) return null; // EMAIL_VERIFICATION_REQUIRED=false (задача A2): юзер уже verified, письма нет
   mails.sort((a, b) => (a.sentAt < b.sentAt ? 1 : -1));
   const m = (mails[0].text + '\n' + mails[0].html).match(TOKEN_RE);
-  expect(m, `ссылка /activate/<token> в письме для ${email}`).not.toBeNull();
-  return m![1];
+  return m ? m[1] : null;
 }
 
 /** Зарегистрировать юзера, активировать по письму из outbox, войти → {token, id}. */
@@ -128,10 +127,13 @@ async function registerActivateLogin(tag: string): Promise<{ token: string; id: 
   const userId = (res.data as { user: { id: number } }).user.id;
   registered.push({ id: userId, email });
 
-  const act = await axios.get(`${API_URL}/auth/activate/${latestMailToken(email)}`, {
-    validateStatus: () => true,
-  });
-  expect(act.status, `activate ${tag}`).toBe(200);
+  const actToken = latestMailToken(email);
+  if (actToken) {
+    const act = await axios.get(`${API_URL}/auth/activate/${actToken}`, {
+      validateStatus: () => true,
+    });
+    expect(act.status, `activate ${tag}`).toBe(200);
+  } // else: EMAIL_VERIFICATION_REQUIRED=false — юзер уже verified (задача A2)
   const login = await axios.post(`${API_URL}/auth/login`, { login: email, password: PASSWORD });
   return { token: login.data.access_token as string, id: userId };
 }

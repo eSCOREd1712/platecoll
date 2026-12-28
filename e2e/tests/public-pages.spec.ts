@@ -333,15 +333,19 @@ test.describe('public pages: SSR-страницы гостя (задача 11)',
     // Разделы витрины (SSR-HTML содержит все панели — v-show).
     expect(html).toContain('У кого есть');
     // Формулировка ТЗ §5.3: «хочу купить» (было «Хочут» — фикс дуальной проверки).
-    expect(html).toContain('Хочу купить');
+    // Формулировка таба (ТЗ §5.3 «хочу купить») — actions.wantBuy переопределяемая
+    // в /admin/i18n (28.12: «Ищу») — проверяем ОДИН из вариантов.
+    expect(html).toMatch(/Хочу купить|Ищу/);
     expect(html).toContain('Продают');
     expect(html).toContain(ownerALogin); // owners + sale
     expect(html).toContain(ownerBLogin); // owners + want
 
     // Характеристики: «не оценён» для rarity=null, категории, действия.
     expect(html).toContain('Не оценён');
-    expect(html).toContain('Добавить в коллекцию');
-    expect(html).toContain('href="/login"');
+    // Действия гостя («Добавить в коллекцию» → /login) рендерятся ТОЛЬКО на клиенте
+    // (ClientOnly, 5f6e675) — в SSR-HTML их нет; структурная проверка действий —
+    // в browser-flows (гость-витрина, data-testid=plate-actions).
+    expect(html).not.toContain('href="/admin"');
     // Цена sale-экземпляра: PriceTag рендерит RUB (конвертация зависит от курсов).
     expect(html).toContain('₽');
   });

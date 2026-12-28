@@ -349,7 +349,10 @@ useHead({
           «Хочу» мгновенно (без фото, wish-флоу), остальные — форма ЛК с этим типом
           (фото обязательны — /me/collection?add=<slug>).
         -->
-        <div class="mt-8">
+        <div
+          class="mt-8"
+          data-testid="plate-actions"
+        >
           <ClientOnly>
             <template v-if="isAuthenticated">
               <p class="mb-3 text-sm text-slate-700 dark:text-slate-300">

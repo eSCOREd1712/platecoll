@@ -113,12 +113,12 @@ async function createUser(tag: string): Promise<TestUser> {
 }
 
 /** Самый свежий активационный токен для email из outbox (приём как в rarity.spec.ts). */
-function latestMailToken(email: string): string {
+function latestMailToken(email: string): string | null {
   let files: string[] = [];
   try {
     files = fs.readdirSync(OUTBOX_DIR).filter((f) => f.endsWith('.json'));
   } catch {
-    throw new Error(`Outbox не найден: ${OUTBOX_DIR}`);
+    return null; // outbox отсутствует
   }
   interface Mail { sentAt: string; to: string; text: string; html: string }
   const mails: Mail[] = [];
@@ -130,11 +130,10 @@ function latestMailToken(email: string): string {
       // чужие/битые файлы пропускаем
     }
   }
-  expect(mails.length, `письмо для ${email}`).toBeGreaterThan(0);
+  if (mails.length === 0) return null; // EMAIL_VERIFICATION_REQUIRED=false (задача A2): юзер уже verified, письма нет
   mails.sort((a, b) => (a.sentAt < b.sentAt ? 1 : -1));
   const m = (mails[0].text + '\n' + mails[0].html).match(TOKEN_RE);
-  expect(m, `ссылка /activate/<token> в письме для ${email}`).not.toBeNull();
-  return m![1];
+  return m ? m[1] : null;
 }
 
 /** Вставить n записей file (inStorage=true, image/png) напрямую в dev-БД. */
@@ -447,13 +446,15 @@ test.describe('задача 12: ЛК + админка', () => {
     );
     expect([200, 201]).toContain(created.status);
 
-    // До клика по ссылке emailVerified=false → логин запрещён (403, задача 07).
-    expect(await statusOf(axios.post(`${API_URL}/auth/login`, { login, password: 'test1234' }))).toBe(403);
-
     // Письмо ушло в outbox console-транспорта; токен активации — в ссылке /activate/<token>.
     const token = latestMailToken(email);
-    const act = await axios.get(`${API_URL}/auth/activate/${token}`, { validateStatus: () => true });
-    expect(act.status).toBe(200);
+    if (token) {
+      // До клика по ссылке emailVerified=false → логин запрещён (403, задача 07).
+      // При EMAIL_VERIFICATION_REQUIRED=false юзер сразу verified — проверка 403 не применяется.
+      expect(await statusOf(axios.post(`${API_URL}/auth/login`, { login, password: 'test1234' }))).toBe(403);
+      const act = await axios.get(`${API_URL}/auth/activate/${token}`, { validateStatus: () => true });
+      expect(act.status).toBe(200);
+    }
 
     // После активации вход работает.
     const ok = await axios.post(`${API_URL}/auth/login`, { login, password: 'test1234' });

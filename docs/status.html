@@ -75,7 +75,7 @@
 <body>
 <div class="wrap">
   <h1>platecoll — статус проекта и трассировка ТЗ</h1>
-  <div class="sub">Генерируется <code>scripts/status.mjs</code> из фактов репозитория · генерация: 2026-12-28T21:04:01.407Z · AC: <code>tz/01-portal-mvp.md</code> §4 · C4: <code>docs/architecture-c4.md</code></div>
+  <div class="sub">Генерируется <code>scripts/status.mjs</code> из фактов репозитория · генерация: 2026-12-28T21:12:41.418Z · AC: <code>tz/01-portal-mvp.md</code> §4 · C4: <code>docs/architecture-c4.md</code></div>
 
   <h2>Прогресс</h2>
   <div class="card upd"><span class="upd-badge">UPD</span>
@@ -92,7 +92,7 @@
       <div class="bar-row"><span class="bar-label">Задачи (done/всего)</span><div class="bar"><div class="bar-fill" style="width:83%"></div></div><b>19/23</b> <small>(83%)</small></div>
       <div class="bar-row"><span class="bar-label">Acceptance criteria (ТЗ §4)</span><div class="bar"><div class="bar-fill" style="width:88%"></div></div><b>15/17</b> <small>(88%)</small></div>
       <div class="bar-row"><span class="bar-label">E2E (passed/спланировано)</span><div class="bar"><div class="bar-fill" style="width:88%"></div></div><b>14/16</b> <small>(88%)</small></div>
-      <div class="bar-row"><span class="bar-label">Время (старт 2026-12-26 · прошло 51.7ч из ~14ч)</span><div class="bar"><div class="bar-fill" style="width:100%"></div></div><b>100/100</b> <small>(100%)</small></div>
+      <div class="bar-row"><span class="bar-label">Время (старт 2026-12-26 · прошло 51.8ч из ~14ч)</span><div class="bar"><div class="bar-fill" style="width:100%"></div></div><b>100/100</b> <small>(100%)</small></div>
     </div>
     <p><small>Оценка полного объёма — <code>estimatedTotalHours</code> в <code>scripts/status-state.json</code>; % времени = прошло/оценка. Остальные % — по фактам (done-файлы, e2e-отчёт).</small></p>
   </div>
@@ -320,7 +320,9 @@
   <h2>Последние коммиты</h2>
   <table>
     <tr><th>Хеш</th><th>Дата</th><th>Сообщение</th></tr>
-    <tr><td><code>ba6f10b</code></td><td>2026-12-28</td><td>fix: build-push-action file — полный путь ${{ github.workspace }}/docker/Dockerfile.*</td></tr>
+    <tr><td><code>428cecc</code></td><td>2026-12-29</td><td>security(audit): AdminGuard на GET /users и listFiles; owner-or-admin на /files/stream+download+presigned-url; владение фото в assertPhotosValid; COOKIE_SECURE=prod-default; isPubliclyStreamable без raw-SQL (PG); гонка тредов сообщений; $t в select статусов; no-store /en/users/**; tar-исключения секретов в deploy.sh/deploy_ci.sh; CI: авто-коммит → artifact; дубль категории в форме ЛК</td></tr>
+<tr><td><code>c45fea3</code></td><td>2026-12-29</td><td>fix: minio-mirror — добавлен checkout platecoll (нужен для docker/Dockerfile.*)</td></tr>
+<tr><td><code>ba6f10b</code></td><td>2026-12-28</td><td>fix: build-push-action file — полный путь ${{ github.workspace }}/docker/Dockerfile.*</td></tr>
 <tr><td><code>fb83949</code></td><td>2026-12-28</td><td>refactor(i18n): весь пользовательский UI — через i18n-ключи (правило: админ-переопределения слов действуют везде; хардкод в login/me-страницах/витрине/ThemeToggle/MeNav/home устранён)</td></tr>
 <tr><td><code>517e237</code></td><td>2026-12-28</td><td>fix(me): подписи статусов ЛК через i18n (хардкод обходил UI-переопределения — «Хочу»→«Ищу» не применялся); ключ me.all</td></tr>
 <tr><td><code>7269876</code></td><td>2026-12-28</td><td>ci: minio+mc — build-push-action вместо raw docker push (не работал)</td></tr>
@@ -328,8 +330,6 @@
 <tr><td><code>6855dfc</code></td><td>2026-12-28</td><td>fix(layout): сайдбары каталога в кабинете — regex префикса локали съедал '/me' (RU); fix(me): заглушка вместо битого фото при недоступном хранилище</td></tr>
 <tr><td><code>cbe46d7</code></td><td>2026-12-28</td><td>feat(me-nav): вкладка «В каталог» в ЛК (локале-зависимая ссылка, /en/catalog в EN)</td></tr>
 <tr><td><code>1bfb45b</code></td><td>2026-12-28</td><td>fix: push path — добавлен пропущенный /platecoll в BASE</td></tr>
-<tr><td><code>7b84432</code></td><td>2026-12-28</td><td>feat(header): иконка письма → /me/messages между темой и Кабинетом, бейдж непрочитанных (unread-count)</td></tr>
-<tr><td><code>4a435e9</code></td><td>2026-12-28</td><td>ci: сборка mc — пакет ./cmd (в cmd нет подкаталога mc)</td></tr>
   </table>
 
   <h2>Открытые вопросы (ТЗ §15)</h2>

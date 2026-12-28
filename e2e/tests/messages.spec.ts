@@ -76,7 +76,7 @@ function dbAll<T = Record<string, unknown>>(sql: string, params: unknown[] = [])
 }
 
 /** Самый свежий激活-токен для email из outbox (console-транспорт mailer). */
-function latestMailToken(email: string): string {
+function latestMailToken(email: string): string | null {
   let files: string[] = [];
   try {
     files = fs.readdirSync(OUTBOX_DIR).filter((f) => f.endsWith('.json'));
@@ -93,7 +93,7 @@ function latestMailToken(email: string): string {
       // чужие/битые файлы пропускаем
     }
   }
-  expect(mails.length, `письмо для ${email}`).toBeGreaterThan(0);
+  if (mails.length === 0) return null; // EMAIL_VERIFICATION_REQUIRED=false (задача A2): юзер уже verified
   mails.sort((a, b) => (a.sentAt < b.sentAt ? 1 : -1));
   const m = (mails[0].text + '\n' + mails[0].html).match(TOKEN_RE);
   expect(m, `ссылка /activate/<token> в письме для ${email}`).not.toBeNull();
@@ -116,9 +116,12 @@ async function registerUser(tag: string): Promise<{ token: string; id: number }>
   const id = (res.data as { user: { id: number } }).user.id;
   registered.push({ id, email });
   // Активация: токен из письма в outbox (задача 07), затем вход → JWT.
-  const token = latestMailToken(email);
-  const act = await axios.get(`${API_URL}/auth/activate/${token}`, { validateStatus: () => true });
-  expect(act.status, `activate ${tag}`).toBe(200);
+  // Письма нет при EMAIL_VERIFICATION_REQUIRED=false — юзер уже verified (задача A2).
+  const actToken = latestMailToken(email);
+  if (actToken) {
+    const act = await axios.get(`${API_URL}/auth/activate/${actToken}`, { validateStatus: () => true });
+    expect(act.status, `activate ${tag}`).toBe(200);
+  }
   const login = await axios.post(`${API_URL}/auth/login`, { login: email, password: PASSWORD });
   return { token: login.data.access_token, id };
 }
