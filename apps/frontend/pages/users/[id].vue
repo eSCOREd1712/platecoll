@@ -340,7 +340,7 @@ useHead({
             <span
               v-for="key in STATUS_KEYS"
               :key="key"
-              class="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+              class="shrink-0 whitespace-nowrap rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300"
             >
               {{ $t(`statuses.${key}`) }}: {{ data.collection.counts[key] ?? 0 }}
             </span>

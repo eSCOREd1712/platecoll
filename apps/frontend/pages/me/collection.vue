@@ -400,10 +400,12 @@ const formatDate = (iso: string): string => {
       v-if="collection"
       class="mb-4 flex flex-wrap items-center gap-2"
     >
+      <!-- shrink-0 + nowrap: чип не сжимается flex-контейнером (после включения
+           сайдбаров в ЛК строка фильтров стала теснее — «5» вылезала за рамку). -->
       <button
         v-for="f in FILTERS"
         :key="f.key"
-        class="rounded-xl px-3 py-1.5 text-sm font-medium transition"
+        class="shrink-0 whitespace-nowrap rounded-xl px-3 py-1.5 text-sm font-medium transition"
         :class="statusFilter === f.key
           ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
           : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'"

@@ -52,7 +52,7 @@ const tabs = [
       v-for="tab in tabs"
       :key="tab.key"
       :to="tab.path"
-      class="relative inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition"
+      class="relative inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-medium transition"
       :class="props.active === tab.key
         ? 'bg-brand-600 text-white shadow-sm'
         : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'"
