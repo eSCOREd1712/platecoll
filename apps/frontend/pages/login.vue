@@ -8,6 +8,12 @@ definePageMeta({ middleware: ['guest'] });
 const { login, loading, error, mustChangePassword } = useAuth();
 const { title } = useBranding();
 
+// Фирменный двухцветный бренд (как в шапке): «Plate» bold + «coll» violet.
+const brandParts = computed(() => {
+  const m = title.value.match(/^(Plate)(.+)$/);
+  return m ? [m[1], m[2]] : null;
+});
+
 const loginForm = ref({ login: '', password: '' });
 
 const submit = async () => {
@@ -33,12 +39,14 @@ const submit = async () => {
               class="h-9 w-9"
             >
           </div>
-          <h1 class="text-2xl font-semibold text-slate-950 dark:text-white">
-            {{ title }}
+          <h1 class="brand-mark text-2xl font-semibold leading-none text-slate-950 dark:text-white">
+            <template v-if="brandParts">
+              <span class="font-bold">{{ brandParts[0] }}</span><span class="font-normal text-violet-600 dark:text-violet-400">{{ brandParts[1] }}</span>
+            </template>
+            <template v-else>
+              {{ title }}
+            </template>
           </h1>
-          <p class="mt-2 text-sm text-slate-700 dark:text-slate-300">
-            Введите учётные данные для доступа к админ-панели
-          </p>
         </div>
 
         <form
