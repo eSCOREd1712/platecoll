@@ -6,22 +6,41 @@ import { TRANSLATION_PROVIDER, type TranslationProvider } from './translation.pr
 
 /**
  * Сущности, контент которых переводится (задача 10): названия стран/периодов/
- * категорий и описания типов. Белый список — для валидации GET/PUT и enqueue.
+ * категорий и описания типов + строки интерфейса ('ui' — переопределения
+ * UI-словарей, Бэклог №1). Белый список — для валидации GET/PUT и enqueue.
  */
-export const TRANSLATABLE_ENTITIES = ['country', 'period', 'plate_type', 'type_category'] as const;
+export const TRANSLATABLE_ENTITIES = [
+  'country',
+  'period',
+  'plate_type',
+  'type_category',
+  'ui',
+] as const;
 export type TranslatableEntity = (typeof TRANSLATABLE_ENTITIES)[number];
 
 /**
  * Белый список полей сущностей — единый источник истины для enqueue
  * (scheduleTranslate) и ручных правок (setManual/PUT /api/i18n/content):
  * пара вне списка → запись отклоняется (BadRequest → 400).
+ *
+ * 'ui' намеренно пуст: поля НЕ привязаны к сущностям каталога — field это
+ * dotted-ключ словаря, валидируется паттерном UI_KEY_PATTERN (≤100 симв.),
+ * а автоперевод для 'ui' не ставится никогда (пустой список → skip).
  */
 export const TRANSLATABLE_FIELDS: Record<TranslatableEntity, readonly string[]> = {
   country: ['name'],
   period: ['title'],
   plate_type: ['description'],
   type_category: ['name'],
+  ui: [],
 };
+
+/** Ключ переопределения UI-строки: dotted-ключ словаря (латиница/цифры/./_), ≤100 симв. */
+const UI_KEY_PATTERN = /^[a-zA-Z0-9_.]{1,100}$/;
+/** Максимальная длина значения переопределения UI-строки. */
+const UI_VALUE_MAX = 500;
+/** Фиксированный entityId строк 'ui' (смысла не имеет; уникальность = ключ+lang). */
+const UI_ENTITY_ID = 0;
 
 /** Элемент очереди автоперевода (ключ дедупликации: entity:entityId:field). */
 interface QueueItem {
@@ -152,6 +171,7 @@ export class TranslationService {
   /**
    * Ручная правка админа (PUT /api/i18n/content): upsert с source='manual'.
    * Пара entity→field вне белого списка TRANSLATABLE_FIELDS → 400.
+   * entity='ui' — отдельная ветка (dotted-ключ вместо поля сущности).
    */
   async setManual(input: {
     entity: TranslatableEntity;
@@ -159,7 +179,10 @@ export class TranslationService {
     field: string;
     lang?: string;
     value: string;
-  }): Promise<TranslationEntity> {
+  }): Promise<TranslationEntity | { deleted: true }> {
+    if (input.entity === 'ui') {
+      return this.setUiOverride(input.field, input.lang || 'en', input.value);
+    }
     if (!(TRANSLATABLE_FIELDS[input.entity] ?? []).includes(input.field)) {
       throw new BadRequestException(
         `Поле "${input.field}" не переводится для сущности "${input.entity}"`,
@@ -187,15 +210,61 @@ export class TranslationService {
   }
 
   /**
+   * Переопределение UI-строки (entity='ui'): upsert source='manual' либо
+   * УДАЛЕНИЕ строки при пустом значении («Сбросить» в редакторе — значение
+   * возвращается к базовому словарю из репо). entityId фиксирован (UI_ENTITY_ID).
+   */
+  private async setUiOverride(
+    field: string,
+    lang: string,
+    value: string,
+  ): Promise<TranslationEntity | { deleted: true }> {
+    if (typeof value !== 'string') {
+      throw new BadRequestException('Значение UI-строки должно быть строкой');
+    }
+    if (!UI_KEY_PATTERN.test(field)) {
+      throw new BadRequestException(
+        'Некорректный ключ UI-строки: допустимы латиница, цифры, «.» и «_», длина 1–100',
+      );
+    }
+    const trimmed = value.trim();
+    if (trimmed.length > UI_VALUE_MAX) {
+      throw new BadRequestException(`Значение UI-строки — не более ${UI_VALUE_MAX} символов`);
+    }
+    const where = { entity: 'ui', entityId: UI_ENTITY_ID, field, lang };
+    const existing = await this.translations.findOne({ where });
+    if (!trimmed) {
+      // Пустое значение → удалить переопределение (если было); идемпотентно.
+      if (existing) await this.translations.delete(existing.id);
+      return { deleted: true };
+    }
+    if (existing) {
+      existing.value = trimmed;
+      existing.source = 'manual';
+      return this.translations.save(existing);
+    }
+    return this.translations.save(
+      this.translations.create({ ...where, value: trimmed, source: 'manual' }),
+    );
+  }
+
+  /**
    * Пакетное чтение для фронта (GET /api/i18n/content): карта
    * «entity:entityId:field» → value. Нет перевода → ключа нет (фронт падает
    * на русский fallback). ids — необязательный фильтр по id сущности.
+   * entity='ui' — плоская карта «dotted-ключ» → значение (только переопределения).
    */
   async getContent(
     entity?: string,
     lang = 'en',
     ids?: number[],
   ): Promise<{ lang: string; count: number; translations: Record<string, string> }> {
+    if (entity === 'ui') {
+      const rows = await this.translations.find({ where: { entity: 'ui', lang } as never });
+      const translations: Record<string, string> = {};
+      for (const row of rows) translations[row.field] = row.value;
+      return { lang, count: rows.length, translations };
+    }
     const where: Record<string, unknown> = { lang };
     if (entity) where.entity = entity;
     if (ids && ids.length > 0) where.entityId = In(ids);

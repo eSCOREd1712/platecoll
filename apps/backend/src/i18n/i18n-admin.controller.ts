@@ -25,9 +25,11 @@ export class I18nAdminController {
     @Request() req: { user: { id: number } },
   ) {
     const result = await this.translations.setManual(dto);
-    await this.audit.log(req.user.id, 'update', 'translation', dto.entityId, {
+    // Для entity='ui' entityId не передаётся (фикс 0 внутри сервиса) — в аудит null.
+    await this.audit.log(req.user.id, 'update', 'translation', dto.entityId ?? null, {
       entity: dto.entity,
       field: dto.field,
+      lang: dto.lang,
     });
     return result;
   }

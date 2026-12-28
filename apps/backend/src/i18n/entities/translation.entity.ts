@@ -17,8 +17,8 @@ export class TranslationEntity {
   @Column({ type: 'integer' })
   entityId: number;
 
-  /** Имя переводимого поля. */
-  @Column({ type: 'varchar', length: 64 })
+  /** Имя переводимого поля; для entity='ui' — dotted-ключ UI-строки (≤100). */
+  @Column({ type: 'varchar', length: 100 })
   field: string;
 
   /** Язык перевода (MVP: en). */

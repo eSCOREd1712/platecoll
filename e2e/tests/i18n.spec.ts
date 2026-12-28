@@ -233,3 +233,97 @@ test.describe('i18n content (задача 10)', () => {
     expect(continentLinks(String(en.data))).toBeGreaterThanOrEqual(6);
   });
 });
+
+// ── Бэклог №1: переопределения UI-строк (entity='ui') ────────────────
+// PUT /api/i18n/content entity=ui → GET отдаёт плоскую карту dotted-ключей;
+// пустое значение удаляет строку («Сбросить»); не-admin → 403.
+// Ключи с префиксом e2e.ui.<uniq> — точечная очистка, демо-оверрайд каталога не трогаем.
+
+test.describe('i18n UI-overrides (Бэклог №1)', () => {
+  const uiField = `e2e.ui.${uniq}.label`;
+  let uioverUserLogin: string | undefined;
+
+  test.afterAll(async () => {
+    try {
+      await dbRun(`DELETE FROM translation WHERE entity = 'ui' AND field = ?`, [uiField]);
+      if (uioverUserLogin) {
+        await dbRun('DELETE FROM "user" WHERE login = ?', [uioverUserLogin]);
+      }
+    } catch {
+      // Чистка best-effort.
+    }
+  });
+
+  test('admin PUT ui override → GET отдаёт; пустое значение удаляет строку', async () => {
+    const h = await adminHeaders();
+    const put = await axios.put(
+      `${API_URL}/i18n/content`,
+      { entity: 'ui', field: uiField, lang: 'en', value: `Override ${uniq}` },
+      h,
+    );
+    expect(put.status).toBe(200);
+    expect(put.data.source).toBe('manual');
+
+    const get = await axios.get(`${API_URL}/i18n/content`, {
+      params: { entity: 'ui', lang: 'en' },
+    });
+    expect(get.status).toBe(200);
+    expect(get.data.translations[uiField]).toBe(`Override ${uniq}`);
+
+    // Сброс: PUT value='' → строка удалена, ключа в карте больше нет.
+    const reset = await axios.put(
+      `${API_URL}/i18n/content`,
+      { entity: 'ui', field: uiField, lang: 'en', value: '' },
+      h,
+    );
+    expect(reset.status).toBe(200);
+    const get2 = await axios.get(`${API_URL}/i18n/content`, {
+      params: { entity: 'ui', lang: 'en' },
+    });
+    expect(get2.data.translations[uiField]).toBeUndefined();
+  });
+
+  test('PUT ui: битый ключ / значение >500 символов → 400', async () => {
+    const h = await adminHeaders();
+    const badKey = await axios
+      .put(
+        `${API_URL}/i18n/content`,
+        { entity: 'ui', field: 'bad key!', lang: 'en', value: 'x' },
+        h,
+      )
+      .then(
+        (r) => r,
+        (e) => e.response,
+      );
+    expect(badKey.status).toBe(400);
+
+    const longValue = await axios
+      .put(
+        `${API_URL}/i18n/content`,
+        { entity: 'ui', field: uiField, lang: 'en', value: 'x'.repeat(501) },
+        h,
+      )
+      .then(
+        (r) => r,
+        (e) => e.response,
+      );
+    expect(longValue.status).toBe(400);
+  });
+
+  test('PUT ui: не-admin → 403 (переопределение не создаётся)', async () => {
+    const token = await createUserToken('uiover');
+    uioverUserLogin = `e2e-i18n-uiover-${uniq}`;
+    await expect(
+      axios.put(
+        `${API_URL}/i18n/content`,
+        { entity: 'ui', field: uiField, lang: 'en', value: 'Hack' },
+        { headers: { Authorization: `Bearer ${token}` } },
+      ),
+    ).rejects.toMatchObject({ response: { status: 403 } });
+
+    const get = await axios.get(`${API_URL}/i18n/content`, {
+      params: { entity: 'ui', lang: 'en' },
+    });
+    expect(get.data.translations[uiField]).toBeUndefined();
+  });
+});

@@ -30,6 +30,7 @@ function translationsRepo(overrides: Record<string, unknown> = {}): AnyRepo {
     find: vi.fn(async () => [] as TranslationEntity[]),
     create: vi.fn((x: unknown) => x),
     save: vi.fn(async (x: unknown) => x),
+    delete: vi.fn(async () => ({ affected: 1 })),
     ...overrides,
   };
 }
@@ -315,6 +316,168 @@ describe('setManual — белый список пар entity→field (PUT: не
       field: 'name',
       value: 'Новое название',
     });
-    expect(saved.source).toBe('manual');
+    // Сигнатура setManual теперь union (ветка ui может вернуть {deleted:true}).
+    expect((saved as TranslationEntity).source).toBe('manual');
+  });
+});
+
+// ── Бэклог №1: переопределения UI-строк (entity='ui') ────────────────
+
+describe("setManual entity='ui' — валидация ключей и удаление при пустом значении", () => {
+  const ui = (over: Record<string, unknown> = {}) => ({
+    entity: 'ui' as const,
+    entityId: 0,
+    field: 'catalog.filterForm',
+    lang: 'en',
+    value: 'Form',
+    ...over,
+  });
+
+  it.each([
+    ['с пробелом', 'catalog.filter Form'],
+    ['спецсимволы', 'catalog.filter-Form'],
+    ['кириллица', 'ключ.значение'],
+    ['пустой ключ', ''],
+    ['длиннее 100', 'a'.repeat(101)],
+  ])('ключ %s → BadRequest, ничего не пишется', async (_label, field) => {
+    const repo = translationsRepo();
+    const svc = new TranslationService(repo, fakeProvider());
+
+    await expect(svc.setManual(ui({ field }))).rejects.toThrow(BadRequestException);
+    expect(repo.save).not.toHaveBeenCalled();
+    expect(repo.delete).not.toHaveBeenCalled();
+  });
+
+  it('значение длиннее 500 символов → BadRequest', async () => {
+    const repo = translationsRepo();
+    const svc = new TranslationService(repo, fakeProvider());
+
+    await expect(
+      svc.setManual(ui({ value: 'x'.repeat(501) })),
+    ).rejects.toThrow(BadRequestException);
+    expect(repo.save).not.toHaveBeenCalled();
+  });
+
+  it('новый override → строка entityId=0, source=manual, value trimmed', async () => {
+    const repo = translationsRepo();
+    const svc = new TranslationService(repo, fakeProvider());
+
+    const saved = await svc.setManual(ui({ value: '  Form  ' }));
+    expect(repo.create).toHaveBeenCalledWith({
+      entity: 'ui', entityId: 0, field: 'catalog.filterForm', lang: 'en',
+      value: 'Form', source: 'manual',
+    });
+    expect((saved as TranslationEntity).source).toBe('manual');
+  });
+
+  it('существующая строка → обновляет value + source (id сохраняется)', async () => {
+    const existing = { id: 7, source: 'auto', value: 'Shape' } as TranslationEntity;
+    const repo = translationsRepo({ findOne: vi.fn(async () => existing) });
+    const svc = new TranslationService(repo, fakeProvider());
+
+    await svc.setManual(ui());
+    expect(existing.value).toBe('Form');
+    expect(existing.source).toBe('manual');
+    expect(repo.save).toHaveBeenCalledWith(existing);
+    expect(repo.create).not.toHaveBeenCalled();
+  });
+
+  it('пустое значение → удаляет строку override («Сбросить»)', async () => {
+    const existing = { id: 7 } as TranslationEntity;
+    const repo = translationsRepo({ findOne: vi.fn(async () => existing) });
+    const svc = new TranslationService(repo, fakeProvider());
+
+    const res = await svc.setManual(ui({ value: '' }));
+    expect(repo.delete).toHaveBeenCalledWith(7);
+    expect(repo.save).not.toHaveBeenCalled();
+    expect(res).toEqual({ deleted: true });
+  });
+
+  it('пустое значение без существующей строки → идемпотентный no-op', async () => {
+    const repo = translationsRepo();
+    const svc = new TranslationService(repo, fakeProvider());
+
+    const res = await svc.setManual(ui({ value: '   ' }));
+    expect(repo.delete).not.toHaveBeenCalled();
+    expect(repo.save).not.toHaveBeenCalled();
+    expect(res).toEqual({ deleted: true });
+  });
+
+  it('lang по умолчанию en; явный ru уходит в where', async () => {
+    const repo = translationsRepo();
+    const svc = new TranslationService(repo, fakeProvider());
+
+    await svc.setManual(ui({ lang: undefined }));
+    expect(repo.findOne).toHaveBeenCalledWith({
+      where: { entity: 'ui', entityId: 0, field: 'catalog.filterForm', lang: 'en' },
+    });
+  });
+});
+
+describe("getContent/getTranslations entity='ui' — плоская карта dotted-ключей", () => {
+  it('карта «field» → value (только переопределённые, без префикса entity:id)', async () => {
+    const rows = [
+      { entity: 'ui', entityId: 0, field: 'catalog.filterForm', lang: 'en', value: 'Form' },
+      { entity: 'ui', entityId: 0, field: 'nav.home', lang: 'en', value: 'Home!' },
+    ] as TranslationEntity[];
+    const repo = translationsRepo({ find: vi.fn(async () => rows) });
+    const svc = new TranslationService(repo, fakeProvider());
+
+    const res = await svc.getContent('ui', 'en');
+    expect(res.lang).toBe('en');
+    expect(res.count).toBe(2);
+    expect(res.translations).toEqual({ 'catalog.filterForm': 'Form', 'nav.home': 'Home!' });
+    const where = (repo.find.mock.calls[0][0] as { where: Record<string, unknown> }).where;
+    expect(where).toMatchObject({ entity: 'ui', lang: 'en' });
+  });
+
+  it('фильтр lang работает для ui (ru-переопределения отдельно)', async () => {
+    const repo = translationsRepo({
+      find: vi.fn(async (opts: { where: Record<string, unknown> }) =>
+        opts.where.lang === 'ru'
+          ? [{ entity: 'ui', entityId: 0, field: 'nav.home', lang: 'ru', value: 'Главная' }] as TranslationEntity[]
+          : [],
+      ),
+    });
+    const svc = new TranslationService(repo, fakeProvider());
+
+    const res = await svc.getContent('ui', 'ru');
+    expect(res.translations).toEqual({ 'nav.home': 'Главная' });
+  });
+});
+
+describe("UpsertTranslationDto — ветка entity='ui'", () => {
+  const uiBase = { entity: 'ui', field: 'catalog.filterForm', lang: 'en' };
+
+  it('override без entityId проходит (сервис фиксирует 0)', () => {
+    const errors = validateSync(plainToInstance(UpsertTranslationDto, { ...uiBase, value: 'Form' }));
+    expect(errors).toHaveLength(0);
+  });
+
+  it(`пустое значение для ui разрешено («Сбросить» = PUT value='')`, () => {
+    const errors = validateSync(plainToInstance(UpsertTranslationDto, { ...uiBase, value: '' }));
+    expect(errors).toHaveLength(0);
+  });
+
+  it('key длиннее 100 символов → ошибка DTO', () => {
+    const errors = validateSync(
+      plainToInstance(UpsertTranslationDto, { ...uiBase, field: 'a'.repeat(101), value: 'x' }),
+    );
+    expect(errors.length).toBeGreaterThan(0);
+  });
+
+  it('автоперевод для ui не ставится: TRANSLATABLE_FIELDS.ui пуст (skip в scheduleTranslate)', () => {
+    expect(TRANSLATABLE_FIELDS.ui).toEqual([]);
+  });
+
+  it('scheduleTranslate игнорирует entity=ui (никогда не автопереводит)', async () => {
+    const repo = translationsRepo();
+    const provider = fakeProvider();
+    const svc = new TranslationService(repo, provider);
+
+    svc.scheduleTranslate('ui', 0, 'nav.home', 'Главная');
+    await flush();
+    expect(provider.translate).not.toHaveBeenCalled();
+    expect(repo.save).not.toHaveBeenCalled();
   });
 });
