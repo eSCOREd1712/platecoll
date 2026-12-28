@@ -58,7 +58,7 @@ useHead(() => ({
     </form>
 
     <p class="mt-6 text-sm text-slate-700 dark:text-slate-300">
-      {{ loc('Выберите континент', 'Choose a continent') }}
+      {{ $t('home.selectContinent') }}
     </p>
 
     <div

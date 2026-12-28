@@ -45,7 +45,7 @@ const tabs = [
 <template>
   <nav
     class="mb-6 flex flex-wrap items-center gap-2"
-    aria-label="Личный кабинет"
+    :aria-label="$t('nav.meAria')"
   >
     <component
       :is="tab.key === 'catalog' ? NuxtLinkLocale : NuxtLink"

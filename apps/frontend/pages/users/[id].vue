@@ -140,24 +140,24 @@ watch([data, locale], async () => {
 }, { immediate: true });
 
 const partsFor = (item: CollectionItem): string | null => {
-  const t = item.type;
-  if (!t) return null;
-  const country = (t.countryId != null && localized.value[`country:${t.countryId}:name`]) || t.country;
-  const category = (t.categoryId != null && localized.value[`type_category:${t.categoryId}:name`]) || t.category;
+  const ty = item.type;
+  if (!ty) return null;
+  const country = (ty.countryId != null && localized.value[`country:${ty.countryId}:name`]) || ty.country;
+  const category = (ty.categoryId != null && localized.value[`type_category:${ty.categoryId}:name`]) || ty.category;
   const parts: string[] = [];
   if (country) parts.push(country);
   if (category) parts.push(category);
-  const years = yearsOf(t);
+  const years = yearsOf(ty);
   if (years) parts.push(years);
   return parts.length ? parts.join(' · ') : null;
 };
 
-function yearsOf(t: TypeInfo): string {
-  if (t.fromYear == null && t.toYear == null) return '';
+function yearsOf(ty: TypeInfo): string {
+  if (ty.fromYear == null && ty.toYear == null) return '';
   // Один год (from===to) — без диапазона: «1964», а не «1964–1964».
-  if (t.fromYear != null && t.fromYear === t.toYear) return String(t.fromYear);
-  const start = t.fromYear ?? '?';
-  const end = t.toYear ?? (locale.value === 'en' ? 'present' : 'н.в.');
+  if (ty.fromYear != null && ty.fromYear === ty.toYear) return String(ty.fromYear);
+  const start = ty.fromYear ?? '?';
+  const end = ty.toYear ?? t('users.present');
   return `${start}–${end}`;
 }
 
@@ -181,7 +181,7 @@ const composeOk = ref<string | null>(null);
 const sendCompose = async () => {
   const body = composeBody.value.trim();
   if (!body) {
-    composeError.value = 'Введите текст сообщения';
+    composeError.value = t('me.enterText');
     return;
   }
   composeSending.value = true;
@@ -193,9 +193,9 @@ const sendCompose = async () => {
       body: { toUserId: Number(userId.value), body },
     });
     composeBody.value = '';
-    composeOk.value = 'Сообщение отправлено — ответ придёт в личном кабинете.';
+    composeOk.value = t('users.sentOk');
   } catch (e: any) {
-    composeError.value = e?.data?.message || 'Не удалось отправить сообщение';
+    composeError.value = e?.data?.message || t('me.sendError');
   } finally {
     composeSending.value = false;
   }
@@ -259,7 +259,7 @@ useHead({
             class="btn-secondary ml-auto shrink-0"
             @click="composing = !composing"
           >
-            {{ composing ? 'Скрыть' : 'Написать' }}
+            {{ composing ? $t('common.hide') : $t('users.write') }}
           </button>
         </ClientOnly>
       </div>
@@ -282,7 +282,7 @@ useHead({
             rows="3"
             maxlength="2000"
             class="input-base"
-            placeholder="Текст сообщения…"
+            :placeholder="$t('users.composePlaceholder')"
           />
           <div
             v-if="composeError"
@@ -302,7 +302,7 @@ useHead({
               :disabled="composeSending"
               @click="sendCompose"
             >
-              {{ composeSending ? 'Отправка…' : 'Отправить' }}
+              {{ composeSending ? $t('common.sending') : $t('common.send') }}
             </button>
           </div>
         </div>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useApi } from '~/composables/useApi';
+const { t } = useI18n();
 import { useAuth } from '~/composables/useAuth';
 import MeNav from '~/components/MeNav.vue';
 
@@ -109,7 +110,7 @@ const loadCollection = async () => {
       params: { userId: user.value.id },
     });
   } catch (e) {
-    error.value = 'Не удалось загрузить коллекцию';
+    error.value = t('me.loadError');
     console.error(e);
   } finally {
     loading.value = false;
@@ -244,7 +245,7 @@ const onPhotosPicked = async (e: Event) => {
   formError.value = null;
   const slots = 2 - form.value.photoFileIds.length;
   if (slots <= 0) {
-    formError.value = 'Максимум 2 фото на экземпляр';
+    formError.value = t('me.maxPhotos');
     return;
   }
   uploadingPhotos.value = true;
@@ -257,7 +258,7 @@ const onPhotosPicked = async (e: Event) => {
       void resolvePhoto(res.fileId);
     }
   } catch (err: any) {
-    formError.value = err?.data?.message || 'Не удалось загрузить фото';
+    formError.value = err?.data?.message || t('me.photoUploadError');
   } finally {
     uploadingPhotos.value = false;
   }
@@ -311,22 +312,22 @@ const closeForm = () => {
 const submitForm = async () => {
   formError.value = null;
   if (!form.value.plateTypeId) {
-    formError.value = 'Выберите тип номера (поиск выше)';
+    formError.value = t('me.selectType');
     return;
   }
   if (!form.value.number.trim()) {
-    formError.value = 'Укажите номер';
+    formError.value = t('me.specifyNumber');
     return;
   }
   if (!form.value.photoFileIds.length) {
-    formError.value = 'Добавьте хотя бы одно фото (1–2 шт., JPG/PNG/WEBP)';
+    formError.value = t('me.addPhoto');
     return;
   }
   let priceRub: number | undefined;
   if (form.value.status === 'for_sale') {
     const parsed = Number(form.value.priceRub);
     if (!form.value.priceRub.trim() || !Number.isFinite(parsed) || parsed <= 0) {
-      formError.value = 'Для статуса «Продам» укажите цену больше нуля';
+      formError.value = t('me.salePriceRequired');
       return;
     }
     priceRub = parsed;
@@ -352,7 +353,7 @@ const submitForm = async () => {
     closeForm();
     await loadCollection();
   } catch (e: any) {
-    formError.value = e?.data?.message || 'Не удалось сохранить экземпляр';
+    formError.value = e?.data?.message || t('me.saveError');
   } finally {
     saving.value = false;
   }
@@ -367,7 +368,7 @@ const handleDelete = async (item: InstanceItem) => {
     await api.request(`/collections/instances/${item.id}`, { method: 'DELETE' });
     await loadCollection();
   } catch (e: any) {
-    error.value = e?.data?.message || 'Не удалось удалить экземпляр';
+    error.value = e?.data?.message || t('me.deleteError');
   } finally {
     deletingId.value = null;
   }
@@ -434,7 +435,7 @@ const formatDate = (iso: string): string => {
       class="surface-card mb-6 p-5"
     >
       <h2 class="mb-4 text-lg font-semibold text-slate-950 dark:text-white">
-        {{ editingId != null ? 'Редактирование экземпляра' : 'Новый экземпляр' }}
+        {{ editingId != null ? $t('me.editTitle') : $t('me.newTitle') }}
       </h2>
 
       <div class="grid gap-4 md:grid-cols-2">
@@ -470,7 +471,7 @@ const formatDate = (iso: string): string => {
               v-model="typeQuery"
               type="text"
               class="input-base"
-              placeholder="Поиск типа: slug или регион…"
+              :placeholder="$t('me.typeSearchPlaceholder')"
               @input="searchTypes"
             >
             <ul
@@ -502,18 +503,18 @@ const formatDate = (iso: string): string => {
         </div>
 
         <div>
-          <label class="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">Номер</label>
+          <label class="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">{{ $t('me.numberLabel') }}</label>
           <input
             v-model="form.number"
             type="text"
             maxlength="32"
             class="input-base"
-            placeholder="Напр. А123ВС 77"
+            :placeholder="$t('me.numberPlaceholder')"
           >
         </div>
 
         <div>
-          <label class="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">Статус</label>
+          <label class="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">{{ $t('me.statusLabel') }}</label>
           <select
             v-model="form.status"
             class="input-base"
@@ -538,18 +539,18 @@ const formatDate = (iso: string): string => {
             min="1"
             step="1"
             class="input-base"
-            placeholder="Только для статуса «Продам»"
+            :placeholder="$t('me.pricePlaceholder')"
           >
         </div>
 
         <div class="md:col-span-2">
-          <label class="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">Комментарий</label>
+          <label class="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">{{ $t('me.commentLabel') }}</label>
           <textarea
             v-model="form.comment"
             rows="2"
             maxlength="2000"
             class="input-base"
-            placeholder="Необязательно"
+            :placeholder="$t('me.optionalPlaceholder')"
           />
         </div>
 
@@ -567,7 +568,7 @@ const formatDate = (iso: string): string => {
               <img
                 v-if="photoUrls[fid] && !brokenPhotos[fid]"
                 :src="photoUrls[fid]"
-                alt="Фото экземпляра"
+                :alt="$t('me.photoAlt')"
                 class="h-full w-full object-cover"
                 @error="onPhotoError(fid)"
               >
@@ -579,7 +580,7 @@ const formatDate = (iso: string): string => {
               </div>
               <button
                 class="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-xs text-white"
-                title="Удалить фото"
+                :title="$t('me.removePhoto')"
                 @click="removePhoto(idx)"
               >
                 ×
@@ -618,7 +619,7 @@ const formatDate = (iso: string): string => {
           :disabled="saving"
           @click="submitForm"
         >
-          {{ saving ? 'Сохранение…' : 'Сохранить' }}
+          {{ saving ? $t('common.saving') : $t('common.save') }}
         </button>
         <button
           class="btn-secondary"
@@ -641,7 +642,7 @@ const formatDate = (iso: string): string => {
       v-else-if="!filteredItems.length"
       class="surface-muted px-4 py-10 text-center text-sm text-slate-700 dark:text-slate-300"
     >
-      {{ statusFilter === 'all' ? 'Коллекция пуста — добавьте первый экземпляр.' : 'Нет экземпляров с этим статусом.' }}
+      {{ statusFilter === 'all' ? $t('me.emptyAll') : $t('me.emptyFilter') }}
     </p>
 
     <ul
@@ -666,7 +667,7 @@ const formatDate = (iso: string): string => {
             v-else
             class="flex h-full w-full items-center justify-center text-xs text-slate-400"
           >
-            {{ item.photoFileIds.length && !brokenPhotos[item.photoFileIds[0]] ? `#${item.photoFileIds[0]}` : 'нет фото' }}
+            {{ item.photoFileIds.length && !brokenPhotos[item.photoFileIds[0]] ? `#${item.photoFileIds[0]}` : $t('me.noPhoto') }}
           </div>
         </div>
 
@@ -695,7 +696,7 @@ const formatDate = (iso: string): string => {
               <span v-if="item.type.category"> · {{ item.type.category }}</span>
               <span v-if="item.type.fromYear != null || item.type.toYear != null"> · {{ [item.type.fromYear, item.type.toYear].filter(Boolean).join('–') }}</span>
               <span v-if="item.type.region"> · {{ item.type.region }}</span>
-              <span v-if="item.type.rarity != null"> · редкость {{ item.type.rarity }}/10</span>
+              <span v-if="item.type.rarity != null"> · {{ $t('me.rarityLabel') }} {{ item.type.rarity }}/10</span>
               <span v-else> · не оценён</span>
             </template>
             <template v-else>
@@ -709,14 +710,14 @@ const formatDate = (iso: string): string => {
             {{ item.comment }}
           </p>
           <p class="mt-1 text-xs text-slate-400 dark:text-slate-500">
-            Добавлен {{ formatDate(item.createdAt) }}
-            <span v-if="item.photoFileIds.length > 1"> · фото: {{ item.photoFileIds.length }}</span>
+            {{ $t('me.added') }} {{ formatDate(item.createdAt) }}
+            <span v-if="item.photoFileIds.length > 1"> · {{ $t('me.photosCount') }} {{ item.photoFileIds.length }}</span>
             <template v-if="item.type">
               · <NuxtLinkLocale
                 :to="`/plates/${item.type.slug}`"
                 class="text-brand-600 hover:underline dark:text-brand-400"
               >
-                в общем каталоге
+                {{ $t('me.inCatalog') }}
               </NuxtLinkLocale>
             </template>
           </p>
@@ -725,14 +726,14 @@ const formatDate = (iso: string): string => {
               class="text-brand-700 hover:underline dark:text-brand-300"
               @click="startEdit(item)"
             >
-              Редактировать
+              {{ $t('common.edit') }}
             </button>
             <button
               class="text-red-600 hover:underline dark:text-red-300"
               :disabled="deletingId === item.id"
               @click="handleDelete(item)"
             >
-              {{ deletingId === item.id ? 'Удаление…' : 'Удалить' }}
+              {{ deletingId === item.id ? $t('common.deleting') : $t('common.delete') }}
             </button>
           </div>
         </div>

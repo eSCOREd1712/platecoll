@@ -54,7 +54,7 @@ const submit = async () => {
           @submit.prevent="submit"
         >
           <div>
-            <label class="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">Логин</label>
+            <label class="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">{{ $t('auth.login') }}</label>
             <input
               v-model="loginForm.login"
               type="text"
@@ -64,7 +64,7 @@ const submit = async () => {
           </div>
 
           <div>
-            <label class="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">Пароль</label>
+            <label class="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">{{ $t('auth.password') }}</label>
             <input
               v-model="loginForm.password"
               type="password"
@@ -106,9 +106,9 @@ const submit = async () => {
                 fill="currentColor"
                 d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
               /></svg>
-              Вход...
+              {{ $t('auth.submitting') }}
             </span>
-            <span v-else>Войти</span>
+            <span v-else>{{ $t('nav.login') }}</span>
           </button>
         </form>
 

@@ -9,7 +9,7 @@ const { toggleTheme } = useTheme();
     <!-- Одна иконка light/dark (решение пользователя 2026-12-27: сегментный переключатель убран) -->
     <button
       class="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 sm:h-9 sm:w-9"
-      aria-label="Переключить тему"
+      :aria-label="$t('nav.themeToggle')"
       @click="toggleTheme"
     >
       <!-- Обе иконки в DOM, видимость по классу темы на <html> (SSR знает его

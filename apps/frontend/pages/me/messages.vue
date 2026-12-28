@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useApi } from '~/composables/useApi';
+const { t } = useI18n();
 import { useAuth } from '~/composables/useAuth';
 import MeNav from '~/components/MeNav.vue';
 
@@ -53,7 +54,7 @@ const sendError = ref<string | null>(null);
 const PAGE = 50;
 
 const peerName = (id: number): string => {
-  if (user.value && id === user.value.id) return 'Вы';
+  if (user.value && id === user.value.id) return t('me.selfName');
   return peerNames[id] ?? `Пользователь #${id}`;
 };
 
@@ -93,7 +94,7 @@ const loadList = async () => {
     ];
     await Promise.all(peerIds.map(ensurePeer));
   } catch (e) {
-    error.value = 'Не удалось загрузить сообщения';
+    error.value = t('me.messagesLoadError');
     console.error(e);
   } finally {
     loading.value = false;
@@ -124,7 +125,7 @@ const openThread = async (peerId: number) => {
     thread.value = res.items;
     await Promise.all([loadUnread(), refreshListQuiet()]);
   } catch (e: any) {
-    threadError.value = e?.data?.message || 'Не удалось загрузить переписку';
+    threadError.value = e?.data?.message || t('me.threadLoadError');
   } finally {
     threadLoading.value = false;
   }
@@ -154,7 +155,7 @@ const sendReply = async () => {
   if (openPeer.value == null) return;
   const body = replyBody.value.trim();
   if (!body) {
-    sendError.value = 'Введите текст сообщения';
+    sendError.value = t('me.enterText');
     return;
   }
   sending.value = true;
@@ -169,7 +170,7 @@ const sendReply = async () => {
     thread.value = res.items;
     await Promise.all([loadUnread(), refreshListQuiet()]);
   } catch (e: any) {
-    sendError.value = e?.data?.message || 'Не удалось отправить сообщение';
+    sendError.value = e?.data?.message || t('me.sendError');
   } finally {
     sending.value = false;
   }
@@ -297,7 +298,7 @@ const formatDate = (iso: string): string => {
             rows="3"
             maxlength="2000"
             class="input-base"
-            placeholder="Сообщение… (до 2000 символов)"
+            :placeholder="$t('me.composePlaceholder')"
             @keydown.enter.exact.prevent="sendReply"
           />
           <div
@@ -312,7 +313,7 @@ const formatDate = (iso: string): string => {
               :disabled="sending"
               @click="sendReply"
             >
-              {{ sending ? 'Отправка…' : 'Отправить' }}
+              {{ sending ? $t('common.sending') : $t('common.send') }}
             </button>
           </div>
         </div>
@@ -331,7 +332,7 @@ const formatDate = (iso: string): string => {
       v-else-if="!items.length"
       class="surface-muted px-4 py-10 text-center text-sm text-slate-700 dark:text-slate-300"
     >
-      {{ box === 'incoming' ? 'Входящих нет. Написать пользователю можно с его публичной страницы (/users/:id).' : 'Отправленных сообщений нет.' }}
+      {{ box === 'incoming' ? $t('me.emptyIncoming') : $t('me.emptyOutgoing') }}
     </p>
 
     <ul
@@ -349,7 +350,7 @@ const formatDate = (iso: string): string => {
           <span
             v-if="box === 'incoming' && !m.readAt"
             class="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-red-500"
-            title="Не прочитано"
+            :title="$t('me.unreadTitle')"
           />
           <span
             v-else
@@ -360,7 +361,7 @@ const formatDate = (iso: string): string => {
               <span class="truncate text-sm font-semibold text-slate-900 dark:text-white">
                 {{ peerName(box === 'incoming' ? m.fromUserId : m.toUserId) }}
                 <span class="font-normal text-slate-400">
-                  ({{ box === 'incoming' ? 'от' : 'кому' }})
+                  ({{ box === 'incoming' ? $t('me.fromShort') : $t('me.toShort') }})
                 </span>
               </span>
               <span class="shrink-0 text-xs text-slate-400">{{ formatDate(m.createdAt) }}</span>

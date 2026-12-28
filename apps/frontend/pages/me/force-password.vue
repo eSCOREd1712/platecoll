@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useApi } from '~/composables/useApi';
+const { t } = useI18n();
 import { useAuth } from '~/composables/useAuth';
 
 /**
@@ -22,15 +23,15 @@ const saving = ref(false);
 const submit = async () => {
   error.value = null;
   if (!form.value.currentPassword || !form.value.newPassword || !form.value.confirmPassword) {
-    error.value = 'Заполните все поля';
+    error.value = t('me.fpFillAll');
     return;
   }
   if (form.value.newPassword.length < 4) {
-    error.value = 'Новый пароль должен содержать минимум 4 символа';
+    error.value = t('me.fpMinLen');
     return;
   }
   if (form.value.newPassword !== form.value.confirmPassword) {
-    error.value = 'Новые пароли не совпадают';
+    error.value = t('me.fpMismatch');
     return;
   }
   saving.value = true;
@@ -46,7 +47,7 @@ const submit = async () => {
     // (logout чистит cookie и ведёт на /login), вход заново — новым паролем.
     await logout();
   } catch (e: any) {
-    error.value = e?.data?.message || 'Не удалось сменить пароль';
+    error.value = e?.data?.message || t('me.fpSaveError');
   } finally {
     saving.value = false;
   }
@@ -72,7 +73,7 @@ const submit = async () => {
           @submit.prevent="submit"
         >
           <div>
-            <label class="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">Временный пароль (из письма)</label>
+            <label class="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">{{ $t('me.fpTempLabel') }}</label>
             <input
               v-model="form.currentPassword"
               type="password"
@@ -83,18 +84,18 @@ const submit = async () => {
           </div>
 
           <div>
-            <label class="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">Новый пароль</label>
+            <label class="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">{{ $t('me.fpNewLabel') }}</label>
             <input
               v-model="form.newPassword"
               type="password"
               class="input-base"
               autocomplete="new-password"
-              placeholder="Минимум 4 символа"
+              :placeholder="$t('me.fpMinPlaceholder')"
             >
           </div>
 
           <div>
-            <label class="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">Повторите новый пароль</label>
+            <label class="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">{{ $t('me.fpRepeatLabel') }}</label>
             <input
               v-model="form.confirmPassword"
               type="password"
@@ -116,8 +117,8 @@ const submit = async () => {
             :disabled="saving"
             class="btn-primary w-full"
           >
-            <span v-if="saving">Сохранение...</span>
-            <span v-else>Сменить пароль</span>
+            <span v-if="saving">{{ $t("common.saving") }}</span>
+            <span v-else>{{ $t("me.fpSubmit") }}</span>
           </button>
         </form>
       </div>

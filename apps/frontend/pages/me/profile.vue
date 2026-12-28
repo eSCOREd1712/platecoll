@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useApi } from '~/composables/useApi';
+const { t } = useI18n();
 import { useAuth } from '~/composables/useAuth';
 import MeNav from '~/components/MeNav.vue';
 
@@ -46,7 +47,7 @@ const loadProfile = async () => {
     aboutDraft.value = p.about ?? '';
     await resolveAvatar(p.avatarFileId);
   } catch (e) {
-    error.value = 'Не удалось загрузить профиль';
+    error.value = t('me.profileLoadError');
     console.error(e);
   } finally {
     loading.value = false;
@@ -78,9 +79,9 @@ const saveAbout = async () => {
       body: { about: aboutDraft.value.trim() },
     });
     profile.value = updated;
-    aboutMsg.value = 'Сохранено';
+    aboutMsg.value = t('common.saved');
   } catch (e: any) {
-    aboutError.value = e?.data?.message || 'Не удалось сохранить';
+    aboutError.value = e?.data?.message || t('me.profileSaveError');
   } finally {
     savingAbout.value = false;
   }
@@ -103,7 +104,7 @@ const onAvatarPicked = async (e: Event) => {
     });
     await loadProfile();
   } catch (err: any) {
-    avatarError.value = err?.data?.message || 'Не удалось загрузить аватар (JPG/PNG/WEBP, до 10 МБ)';
+    avatarError.value = err?.data?.message || t('me.avatarError');
   } finally {
     uploadingAvatar.value = false;
   }
@@ -154,7 +155,7 @@ const joinedDate = computed(() => {
           >
             <img
               :src="avatarUrl"
-              alt="Аватар"
+              :alt="$t('me.avatarAlt')"
               class="h-full w-full object-cover"
             >
           </span>
@@ -184,7 +185,7 @@ const joinedDate = computed(() => {
             :disabled="uploadingAvatar"
             @click="avatarInput?.click()"
           >
-            {{ uploadingAvatar ? 'Загрузка…' : 'Загрузить аватар' }}
+            {{ uploadingAvatar ? $t('common.uploading') : $t('me.uploadAvatar') }}
           </button>
           <input
             ref="avatarInput"
@@ -226,7 +227,7 @@ const joinedDate = computed(() => {
           rows="8"
           maxlength="2000"
           class="input-base"
-          placeholder="Расскажите о своей коллекции…"
+          :placeholder="$t('me.aboutPlaceholder')"
         />
         <div class="mt-3 flex items-center gap-3">
           <button
@@ -234,7 +235,7 @@ const joinedDate = computed(() => {
             :disabled="savingAbout"
             @click="saveAbout"
           >
-            {{ savingAbout ? 'Сохранение…' : 'Сохранить' }}
+            {{ savingAbout ? $t('common.saving') : $t('common.save') }}
           </button>
           <span
             v-if="aboutMsg"
