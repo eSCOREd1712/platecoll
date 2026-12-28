@@ -150,7 +150,7 @@ useHead({
             :to="`/catalog/${countrySlug}?region=${encodeURIComponent(region.region)}`"
             class="surface-card group flex items-center justify-between gap-3 p-5 transition hover:border-brand-500/60 hover:shadow-soft"
           >
-            <span class="truncate text-base font-semibold text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
+            <span class="truncate text-base font-semibold uppercase text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
               {{ region.region }}
             </span>
             <span

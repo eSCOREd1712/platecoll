@@ -87,8 +87,9 @@ export class CatalogService {
    * GET /api/catalog/countries — список стран со счётчиком типов (join Period+PlateType, groupBy).
    * ?continent=af|am|as|eu|oc|other|general — фильтр по континенту ('other'/'general'/NULL → «Прочее»;
    * WLP 'am' = обе Америки, не дробим — решение 2026-12-27).
+   * ?sort=ru|en — сортировка по nameRu/nameEn (default ru; решение пользователя 2026-12-28).
    */
-  async getCountries(continent?: string): Promise<Array<Record<string, unknown>>> {
+  async getCountries(continent?: string, sort?: string): Promise<Array<Record<string, unknown>>> {
     const qb = this.countries
       .createQueryBuilder('c')
       .select('c.id', 'id')
@@ -116,9 +117,13 @@ export class CatalogService {
       }
     }
 
+    // Сортировка по локали (решение 2026-12-28): sort=ru|en → nameRu/nameEn,
+    // default ru; sort/slug — тай-брейки (sort-колонка = ручной порядок).
+    const nameOrder = sort === 'en' ? 'c.nameEn' : 'c.nameRu';
     const rows = await qb
       .groupBy('c.id')
-      .orderBy('c.sort', 'ASC')
+      .orderBy(nameOrder, 'ASC')
+      .addOrderBy('c.sort', 'ASC')
       .addOrderBy('c.slug', 'ASC')
       .getRawMany();
 

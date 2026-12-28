@@ -27,10 +27,13 @@ export class CatalogController {
     return this.catalog.getContinents();
   }
 
-  /** Список стран; ?continent=af|am|as|eu|oc|other|general — фильтр по континенту. */
+  /**
+   * Список стран; ?continent=af|am|as|eu|oc|other|general — фильтр по континенту;
+   * ?sort=ru|en — сортировка по nameRu/nameEn (default ru, решение 2026-12-28).
+   */
   @Get('countries')
-  getCountries(@Query('continent') continent?: string) {
-    return this.catalog.getCountries(continent);
+  getCountries(@Query('continent') continent?: string, @Query('sort') sort?: string) {
+    return this.catalog.getCountries(continent, sort);
   }
 
   /**

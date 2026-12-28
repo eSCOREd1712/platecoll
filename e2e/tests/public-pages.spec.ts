@@ -231,7 +231,9 @@ test.describe('public pages: SSR-страницы гостя (задача 11)',
     const { status, html } = await getPage('/');
     expect(status).toBe(200);
     expect(html).toContain('Язык интерфейса'); // LanguageSwitch смонтирован в layouts/default
-    expect(html).toContain('Каталог');
+    // Навигация убрана из шапки (решение пользователя 2026-12-27, 6f4b8bf):
+    // вместо ссылки «Каталог» — клик по бренду/логотипу ведёт на главную.
+    expect(html).toContain('/logo-icon.svg');
     // Фикс дуальной проверки task11 (SWR + cookie): auth-зависимая часть хедера —
     // под <ClientOnly>, т.к. /catalog/** и /plates/** кэшируются (swr 60с):
     // в SSR-HTML нет ни гостевых, ни админских auth-ссылок — кэш отдаёт

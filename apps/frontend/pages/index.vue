@@ -11,7 +11,7 @@ interface ContinentRow {
   typesCount: number;
 }
 
-const { t, locale } = useI18n();
+const { locale } = useI18n();
 const api = useApi();
 
 const { data: continents, error } = await useAsyncData<ContinentRow[]>(
@@ -75,7 +75,7 @@ useHead(() => ({
         :to="`/catalog/continent/${continent.code}`"
         class="surface-card group flex flex-col gap-3 p-6 transition hover:border-brand-500/60 hover:shadow-soft"
       >
-        <h2 class="text-xl font-semibold text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
+        <h2 class="text-xl font-semibold uppercase text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
           {{ loc(continent.nameRu, continent.nameEn) || continent.code }}
         </h2>
         <p class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-700 dark:text-slate-300">
