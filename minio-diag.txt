@@ -1,4 +1,4 @@
-+ echo '=== docker pull minio/minio ==='
-=== docker pull minio/minio ===
-+ docker pull minio/minio:latest
-Error response from daemon: pull access denied for minio/minio, repository does not exist or may require 'docker login'
++ echo '=== docker pull bitnami/minio (официальный образ удалён из Docker Hub) ==='
+=== docker pull bitnami/minio (официальный образ удалён из Docker Hub) ===
++ docker pull bitnami/minio:latest
+Error response from daemon: failed to resolve reference "docker.io/bitnami/minio:latest": docker.io/bitnami/minio:latest: not found
