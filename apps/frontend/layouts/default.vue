@@ -105,6 +105,8 @@ const isCatalogRoute = computed(() => {
                подставит гидратация по cookie auth_logged_in. -->
           <ClientOnly>
             <template v-if="isAuthenticated">
+              <!-- Переписки (28.12): иконка письма с бейджем непрочитанных → /me/messages. -->
+              <HeaderMessagesLink />
               <!-- Личный кабинет (задача 12): /me/* под middleware auth. -->
               <NuxtLink
                 to="/me/collection"
