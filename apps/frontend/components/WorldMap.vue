@@ -92,10 +92,10 @@ const shapes = pathsData as MapShape[];
         :x="s.cx"
         :y="s.cy"
         text-anchor="middle"
-        class="pointer-events-none select-none text-[15px] font-semibold"
+        class="pointer-events-none select-none text-[15px] font-semibold text-slate-700 dark:text-white"
         fill="currentColor"
-        :class="hovered && hovered !== s.code ? 'text-white/40' : 'text-white'"
-        style="paint-order: stroke; stroke: #0f172a; stroke-width: 6px; stroke-linejoin: round; stroke-opacity: 0.6;"
+        :class="{ 'opacity-30': hovered && hovered !== s.code }"
+        style="paint-order: stroke; stroke: #f8fafc; stroke-width: 5px; stroke-linejoin: round; stroke-opacity: 0.8;"
       >
         {{ $t(s.labelKey) }}
       </text>
