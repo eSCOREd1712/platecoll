@@ -9,9 +9,9 @@ export class GetTranslationsQueryDto {
   @IsIn(TRANSLATABLE_ENTITIES)
   entity?: string;
 
-  /** Язык перевода; MVP — только en (ru — исходник, не хранится в translations). */
+  /** Язык перевода; en — перевод EN-локали, ru — RU-переводы контента с EN-исходником (напр. описания типов из WLP). */
   @IsOptional()
-  @IsIn(['en'])
+  @IsIn(['en', 'ru'])
   lang?: string;
 
   /** comma-separated id сущностей (≤500); необязателен. Парсится в контроллере. */
@@ -39,9 +39,9 @@ export class UpsertTranslationDto {
   @MaxLength(64)
   field: string;
 
-  /** По умолчанию en (единственный язык MVP). */
+  /** По умолчанию en; 'ru' — RU-переводы для контента с EN-исходником (задача 21/10, пилот массового перевода описаний). */
   @IsOptional()
-  @IsIn(['en'])
+  @IsIn(['en', 'ru'])
   lang?: string;
 
   // Минимальная длина строкой измеряется @MinLength, а не @Min (числовой
