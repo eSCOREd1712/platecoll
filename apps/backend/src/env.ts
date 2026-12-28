@@ -76,4 +76,22 @@ export function assertJwtSecretPolicy(): void {
   }
 }
 
+/**
+ * Ponytail-audit 2026-12-28 (point 5): no fallback for admin password in production.
+ * Same policy as JWT_SECRET (M2), but checked at seed time: an empty DB in production
+ * without ADMIN_PASSWORD must not spawn a live admin/admin — startup is rejected.
+ * Called from AppModule.seedAdmin() when the DB is empty (if users already exist,
+ * the password is not needed, and startup does not fail).
+ */
+export function assertAdminPasswordPolicy(): void {
+  if (process.env.NODE_ENV === 'production' && !process.env.ADMIN_PASSWORD) {
+    console.error(
+      'FATAL: ADMIN_PASSWORD is not set. In production (NODE_ENV=production), seeding the first '
+        + 'admin with a default password is forbidden; set ADMIN_PASSWORD in the environment '
+        + '(docker/env / vars.yml) or pre-create the admin.',
+    );
+    process.exit(1);
+  }
+}
+
 assertJwtSecretPolicy();

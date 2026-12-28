@@ -17,6 +17,7 @@ import { ListingsModule } from './listings/listings.module';
 import { AuditModule } from './audit/audit.module';
 import { BacklogModule } from './backlog/backlog.module';
 import { UsersService } from './users/users.service';
+import { assertAdminPasswordPolicy } from './env';
 
 @Module({
   imports: [
@@ -53,6 +54,10 @@ export class AppModule implements OnModuleInit {
   private async seedAdmin() {
     const count = await this.usersService.count();
     if (count.total > 0) return;
+
+    // Ponytail-audit 2026-12-28 (item 5): in production without ADMIN_PASSWORD,
+    // refuse to seed admin/admin (same policy as JWT_SECRET, see env.ts).
+    assertAdminPasswordPolicy();
 
     const login = process.env.ADMIN_LOGIN || 'admin';
     const password = process.env.ADMIN_PASSWORD || 'admin';
