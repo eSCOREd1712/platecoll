@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import InstanceCard from '~/components/InstanceCard.vue';
+import ProfileInstanceCard from '~/components/ProfileInstanceCard.vue';
 import { useApi } from '~/composables/useApi';
 import { useAuth } from '~/composables/useAuth';
 
@@ -21,6 +21,19 @@ interface UserProfile {
   createdAt: string;
 }
 
+interface TypeInfo {
+  id: number;
+  slug: string;
+  region: string | null;
+  rarity: number | null;
+  category: string | null;
+  country: string | null;
+  fromYear: number | null;
+  toYear: number | null;
+  categoryId: number | null;
+  countryId: number | null;
+}
+
 interface CollectionItem {
   id: number;
   plateTypeId: number;
@@ -28,6 +41,9 @@ interface CollectionItem {
   status: 'in_collection' | 'want' | 'for_exchange' | 'for_sale';
   priceRub: number | null;
   comment: string | null;
+  /** fileKey фото экземпляра — публичный стрим /api/files/public-stream (задача 22). */
+  photoKeys: string[];
+  type: TypeInfo | null;
 }
 
 interface CollectionView {
@@ -49,7 +65,13 @@ const { data, error } = await useAsyncData<{ profile: UserProfile; collection: C
     ]);
     return { profile, collection };
   },
-  { default: () => null },
+  {
+    default: () => null,
+    // Фикс 28.12: компонент переиспользуется при смене :id (клиентская навигация
+    // между профилями) — без watch данные и форма оставались от прошлого профиля,
+    // и отправка шла на неверного получателя («Нельзя отправить сообщение самому себе»).
+    watch: [userId],
+  },
 );
 
 const displayName = computed(() => {
@@ -73,6 +95,76 @@ const isOwnProfile = computed(() => {
 });
 
 const STATUS_KEYS = ['in_collection', 'want', 'for_exchange', 'for_sale'] as const;
+
+// ── Витрина (28.12): группировка по статусам + подписи страна·категория·годы ──
+// Секции только с непустыми статусами; порядок фиксированный.
+const groups = computed(() => {
+  const items = data.value?.collection.items ?? [];
+  return STATUS_KEYS
+    .map((key) => ({ key, items: items.filter((i) => i.status === key) }))
+    .filter((g) => g.items.length > 0);
+});
+
+// EN-названия страны/категории — из публичного /api/i18n/content (нет перевода →
+// падаем на RU-название из payload). RU-локаль — без запроса.
+const localized = ref<Record<string, string>>({});
+watch([data, locale], async () => {
+  if (locale.value !== 'en') {
+    localized.value = {};
+    return;
+  }
+  const items = data.value?.collection.items ?? [];
+  const countryIds = [...new Set(items.map((i) => i.type?.countryId).filter((x): x is number => x != null))];
+  const catIds = [...new Set(items.map((i) => i.type?.categoryId).filter((x): x is number => x != null))];
+  if (countryIds.length === 0 && catIds.length === 0) {
+    localized.value = {};
+    return;
+  }
+  try {
+    const [countries, cats] = await Promise.all([
+      countryIds.length
+        ? api.request<{ translations: Record<string, string> }>('/i18n/content', {
+            params: { entity: 'country', lang: 'en', ids: countryIds.join(',') },
+          })
+        : { translations: {} },
+      catIds.length
+        ? api.request<{ translations: Record<string, string> }>('/i18n/content', {
+            params: { entity: 'type_category', lang: 'en', ids: catIds.join(',') },
+          })
+        : { translations: {} },
+    ]);
+    localized.value = { ...countries.translations, ...cats.translations };
+  } catch {
+    localized.value = {};
+  }
+}, { immediate: true });
+
+const partsFor = (item: CollectionItem): string | null => {
+  const t = item.type;
+  if (!t) return null;
+  const country = (t.countryId != null && localized.value[`country:${t.countryId}:name`]) || t.country;
+  const category = (t.categoryId != null && localized.value[`type_category:${t.categoryId}:name`]) || t.category;
+  const parts: string[] = [];
+  if (country) parts.push(country);
+  if (category) parts.push(category);
+  const years = yearsOf(t);
+  if (years) parts.push(years);
+  return parts.length ? parts.join(' · ') : null;
+};
+
+function yearsOf(t: TypeInfo): string {
+  if (t.fromYear == null && t.toYear == null) return '';
+  // Один год (from===to) — без диапазона: «1964», а не «1964–1964».
+  if (t.fromYear != null && t.fromYear === t.toYear) return String(t.fromYear);
+  const start = t.fromYear ?? '?';
+  const end = t.toYear ?? (locale.value === 'en' ? 'present' : 'н.в.');
+  return `${start}–${end}`;
+}
+
+const photoUrlFor = (item: CollectionItem): string | null =>
+  item.photoKeys.length
+    ? `/api/files/public-stream?fileKey=${encodeURIComponent(item.photoKeys[0])}`
+    : null;
 
 // ── Написать пользователю (задача 12): POST /api/messages из его профиля ──
 // Только для залогиненных и не на своём профиле; под ClientOnly ( SSR-HTML
@@ -261,20 +353,34 @@ useHead({
             {{ $t('users.collectionEmpty') }}
           </p>
 
-          <div
+          <!-- Витрина (28.12): секции по статусам (в коллекции / хочу / в обмен / продам). -->
+          <section
+            v-for="group in groups"
             v-else
-            class="mt-4 grid grid-cols-1 gap-2 xl:grid-cols-2"
+            :key="group.key"
+            class="mt-5"
+            :aria-label="$t(`statuses.${group.key}`)"
           >
-            <InstanceCard
-              v-for="item in data.collection.items"
-              :key="item.id"
-              :user-id="data.profile.id"
-              :login="data.profile.login ?? null"
-              :number="item.number"
-              :status="item.status"
-              :price-rub="item.priceRub"
-            />
-          </div>
+            <h3 class="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              {{ $t(`statuses.${group.key}`) }}
+              <span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-semibold normal-case text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                {{ group.items.length }}
+              </span>
+            </h3>
+            <div class="mt-2 grid grid-cols-1 gap-2 xl:grid-cols-2">
+              <ProfileInstanceCard
+                v-for="item in group.items"
+                :key="item.id"
+                :number="item.number"
+                :status="item.status"
+                :price-rub="item.priceRub"
+                :comment="item.comment"
+                :title="partsFor(item)"
+                :photo-url="photoUrlFor(item)"
+                :type-slug="item.type?.slug ?? null"
+              />
+            </div>
+          </section>
         </div>
       </div>
     </template>

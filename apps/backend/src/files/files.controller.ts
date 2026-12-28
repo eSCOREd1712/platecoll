@@ -17,6 +17,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response, Request as ExpressRequest } from 'express';
+import { Public } from '../auth/public.decorator';
 import { FileService } from './file.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PresignedUploadRequestDto } from './dto/presigned-upload-request.dto';
@@ -140,6 +141,20 @@ export class FilesController {
   @UseGuards(JwtAuthGuard)
   async streamFile(@Query('fileKey') fileKey: string, @Res() res: Response) {
     if (!fileKey) throw new NotFoundException('fileKey is required');
+    await this.pipeFile(fileKey, res, 'inline');
+  }
+
+  /**
+   * Публичный стрим фото БЕЗ JWT (задача 22, публичная витрина):
+   * только фото экземпляров и эталоны типов — остальное 404 (см. FileService).
+   */
+  @Public()
+  @Get('public-stream')
+  async publicStreamFile(@Query('fileKey') fileKey: string, @Res() res: Response) {
+    if (!fileKey) throw new NotFoundException('fileKey is required');
+    if (!(await this.fileService.isPubliclyStreamable(fileKey))) {
+      throw new NotFoundException('Файл не найден или не является публичным фото');
+    }
     await this.pipeFile(fileKey, res, 'inline');
   }
 

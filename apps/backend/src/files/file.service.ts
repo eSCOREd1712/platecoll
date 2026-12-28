@@ -9,7 +9,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import * as crypto from 'crypto';
 import * as path from 'path';
 import { Readable } from 'stream';
@@ -67,6 +67,7 @@ export class FileService {
   constructor(
     @Inject(S3_CONFIG) private readonly config: S3Config,
     @InjectRepository(FileEntity) private readonly files: Repository<FileEntity>,
+    private readonly dataSource: DataSource,
   ) {
     const baseClientConfig = {
       region: config.region,
@@ -80,6 +81,22 @@ export class FileService {
       config.publicUrl && config.publicUrl !== config.endpoint
         ? new S3Client({ ...baseClientConfig, endpoint: config.publicUrl })
         : this.s3;
+  }
+
+  /**
+   * Публично стримить можно только фото экземпляров и эталоны типов (задача 22):
+   * файл не привязан к instance_photo/plate_type.referenceFileId → 404.
+   * Приватные файлы (аватары, прочие загрузки) остаются за JWT.
+   */
+  async isPubliclyStreamable(fileKey: string): Promise<boolean> {
+    const file = await this.files.findOne({ where: { fileKey }, select: ['id', 'inStorage'] });
+    if (!file || !file.inStorage) return false;
+    const rows: Array<{ ok: number }> = await this.dataSource.query(
+      `SELECT (EXISTS(SELECT 1 FROM instance_photo WHERE "fileId" = ?)
+              OR EXISTS(SELECT 1 FROM plate_type WHERE "referenceFileId" = ?)) AS ok`,
+      [file.id, file.id],
+    );
+    return Number(rows[0]?.ok ?? 0) === 1;
   }
 
   // ───────────────────────────── загрузка ─────────────────────────────

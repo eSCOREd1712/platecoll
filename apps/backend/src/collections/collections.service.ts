@@ -10,6 +10,7 @@ import { In, Repository } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { RarityService } from '../rarity/rarity.service';
 import { FileEntity } from '../files/entities/file.entity';
+import { isS3Configured, loadS3ConfigFromEnv } from '../files/s3.config';
 import { PlateTypeEntity } from '../catalog/entities/plate-type.entity';
 import { PeriodEntity } from '../catalog/entities/period.entity';
 import { CountryEntity } from '../catalog/entities/country.entity';
@@ -33,10 +34,18 @@ export interface CollectionView {
     priceRub: number | null;
     comment: string | null;
     photoFileIds: number[];
+    /**
+     * fileKey фото экземпляра (задача 22): публичная витрина рисует их через
+     * /api/files/public-stream (фото экземпляров — публичный контент; ключи
+     * только у файлов, реально залитых в хранилище).
+     */
+    photoKeys: string[];
     createdAt: Date;
     /**
      * Информация о типе для UI ЛК (задача 12): slug/регион/редкость + названия
      * категории и страны. null — если тип удалён (мягкая ссылка).
+     * categoryId/countryId (задача 22) — для локализованных названий фронта
+     * через публичный /api/i18n/content.
      */
     type: {
       id: number;
@@ -47,6 +56,8 @@ export interface CollectionView {
       country: string | null;
       fromYear: number | null;
       toYear: number | null;
+      categoryId: number | null;
+      countryId: number | null;
     } | null;
   }>;
 }
@@ -162,6 +173,16 @@ export class CollectionsService {
       byInstance.set(p.instanceId, list);
     }
 
+    // fileKey загруженных фото (задача 22): публичная витрина без денс-денси /files/:id/meta.
+    // Хранилище не сконфигурировано → ключи не отдаём вовсе (фронт покажет заглушку,
+    // а не битые <img> и 500 в логах).
+    const s3Ready = isS3Configured(loadS3ConfigFromEnv());
+    const allPhotoIds = s3Ready ? [...new Set(photoRows.map((p) => p.fileId))] : [];
+    const fileRows = allPhotoIds.length
+      ? await this.files.find({ where: { id: In(allPhotoIds) }, select: ['id', 'fileKey', 'inStorage'] })
+      : [];
+    const keyById = new Map(fileRows.filter((f) => f.inStorage).map((f) => [f.id, f.fileKey]));
+
     // Типы для UI (задача 12): батч without N+1.
     const typeInfos = await this.loadTypeInfos(rows.map((r) => r.plateTypeId));
 
@@ -177,6 +198,7 @@ export class CollectionsService {
         priceRub: r.priceRub,
         comment: r.comment,
         photoFileIds: byInstance.get(r.id) ?? [],
+        photoKeys: (byInstance.get(r.id) ?? []).map((id) => keyById.get(id)).filter((k): k is string => Boolean(k)),
         createdAt: r.createdAt,
         type: typeInfos.get(r.plateTypeId) ?? null,
       })),
@@ -228,6 +250,8 @@ export class CollectionsService {
         // Годы периода (человеческое отображение вместо slug — задача пользователя 2026-12-28).
         fromYear: per?.fromYear ?? null,
         toYear: per?.toYear ?? null,
+        categoryId: cat?.id ?? null,
+        countryId: per?.countryId ?? null,
       });
     }
     return result;
