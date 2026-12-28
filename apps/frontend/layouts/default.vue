@@ -45,7 +45,7 @@ const localePath = useLocalePath();
 // страницах типов /plates/** (префикс локали /en отрезаем при сравнении).
 const isCatalogRoute = computed(() => {
   const p = route.path.replace(/^\/[a-z]{2}(?=\/)/, '');
-  return p === '/catalog' || p.startsWith('/catalog/') || p.startsWith('/plates/');
+  return p === '/catalog' || p.startsWith('/catalog/') || p.startsWith('/plates/') || p.startsWith('/me/');
 });
 </script>
 
@@ -122,6 +122,10 @@ const isCatalogRoute = computed(() => {
                   d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z"
                 /></svg>
                 {{ $t('nav.me') }}
+                <span
+                  v-if="user?.login"
+                  class="ml-1 rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-normal text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+                >{{ user.login }}</span>
               </NuxtLink>
               <!-- Гейтинг по роли: «Админ» виден только admin (isAdmin из /auth/me,
                    роль из БД). Юзер видит только «Кабинет» и «Выйти». -->

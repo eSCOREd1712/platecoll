@@ -113,7 +113,22 @@ const loadCollection = async () => {
   }
 };
 
-onMounted(loadCollection);
+// ?add=<slug> (задача A3-витрина): открыть форму добавления с этим типом.
+const route = useRoute();
+onMounted(async () => {
+  const addSlug = route.query.add ? String(route.query.add) : null;
+  if (addSlug) {
+    try {
+      const res = await api.request<{ items: TypeSearchItem[] }>('/catalog/types', { params: { q: addSlug, limit: 10 } });
+      const exact = res.items.find((t) => t.slug === addSlug) ?? res.items[0];
+      if (exact) {
+        selectType(exact);
+        showForm.value = true;
+      }
+    } catch { /* тихо: пользователь откроет форму вручную */ }
+  }
+  await loadCollection();
+});
 
 const filteredItems = computed(() => {
   const items = collection.value?.items ?? [];

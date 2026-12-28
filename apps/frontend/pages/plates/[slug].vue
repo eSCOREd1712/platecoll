@@ -12,7 +12,32 @@ import { usePeriodTitle } from '~/composables/usePeriodTitle';
  * раньше был files/stream под JwtAuthGuard → 401 у гостя).
  */
 const route = useRoute();
+const actionState = ref<{ busy: boolean; done: string | null; error: string | null }>({
+  busy: false,
+  done: null,
+  error: null,
+});
+const showPhotoFlow = ref(false);
 const { t, locale } = useI18n();
+const { isAuthenticated, user } = useAuth();
+const api = useApi();
+
+// Действия витрины для залогиненного (решение пользователя 2026-12-28):
+// «Хочу» — мгновенно без фото; остальные — форма в ЛК с выбранным типом.
+const addTypePath = computed(() => `/me/collection?add=${encodeURIComponent(data.value?.type?.slug ?? '')}`);
+async function quickWant() {
+  if (!data.value || actionState.value.busy) return;
+  actionState.value = { busy: true, done: null, error: null };
+  try {
+    await api.request('/collections/instances', {
+      method: 'POST',
+      body: { plateTypeId: data.value.type.id, number: `W${Date.now() % 100000}`, status: 'want' },
+    });
+    actionState.value = { busy: false, done: 'want', error: null };
+  } catch {
+    actionState.value = { busy: false, done: null, error: 'fail' };
+  }
+}
 const loc = useLocaleName();
 const realPeriodTitle = usePeriodTitle();
 const config = useRuntimeConfig();
@@ -320,40 +345,88 @@ useHead({
         </dl>
 
         <!--
-          Действия (AC задачи 11 «действия → на вход»): полноценное добавление
-          экземпляров — задача 12 (ЛК /me), поэтому до её реализации все четыре
-          кнопки ведут на /login (залогиненный гость middleware/guest уйдёт в /admin).
+          Действия (решение пользователя 2026-12-28): гость → /login; залогиненный —
+          «Хочу» мгновенно (без фото, wish-флоу), остальные — форма ЛК с этим типом
+          (фото обязательны — /me/collection?add=<slug>).
         -->
         <div class="mt-8">
-          <p class="mb-3 text-sm text-slate-700 dark:text-slate-300">
-            {{ $t('plates.actionsHint') }}
-          </p>
-          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <NuxtLinkLocale
-              to="/login"
-              class="btn-primary"
-            >
-              {{ $t('actions.addToCollection') }}
-            </NuxtLinkLocale>
-            <NuxtLinkLocale
-              to="/login"
-              class="btn-secondary"
-            >
-              {{ $t('actions.wantBuy') }}
-            </NuxtLinkLocale>
-            <NuxtLinkLocale
-              to="/login"
-              class="btn-secondary"
-            >
-              {{ $t('actions.exchange') }}
-            </NuxtLinkLocale>
-            <NuxtLinkLocale
-              to="/login"
-              class="btn-secondary"
-            >
-              {{ $t('actions.sell') }}
-            </NuxtLinkLocale>
-          </div>
+          <ClientOnly>
+            <template v-if="isAuthenticated">
+              <p class="mb-3 text-sm text-slate-700 dark:text-slate-300">
+                {{ $t('plates.actionsHint') }}
+              </p>
+              <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <button
+                  class="btn-primary disabled:opacity-60"
+                  :disabled="actionState.busy"
+                  @click="quickWant"
+                >
+                  {{ actionState.busy ? '…' : $t('actions.wantBuy') }}
+                </button>
+                <NuxtLinkLocale
+                  :to="addTypePath"
+                  class="btn-secondary"
+                >
+                  {{ $t('actions.addToCollection') }}
+                </NuxtLinkLocale>
+                <NuxtLinkLocale
+                  :to="addTypePath"
+                  class="btn-secondary"
+                >
+                  {{ $t('actions.exchange') }}
+                </NuxtLinkLocale>
+                <NuxtLinkLocale
+                  :to="addTypePath"
+                  class="btn-secondary"
+                >
+                  {{ $t('actions.sell') }}
+                </NuxtLinkLocale>
+              </div>
+              <p
+                v-if="actionState.done === 'want'"
+                class="mt-3 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700 dark:border-green-900/50 dark:bg-green-950/40 dark:text-green-300"
+              >
+                Добавлено в «Хочу». Список — в кабинете.
+              </p>
+              <p
+                v-else-if="actionState.error"
+                class="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200"
+              >
+                Не получилось. Попробуйте позже.
+              </p>
+            </template>
+            <template v-else>
+              <p class="mb-3 text-sm text-slate-700 dark:text-slate-300">
+                {{ $t('plates.actionsHint') }}
+              </p>
+              <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <NuxtLinkLocale
+                  to="/login"
+                  class="btn-primary"
+                >
+                  {{ $t('actions.addToCollection') }}
+                </NuxtLinkLocale>
+                <NuxtLinkLocale
+                  to="/login"
+                  class="btn-secondary"
+                >
+                  {{ $t('actions.wantBuy') }}
+                </NuxtLinkLocale>
+                <NuxtLinkLocale
+                  to="/login"
+                  class="btn-secondary"
+                >
+                  {{ $t('actions.exchange') }}
+                </NuxtLinkLocale>
+                <NuxtLinkLocale
+                  to="/login"
+                  class="btn-secondary"
+                >
+                  {{ $t('actions.sell') }}
+                </NuxtLinkLocale>
+              </div>
+            </template>
+          </ClientOnly>
         </div>
       </div>
     </article>
