@@ -114,27 +114,6 @@ jobs:
           ref: master
           path: src-mc
 
-      - name: Setup Go
-        uses: actions/setup-go@v5
-        with:
-          go-version: '1.24'
-
-      - name: Build minio and mc binaries
-        run: |
-          go build -C src-minio -trimpath -o /tmp/minio .
-          go build -C src-mc -trimpath -o /tmp/mc ./cmd
-
-      - name: Package images (FROM scratch)
-        run: |
-          printf 'FROM scratch\nCOPY minio /usr/bin/minio\n' > /tmp/D.minio
-          printf 'ENTRYPOINT ["/usr/bin/minio"]\n' >> /tmp/D.minio
-          cp /tmp/minio /tmp/minio-bin
-          docker build -f /tmp/D.minio -t minio-src --platform linux/amd64 /tmp
-          printf 'FROM scratch\nCOPY mc /usr/bin/mc\n' > /tmp/D.mc
-          printf 'ENTRYPOINT ["/usr/bin/mc"]\n' >> /tmp/D.mc
-          cp /tmp/mc /tmp/mc-bin
-          docker build -f /tmp/D.mc -t mc-src --platform linux/amd64 /tmp
-
       - name: Log in to GHCR
         uses: docker/login-action@v3
         with:
@@ -142,17 +121,28 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Push to GHCR
-        # lowercase обязателен: docker не принимает заглавные в имени образа
-        # (владелец eSCOREd1712). env-прокладка — и semgrep-чисто.
-        env:
-          OWNER: ${{ github.repository_owner }}
-        run: |
-          BASE="ghcr.io/$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')/platecoll"
-          docker tag minio-src "$BASE/minio:latest"
-          docker push "$BASE/minio:latest"
-          docker tag mc-src "$BASE/mc:latest"
-          docker push "$BASE/mc:latest"
+      # Build-push-action (как в build-джобе) — проверенный механизм пуша.
+      - name: Build & push MinIO
+        uses: docker/build-push-action@v6
+        with:
+          context: src-minio
+          file: docker/Dockerfile.minio
+          push: true
+          platforms: linux/amd64
+          tags: ghcr.io/escored1712/platecoll/minio:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build & push mc
+        uses: docker/build-push-action@v6
+        with:
+          context: src-mc
+          file: docker/Dockerfile.mc
+          push: true
+          platforms: linux/amd64
+          tags: ghcr.io/escored1712/platecoll/mc:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
   build:
     name: Build & push GHCR (${{ matrix.image }})

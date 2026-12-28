@@ -1,0 +1,14 @@
+# syntax=docker/dockerfile:1
+# Multistage: сборка MinIO из исходников, финальный scratch-образ.
+# Дистрибуция MinIO снята с раздачи (dl.min.io=410, Docker Hub пуст, quay=401).
+ARG GO_VERSION=1.24
+FROM golang:${GO_VERSION}-alpine AS builder
+WORKDIR /build
+RUN apk add --no-cache git
+COPY . .
+RUN go build -trimpath -o /out/minio .
+
+FROM scratch
+COPY --from=builder /out/minio /usr/bin/minio
+ENTRYPOINT ["/usr/bin/minio"]
+CMD ["server", "/data"]
