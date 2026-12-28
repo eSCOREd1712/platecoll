@@ -1,0 +1,76 @@
+### CURL FAIL Mon Dec 28 18:50:06 UTC 2026
+* Host dl.min.io:443 was resolved.
+* IPv6: (none)
+* IPv4: 165.227.26.115, 157.230.163.245
+*   Trying 165.227.26.115:443...
+* ALPN: curl offers h2,http/1.1
+} [5 bytes data]
+* TLSv1.3 (OUT), TLS handshake, Client hello (1):
+} [1564 bytes data]
+* SSL Trust Anchors:
+*   CAfile: /etc/ssl/certs/ca-certificates.crt
+*   CApath: /etc/ssl/certs
+{ [5 bytes data]
+* TLSv1.3 (IN), TLS handshake, Server hello (2):
+{ [1210 bytes data]
+* TLSv1.3 (IN), TLS change cipher, Change cipher spec (1):
+{ [1 bytes data]
+* TLSv1.3 (IN), TLS handshake, Encrypted Extensions (8):
+{ [19 bytes data]
+* TLSv1.3 (IN), TLS handshake, Certificate (11):
+{ [3408 bytes data]
+* TLSv1.3 (IN), TLS handshake, CERT verify (15):
+{ [79 bytes data]
+* TLSv1.3 (IN), TLS handshake, Finished (20):
+{ [36 bytes data]
+* TLSv1.3 (OUT), TLS change cipher, Change cipher spec (1):
+} [1 bytes data]
+* TLSv1.3 (OUT), TLS handshake, Finished (20):
+} [36 bytes data]
+* SSL connection using TLSv1.3 / TLS_AES_128_GCM_SHA256 / X25519MLKEM768 / id-ecPublicKey
+* ALPN: server accepted h2
+* Server certificate:
+*   subject: CN=dl.min.io
+*   start date: Nov 10 16:47:22 2026 GMT
+*   expire date: Feb  8 16:47:21 2027 GMT
+*   issuer: C=US; O=Let's Encrypt; CN=YE2
+*   Certificate level 0: Public key type EC/prime256v1 (256/128 Bits/secBits), signed using ecdsa-with-SHA384
+*   Certificate level 1: Public key type EC/secp384r1 (384/192 Bits/secBits), signed using ecdsa-with-SHA384
+*   Certificate level 2: Public key type EC/secp384r1 (384/192 Bits/secBits), signed using ecdsa-with-SHA384
+*   Certificate level 3: Public key type EC/secp384r1 (384/192 Bits/secBits), signed using ecdsa-with-SHA384
+*   subjectAltName: "dl.min.io" matches cert's "dl.min.io"
+* SSL certificate verified via OpenSSL.
+* Established connection to dl.min.io (165.227.26.115 port 443) from 10.1.0.162 port 42056 
+* using HTTP/2
+* [HTTP/2] [1] OPENED stream for https://dl.min.io/server/minio/release/linux-amd64/minio
+* [HTTP/2] [1] [:method: GET]
+* [HTTP/2] [1] [:scheme: https]
+* [HTTP/2] [1] [:authority: dl.min.io]
+* [HTTP/2] [1] [:path: /server/minio/release/linux-amd64/minio]
+* [HTTP/2] [1] [user-agent: curl/8.18.0]
+* [HTTP/2] [1] [accept: */*]
+} [5 bytes data]
+> GET /server/minio/release/linux-amd64/minio HTTP/2
+> Host: dl.min.io
+> User-Agent: curl/8.18.0
+> Accept: */*
+> 
+* Request completely sent off
+{ [5 bytes data]
+* TLSv1.3 (IN), TLS handshake, Newsession Ticket (4):
+{ [122 bytes data]
+< HTTP/2 410 
+< access-control-allow-headers: Content-Type, Authorization
+< access-control-allow-methods: GET, HEAD, OPTIONS
+< access-control-allow-origin: *
+< access-control-max-age: 3600
+< cache-control: no-store
+< content-type: text/plain; charset=utf-8
+< vary: Accept-Encoding
+< x-content-type-options: nosniff
+< x-request-id: ee9aa8b1-0f0e-4515-a1fb-feb08bfe7911
+< content-length: 405
+< date: Mon, 28 Dec 2026 18:50:06 GMT
+< 
+{ [5 bytes data]
+* Connection #0 to host dl.min.io:443 left intact
