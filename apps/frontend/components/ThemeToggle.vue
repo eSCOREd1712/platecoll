@@ -6,33 +6,9 @@ const { theme, setTheme, toggleTheme, isDark } = useTheme();
 
 <template>
   <div class="flex items-center gap-2">
-    <!-- Light / System / Dark segmented control (hidden on small screens) -->
-    <div class="hidden rounded-xl border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-900 sm:flex">
-      <button
-        class="rounded-lg px-3 py-2 text-xs font-medium transition"
-        :class="theme === 'light' ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'"
-        @click="setTheme('light')"
-      >
-        Light
-      </button>
-      <button
-        class="rounded-lg px-3 py-2 text-xs font-medium transition"
-        :class="theme === 'system' ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'"
-        @click="setTheme('system')"
-      >
-        System
-      </button>
-      <button
-        class="rounded-lg px-3 py-2 text-xs font-medium transition"
-        :class="theme === 'dark' ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'"
-        @click="setTheme('dark')"
-      >
-        Dark
-      </button>
-    </div>
-    <!-- Quick light/dark toggle button -->
+    <!-- Одна иконка light/dark (решение пользователя 2026-12-27: сегментный переключатель убран) -->
     <button
-      class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 sm:h-11 sm:w-11"
+      class="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 sm:h-9 sm:w-9"
       :aria-label="isDark ? 'Светлая тема' : 'Тёмная тема'"
       @click="toggleTheme"
     >

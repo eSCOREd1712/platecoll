@@ -22,6 +22,13 @@ const { data: continents, error } = await useAsyncData<ContinentRow[]>(
 
 const loc = (ru: string, en: string) => (locale.value === 'ru' ? ru : en);
 
+// Поиск по типам с главной (задача 11): q → /catalog?q=...
+const searchQuery = ref('');
+const submitSearch = () => {
+  const q = searchQuery.value.trim();
+  navigateTo(q ? `/catalog?q=${encodeURIComponent(q)}` : '/catalog');
+};
+
 useHead(() => ({
   title: loc('Platecoll — каталог номерных знаков мира', 'Platecoll — world license plate catalog'),
 }));
@@ -29,21 +36,39 @@ useHead(() => ({
 
 <template>
   <div class="mx-auto max-w-5xl px-4 py-10">
-    <h1 class="text-2xl font-semibold text-slate-950 dark:text-white">
-      {{ $t('catalog.title') }}
-    </h1>
-    <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">
+    <!-- Поиск по типам (задача 11) — на главной по решению пользователя 2026-12-27 -->
+    <form
+      class="flex gap-2"
+      role="search"
+      @submit.prevent="submitSearch"
+    >
+      <input
+        v-model="searchQuery"
+        type="search"
+        class="input-base"
+        :placeholder="$t('home.searchPlaceholder')"
+        :aria-label="$t('home.searchPlaceholder')"
+      >
+      <button
+        type="submit"
+        class="btn-primary shrink-0"
+      >
+        {{ $t('home.searchButton') }}
+      </button>
+    </form>
+
+    <p class="mt-6 text-sm text-slate-500 dark:text-slate-400">
       {{ loc('Выберите континент', 'Choose a continent') }}
     </p>
 
     <div
       v-if="error"
-      class="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-4 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200"
+      class="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-4 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200"
     >
       {{ $t('common.loadError') }}
     </div>
 
-    <div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       <NuxtLinkLocale
         v-for="continent in continents ?? []"
         :key="continent.code"
