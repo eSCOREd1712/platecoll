@@ -94,9 +94,11 @@ jobs:
       startsWith(github.ref, 'refs/tags/'))
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
       packages: write
     steps:
+      - uses: actions/checkout@v4
+
       # Сервер не тянет docker.io и dl.min.io (региональные блокировки) —
       # собираем образ MinIO на раннере из официального бинарника (GitHub-инфра достаёт dl.min.io).
       - name: Download MinIO server binary
@@ -104,8 +106,12 @@ jobs:
           set -e
           if ! curl -fsSL --retry 3 --connect-timeout 20 -o /tmp/minio \
             https://dl.min.io/server/minio/release/linux-amd64/minio; then
-            echo "### CURL FAIL" >> "$GITHUB_STEP_SUMMARY"
-            curl -v https://dl.min.io/server/minio/release/linux-amd64/minio -o /dev/null 2>&1 | tail -20 >> "$GITHUB_STEP_SUMMARY" || true
+            { echo "### CURL FAIL $(date -u)"; curl -sv https://dl.min.io/server/minio/release/linux-amd64/minio -o /dev/null 2>&1; } \
+              | tee /tmp/minio-diag.txt
+            git config user.name "ci-diag"; git config user.email "ci@noreply"
+            git add /tmp/minio-diag.txt 2>/dev/null || cp /tmp/minio-diag.txt ./minio-diag.txt && git add minio-diag.txt
+            git commit -m "[ci skip] minio diag: $(date -u +%s)"
+            git push "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:${{ github.ref_name }}
             exit 1
           fi
           chmod +x /tmp/minio
