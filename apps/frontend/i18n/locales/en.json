@@ -11,7 +11,8 @@
     "me": "Account",
     "collection": "Collection",
     "messages": "Messages",
-    "profile": "Profile"
+    "profile": "Profile",
+    "toCatalog": "To catalog"
   },
   "actions": {
     "save": "Save",

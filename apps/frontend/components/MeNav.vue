@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { NuxtLink, NuxtLinkLocale } from '#components';
 import { useApi } from '~/composables/useApi';
 
 /**
@@ -31,10 +32,13 @@ watch(() => route.fullPath, () => {
 
 // Подписи вкладок через i18n (задача 15, единый стиль с остальным UI);
 // ru-значения совпадают с прежним хардкодом — поведение/тесты не меняются.
+// «В каталог» (28.12) — выход из ЛК в каталог; активной в ЛК не бывает,
+// ссылка локале-зависимая (в EN — /en/catalog).
 const tabs = [
   { key: 'collection', labelKey: 'nav.collection', path: '/me/collection' },
   { key: 'messages', labelKey: 'nav.messages', path: '/me/messages' },
   { key: 'profile', labelKey: 'nav.profile', path: '/me/profile' },
+  { key: 'catalog', labelKey: 'nav.toCatalog', path: '/catalog' },
 ] as const;
 </script>
 
@@ -43,7 +47,8 @@ const tabs = [
     class="mb-6 flex flex-wrap items-center gap-2"
     aria-label="Личный кабинет"
   >
-    <NuxtLink
+    <component
+      :is="tab.key === 'catalog' ? NuxtLinkLocale : NuxtLink"
       v-for="tab in tabs"
       :key="tab.key"
       :to="tab.path"
@@ -63,6 +68,6 @@ const tabs = [
           {{ unread > 99 ? '99+' : unread }}
         </span>
       </ClientOnly>
-    </NuxtLink>
+    </component>
   </nav>
 </template>

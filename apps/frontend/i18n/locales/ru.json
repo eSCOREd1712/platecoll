@@ -11,7 +11,8 @@
     "me": "Кабинет",
     "collection": "Коллекция",
     "messages": "Сообщения",
-    "profile": "Профиль"
+    "profile": "Профиль",
+    "toCatalog": "В каталог"
   },
   "actions": {
     "save": "Сохранить",
