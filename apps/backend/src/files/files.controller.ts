@@ -17,6 +17,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response, Request as ExpressRequest } from 'express';
+import { AdminGuard } from '../auth/admin.guard';
 import { Public } from '../auth/public.decorator';
 import { FileService } from './file.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -89,9 +90,10 @@ export class FilesController {
     });
   }
 
-  /** Список файлов с фильтром по fileKey и пагинацией. */
+  /** Список файлов с фильтром по fileKey и пагинацией. Аудит 28.12: перечисление
+   * fileKey'ов всех юзеров — админ-операция (иначе обход privacy через stream). */
   @Get()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, AdminGuard)
   async listFiles(@Query() query: ListFilesQueryDto) {
     return this.fileService.listFiles({
       search: query.search,
@@ -127,21 +129,22 @@ export class FilesController {
   /** Presigned GET-URL для скачивания. */
   @Get('presigned-url')
   @UseGuards(JwtAuthGuard)
-  async presignedDownloadUrl(@Query() query: PresignedDownloadQueryDto) {
+  async presignedDownloadUrl(@Query() query: PresignedDownloadQueryDto, @Req() req: ExpressRequest) {
     if (!query.fileKey) throw new NotFoundException('fileKey is required');
     return this.fileService.getSignedDownloadUrl(query.fileKey, {
       disposition: query.disposition,
       filename: query.filename,
       expiresIn: query.expiresIn,
+      caller: req.user as { id: number; role?: string },
     });
   }
 
   /** Стрим файла (inline — браузер показывает). */
   @Get('stream')
   @UseGuards(JwtAuthGuard)
-  async streamFile(@Query('fileKey') fileKey: string, @Res() res: Response) {
+  async streamFile(@Query('fileKey') fileKey: string, @Res() res: Response, @Req() req: ExpressRequest) {
     if (!fileKey) throw new NotFoundException('fileKey is required');
-    await this.pipeFile(fileKey, res, 'inline');
+    await this.pipeFile(fileKey, res, 'inline', req.user as { id: number; role?: string });
   }
 
   /**
@@ -161,9 +164,9 @@ export class FilesController {
   /** Скачивание файла (attachment — браузер сохраняет). */
   @Get('download')
   @UseGuards(JwtAuthGuard)
-  async downloadFile(@Query('fileKey') fileKey: string, @Res() res: Response) {
+  async downloadFile(@Query('fileKey') fileKey: string, @Res() res: Response, @Req() req: ExpressRequest) {
     if (!fileKey) throw new NotFoundException('fileKey is required');
-    await this.pipeFile(fileKey, res, 'attachment');
+    await this.pipeFile(fileKey, res, 'attachment', req.user as { id: number; role?: string });
   }
 
   /**
@@ -186,9 +189,10 @@ export class FilesController {
     fileKey: string,
     res: Response,
     disposition: 'inline' | 'attachment',
+    caller?: { id: number; role?: string },
   ): Promise<void> {
     // Логика стрима — в FileService.streamToResponse (общая с публичным
     // эталоном /api/catalog/types/:slug/reference, задача 11 фикс).
-    await this.fileService.streamToResponse(fileKey, res, disposition);
+    await this.fileService.streamToResponse(fileKey, res, disposition, caller);
   }
 }

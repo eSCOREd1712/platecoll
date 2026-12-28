@@ -42,7 +42,9 @@ const COOKIE_MAX_AGE_SECONDS = 24 * 60 * 60; // 24h — синхрон с JWT ex
 function isSecureCookie(): boolean {
   const explicit = process.env.COOKIE_SECURE;
   if (explicit !== undefined) return explicit === 'true';
-  return false; // dev (http://localhost) — не secure
+  // Аудит 28.12: дефолт по окружению, а не безусловно false — забытая переменная
+  // в проде больше не даёт httpOnly-JWT без Secure.
+  return process.env.NODE_ENV === 'production';
 }
 
 @Controller('auth')

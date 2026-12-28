@@ -238,6 +238,12 @@ tar --exclude=node_modules \
     --exclude='./.app.s3' \
     --exclude='./.app.minio' \
     --exclude='./deploy-vars.yml' \
+    --exclude='./.envs' \
+    --exclude='./scripts/.test-credentials.local.json' \
+    --exclude='./.agent-status.env' \
+    --exclude='./tmp' \
+    --exclude='./legacy' \
+    --exclude='./archive' \
     -czf "$ARCHIVE_LOCAL" -C "$ROOT" .
 echo "   архив: $(du -h "$ARCHIVE_LOCAL" | cut -f1)"
 

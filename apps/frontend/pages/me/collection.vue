@@ -449,11 +449,12 @@ const formatDate = (iso: string): string => {
             class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
           >
             <span class="truncate text-slate-800 dark:text-slate-200">
-              <span>{{ [selectedType.country, selectedType.category, selectedType.fromYear || selectedType.toYear ? [selectedType.fromYear, selectedType.toYear].filter(Boolean).join('–') : null].filter(Boolean).join(' · ') }}</span>
+              <!-- категория один раз (аудит 28.12: была и в join, и отдельным span) -->
+              <span>{{ [selectedType.country, selectedType.fromYear || selectedType.toYear ? [selectedType.fromYear, selectedType.toYear].filter(Boolean).join('–') : null].filter(Boolean).join(' · ') }}</span>
               <span
                 v-if="selectedType.category"
                 class="text-slate-700 dark:text-slate-300"
-              > · {{ selectedType.category }}</span>
+              ><template v-if="selectedType.country || selectedType.fromYear || selectedType.toYear"> · </template>{{ selectedType.category }}</span>
               <span
                 v-if="selectedType.region"
                 class="text-slate-700 dark:text-slate-300"
@@ -524,7 +525,7 @@ const formatDate = (iso: string): string => {
               :key="key"
               :value="key"
             >
-              {{ label }}
+              {{ $t(label) }}
             </option>
           </select>
         </div>

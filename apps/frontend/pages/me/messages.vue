@@ -114,7 +114,11 @@ onMounted(async () => {
 
 // ── Thread ──────────────────────────────────────────────────────────
 
+// Аудит 28.12: гонка открытых тредов — клик A, потом B; ответ A мог прийти
+// последним и перезаписать тред B (ответ уходил не тому адресату).
+let threadSeq = 0;
 const openThread = async (peerId: number) => {
+  const seq = ++threadSeq;
   openPeer.value = peerId;
   threadLoading.value = true;
   threadError.value = null;
@@ -122,12 +126,14 @@ const openThread = async (peerId: number) => {
   sendError.value = null;
   try {
     const res = await api.request<{ items: Message[] }>(`/messages/thread/${peerId}`);
+    if (seq !== threadSeq) return; // открыли другой тред — устаревший ответ выбрасываем
     thread.value = res.items;
     await Promise.all([loadUnread(), refreshListQuiet()]);
   } catch (e: any) {
+    if (seq !== threadSeq) return;
     threadError.value = e?.data?.message || t('me.threadLoadError');
   } finally {
-    threadLoading.value = false;
+    if (seq === threadSeq) threadLoading.value = false;
   }
 };
 

@@ -88,7 +88,7 @@ export class CollectionsService {
     const photoIds = dto.photoFileIds ?? [];
     // «Хочу» — желание, физической пластинки нет: 0 фото допустимо (решение пользователя 2026-12-28).
     if (status !== 'want' || photoIds.length > 0) {
-      await this.assertPhotosValid(photoIds);
+      await this.assertPhotosValid(photoIds, userId);
     }
     this.assertPriceRules(dto.priceRub, null, status);
     if (status === 'in_collection') {
@@ -119,7 +119,7 @@ export class CollectionsService {
     const instance = await this.mustOwn(id, userId);
     // Фото валидируем ДО любых мутаций: невалидные фото → 400 без побочных эффектов.
     if (dto.photoFileIds != null && dto.photoFileIds.length > 0) {
-      await this.assertPhotosValid(dto.photoFileIds);
+      await this.assertPhotosValid(dto.photoFileIds, userId);
     }
     const nextStatus = dto.status ?? instance.status;
     const prevStatus = instance.status; // до applyUpdate: статус ещё прежний
@@ -324,8 +324,13 @@ export class CollectionsService {
     }
   }
 
-  /** Фото 1–2 без дубликатов: каждый file.id существует, загружен в хранилище и имеет допустимый MIME. */
-  private async assertPhotosValid(photoFileIds: number[]): Promise<void> {
+  /**
+   * Фото 1–2 без дубликатов: каждый file.id существует, загружен в хранилище,
+   * допустимый MIME и принадлежит владельцу экземпляра (аудит 28.12 №4: без
+   * проверки владения чужой приватный файл становился публичным через
+   * instance_photo → public-stream). ownerId=null — импорт/админ (пропуск).
+   */
+  private async assertPhotosValid(photoFileIds: number[], ownerId: number | null): Promise<void> {
     if (photoFileIds.length < 1 || photoFileIds.length > 2) {
       throw new BadRequestException('У экземпляра должно быть 1–2 фото');
     }
@@ -339,6 +344,9 @@ export class CollectionsService {
     for (const f of files) {
       if (!f.inStorage) {
         throw new BadRequestException(`Файл #${f.id} ещё не загружен в хранилище`);
+      }
+      if (ownerId != null && f.userId != null && f.userId !== ownerId) {
+        throw new ForbiddenException(`Файл #${f.id} принадлежит другому пользователю`);
       }
       const mime = (f.contentType ?? '').toLowerCase();
       if (!PHOTO_MIME_TYPES.has(mime)) {

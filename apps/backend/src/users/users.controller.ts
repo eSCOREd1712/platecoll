@@ -37,7 +37,9 @@ export class UsersController {
     return this.usersService.count();
   }
 
-  @UseGuards(JwtAuthGuard)
+  // Аудит 28.12: findAll — админ-список (email/role/tokenVersion всех юзеров);
+  // AdminGuard был забыт — любой залогиненный получал email всех аккаунтов.
+  @UseGuards(JwtAuthGuard, AdminGuard)
   @Get()
   findAll() {
     return this.usersService.findAll();

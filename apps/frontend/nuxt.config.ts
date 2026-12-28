@@ -92,6 +92,9 @@ export default defineNuxtConfig({
     // EN-версии персональных страниц (/en/me/**) — тот же no-store: при
     // strategy prefix_except_default англоязычный путь НЕ покрывается '/me/**'.
     '/en/me/**': { headers: { 'Cache-Control': 'no-store' } },
+    // Ponytail-audit 28.12 (frontend №3): то же для EN-профилей — /users/**
+    // не матчится на /en/users/**.
+    '/en/users/**': { headers: { 'Cache-Control': 'no-store' } },
     // Ponytail-audit 2026-12-28 (п.6): security-заголовки на всех SSR-страницах
     // (clickjacking /admin/**, MIME-sniffing, referrer-leak). Nitro мержит
     // совпадающие правила через defu (deep merge), поэтому '/**' не затирает

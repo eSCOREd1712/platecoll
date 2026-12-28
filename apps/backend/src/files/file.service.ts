@@ -23,6 +23,8 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import * as mime from 'mime-types';
 import * as detectContentType from 'detect-content-type';
+import { InstancePhotoEntity } from '../collections/entities/instance-photo.entity';
+import { PlateTypeEntity } from '../catalog/entities/plate-type.entity';
 import type { Response } from 'express';
 import { FileEntity } from './entities/file.entity';
 import { S3_CONFIG, S3Config } from './s3.config';
@@ -91,12 +93,13 @@ export class FileService {
   async isPubliclyStreamable(fileKey: string): Promise<boolean> {
     const file = await this.files.findOne({ where: { fileKey }, select: ['id', 'inStorage'] });
     if (!file || !file.inStorage) return false;
-    const rows: Array<{ ok: number }> = await this.dataSource.query(
-      `SELECT (EXISTS(SELECT 1 FROM instance_photo WHERE "fileId" = ?)
-              OR EXISTS(SELECT 1 FROM plate_type WHERE "referenceFileId" = ?)) AS ok`,
-      [file.id, file.id],
-    );
-    return Number(rows[0]?.ok ?? 0) === 1;
+    // Через репозитории, не raw SQL: `?`-плейсхолдеры живут только в SQLite,
+    // на PostgreSQL такой запрос падал (аудит 28.12 №3).
+    const [asInstancePhoto, asReference] = await Promise.all([
+      this.dataSource.getRepository(InstancePhotoEntity).count({ where: { fileId: file.id } }),
+      this.dataSource.getRepository(PlateTypeEntity).count({ where: { referenceFileId: file.id } }),
+    ]);
+    return asInstancePhoto > 0 || asReference > 0;
   }
 
   // ───────────────────────────── загрузка ─────────────────────────────
@@ -213,8 +216,14 @@ export class FileService {
     fileKey: string,
     res: Response,
     disposition: 'inline' | 'attachment',
+    caller?: FileCaller | null,
   ): Promise<void> {
     const info = await this.getFileInfo(fileKey);
+    if (!info) throw new NotFoundException(`File "${fileKey}" not found`);
+    // Аудит 28.12: стрим без проверки владельца + перечисление ключей через
+    // GET /files делали чужие приватные загрузки читаемыми. Владелец/admin/файлы
+    // без владельца (импорт/демо-сид, userId=null) — можно; остальные — 403.
+    if (caller) this.assertReadable(info, caller);
     const stream = await this.getFileStream(fileKey);
 
     const contentType = info?.contentType || 'application/octet-stream';
@@ -271,13 +280,14 @@ export class FileService {
   /** Presigned GET-URL для скачивания/стрима. */
   async getSignedDownloadUrl(
     fileKey: string,
-    opts: SignedDownloadUrlOptions = {},
+    opts: SignedDownloadUrlOptions & { caller?: FileCaller | null } = {},
   ): Promise<{ url: string }> {
     const key = this.normalizeKey(fileKey);
     const entity = await this.files.findOne({ where: { fileKey: key } });
     if (!entity) {
       throw new NotFoundException(`File "${key}" not found`);
     }
+    if (opts.caller) this.assertReadable(entity, opts.caller);
 
     const expiresIn = opts.expiresIn ?? this.config.downloadExpires;
     // Задача 19 (S1-дубль): не-image MIME → attachment независимо от запрошенного inline.
@@ -371,6 +381,19 @@ export class FileService {
   async getFileInfo(fileKey: string): Promise<FileEntity | null> {
     const key = this.normalizeKey(fileKey);
     return this.files.findOne({ where: { fileKey: key } });
+  }
+
+  /**
+   * Аудит 28.12: приватный файл читают только владелец или admin. Файлы без
+   * владельца (userId=null — импорт, эталоны, демо-сид) читаемы залогиненным:
+   * перечислить их легально нельзя (listFiles — admin-only), публичные пути —
+   * через isPubliclyStreamable.
+   */
+  private assertReadable(entity: FileEntity, caller: FileCaller): void {
+    if (caller.role === 'admin') return;
+    if (entity.userId == null) return;
+    if (entity.userId === caller.id) return;
+    throw new ForbiddenException('Нет доступа к файлу');
   }
 
   /** Список файлов с фильтром по fileKey (substring, case-insensitive) и пагинацией. */
