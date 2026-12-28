@@ -11,7 +11,7 @@ import { useLocaleName } from '~/composables/useLocaleName';
  * раньше был files/stream под JwtAuthGuard → 401 у гостя).
  */
 const route = useRoute();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const loc = useLocaleName();
 const config = useRuntimeConfig();
 
@@ -46,10 +46,6 @@ const { data, error } = await useAsyncData<PlateView | null>(
   { default: () => null },
 );
 
-const plateTitle = computed(() => {
-  const ty = data.value?.type;
-  return ty ? ty.region || ty.slug : '';
-});
 const categoryName = computed(() => {
   const c = data.value?.category;
   return c ? loc(c.nameRu, c.nameEn) : '';
@@ -69,6 +65,68 @@ const periodLabel = computed(() => {
   return '';
 });
 
+/**
+ * Заголовок витрины: локализованная категория + период (напр. «Гражданские ·
+ * 1992–н.в.»); slug (английские слова) — только технический fallback, когда
+ * у типа нет ни категории, ни периода (фикс i18n-sweep: в RU не показываем EN slug).
+ */
+const plateTitle = computed(() => {
+  const parts = [categoryName.value, periodLabel.value].filter(Boolean);
+  if (parts.length > 0) return parts.join(' · ');
+  const ty = data.value?.type;
+  return ty ? ty.region || ty.slug : '';
+});
+
+/**
+ * attrsJsonb → распарсенный объект (один раз; описание обрабатывается отдельно).
+ */
+const attrsRecord = computed<Record<string, unknown>>(() => {
+  let raw = data.value?.type.attrsJsonb;
+  if (typeof raw === 'string') {
+    try {
+      raw = JSON.parse(raw);
+    } catch {
+      return {};
+    }
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  return raw as Record<string, unknown>;
+});
+
+/** EN-исходник описания из attrsJsonb (может отсутствовать). */
+const rawDescription = computed(() => {
+  const d = attrsRecord.value.description;
+  return typeof d === 'string' ? d.trim() : '';
+});
+
+/**
+ * Переводы описания типа (GET /i18n/content, задача 10): lang=ru — RU-текст,
+ * lang=en — карта пустая (исходник EN), падаем на сырой attrsJsonb.description.
+ * Типы без ru-перевода (артефакты импорта) описание в RU НЕ показывают —
+ * иначе в RU-локали светился бы английский/CSS-мусор.
+ */
+const { data: descTr } = await useAsyncData(
+  `plate-desc-${slug.value}`,
+  () => {
+    const id = data.value?.type.id;
+    if (!id) return Promise.resolve(null);
+    return useApi().request<{ translations: Record<string, string> }>(
+      `/i18n/content?entity=plate_type&lang=${locale.value}&ids=${id}`,
+    );
+  },
+  { watch: [locale, data], default: () => null },
+);
+
+/** Описание для витрины с учётом локали; пусто → строка не рендерится. */
+const description = computed(() => {
+  if (!rawDescription.value) return '';
+  if (locale.value === 'ru') {
+    const id = data.value?.type.id;
+    return (id && descTr.value?.translations?.[`plate_type:${id}:description`]) || '';
+  }
+  return rawDescription.value;
+});
+
 /** URL эталон-фото: публичный эндпоинт каталога (виден гостю без JWT). */
 const referenceUrl = computed(() => {
   const f = data.value?.referenceFile;
@@ -76,22 +134,12 @@ const referenceUrl = computed(() => {
   return `${config.public.apiBase}/catalog/types/${encodeURIComponent(slug.value)}/reference`;
 });
 
-/** attrsJsonb → плоский список пар для отображения (значение скаляр/массив/JSON). */
-const attrs = computed<Array<{ key: string; value: string }>>(() => {
-  let raw = data.value?.type.attrsJsonb;
-  if (typeof raw === 'string') {
-    try {
-      raw = JSON.parse(raw);
-    } catch {
-      return [];
-    }
-  }
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
-  return Object.entries(raw as Record<string, unknown>).map(([key, value]) => ({
-    key,
-    value: formatAttrValue(value),
-  }));
-});
+/** attrsJsonb → плоский список пар для отображения; description — отдельно выше. */
+const attrs = computed<Array<{ key: string; value: string }>>(() =>
+  Object.entries(attrsRecord.value)
+    .filter(([key]) => key !== 'description')
+    .map(([key, value]) => ({ key, value: formatAttrValue(value) })),
+);
 
 function formatAttrValue(value: unknown): string {
   if (value == null) return '—';
@@ -101,8 +149,7 @@ function formatAttrValue(value: unknown): string {
 }
 
 useHead({
-  title: () =>
-    [plateTitle.value, categoryName.value, countryName.value].filter(Boolean).join(' · '),
+  title: () => [plateTitle.value, countryName.value].filter(Boolean).join(' · '),
   meta: [
     {
       name: 'description',
@@ -179,11 +226,19 @@ useHead({
         <h1 class="mt-2 text-2xl font-semibold text-slate-950 dark:text-white">
           {{ plateTitle }}
         </h1>
-        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          {{ categoryName }}
-        </p>
 
         <dl class="mt-6 space-y-3 text-sm">
+          <div
+            v-if="description"
+            class="flex gap-3"
+          >
+            <dt class="w-32 shrink-0 text-slate-500 dark:text-slate-400">
+              {{ $t('plates.description') }}
+            </dt>
+            <dd class="min-w-0 break-words text-slate-900 dark:text-slate-100">
+              {{ description }}
+            </dd>
+          </div>
           <div class="flex gap-3">
             <dt class="w-32 shrink-0 text-slate-500 dark:text-slate-400">
               {{ $t('plates.rarity') }}

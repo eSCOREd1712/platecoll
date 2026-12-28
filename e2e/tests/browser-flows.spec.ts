@@ -207,13 +207,16 @@ test.describe('browser flow: гость-витрина и фильтр ката�
     await page.getByRole('link', { name: new RegExp(PERIOD_TITLE) }).click();
     await page.waitForURL(new RegExp(`/catalog/${COUNTRY_SLUG}/\\d+$`), { timeout: 15_000 });
 
-    // ── Период: карточка типа (PlateCard, h3 = регион) → клик ──
-    await expect(page.getByRole('heading', { name: REGION, exact: true })).toBeVisible({ timeout: 15_000 });
-    await page.getByRole('heading', { name: REGION, exact: true }).click();
+    // ── Период: карточка типа (PlateCard, h3 = локализованная категория) → клик ──
+    await expect(page.getByRole('heading', { name: CATEGORY_NAME, exact: true })).toBeVisible({ timeout: 15_000 });
+    await page.getByRole('heading', { name: CATEGORY_NAME, exact: true }).click();
     await page.waitForURL(new RegExp(`/plates/${TYPE_SLUG}$`), { timeout: 15_000 });
 
     // ── Витрина /plates/<slug> ──
-    await expect(page.getByRole('heading', { level: 1, name: REGION, exact: true })).toBeVisible();
+    // h1 = «категория · период» (i18n-sweep: slug/регион в заголовке не показываем).
+    await expect(
+      page.getByRole('heading', { level: 1, name: `${CATEGORY_NAME} · ${PERIOD_TITLE}` }),
+    ).toBeVisible();
 
     // Эталон-блок: референс-фото не загружено → плейсхолдер.
     await expect(page.getByText('Фото эталона пока не загружено')).toBeVisible();
@@ -261,7 +264,7 @@ test.describe('browser flow: гость-витрина и фильтр ката�
 
     // Режим выдачи типов: «Результаты поиска» + наша карточка типа.
     await expect(page.getByRole('heading', { name: /Результаты поиска/ })).toBeVisible();
-    await expect(page.getByRole('heading', { name: REGION, exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: CATEGORY_NAME, exact: true })).toBeVisible();
     // Rarity-бейдж на карточке: тип без оценки → «Не оценён».
     await expect(page.getByText('Не оценён', { exact: true })).toBeVisible();
   });

@@ -79,6 +79,7 @@
     "form": "Form",
     "rarity": "Rarity",
     "attributes": "Attributes",
+    "description": "Description",
     "source": "Source",
     "actionsHint": "Actions available after sign in"
   },

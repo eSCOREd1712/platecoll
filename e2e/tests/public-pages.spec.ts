@@ -262,7 +262,9 @@ test.describe('public pages: SSR-страницы гостя (задача 11)',
   });
 
   test('GET /catalog/continent/:code — страны континента (CountryCard + имя континента)', async () => {
-    const { status, html } = await getPage('/catalog/continent/eu');
+    // ?e2e= — против stale swr-кэша (60с): страница /catalog/continent/eu — общий URL,
+    // без бастинга первый запрос после создания страны отдаёт кэш до неё.
+    const { status, html } = await getPage(`/catalog/continent/eu?e2e=${uniq}`);
     expect(status).toBe(200);
     expect(html).toContain('Европа'); // имя из GET /catalog/continents (SSR, локаль ru)
     expect(html).toContain(chain.countryName);
@@ -272,7 +274,8 @@ test.describe('public pages: SSR-страницы гостя (задача 11)',
   test('GET /catalog?q= — поиск по типам (q → /catalog/types?q=)', async () => {
     const { status, html } = await getPage(`/catalog?q=${encodeURIComponent(uniq)}`);
     expect(status).toBe(200);
-    expect(html).toContain(chain.typeRegion); // карточка найденного типа
+    // i18n-sweep: h3 карточки = локализованная категория (регион/slug больше не заголовок).
+    expect(html).toContain(chain.categoryName); // карточка найденного типа
     expect(html).toContain(`href="/plates/${chain.typeSlug}"`);
   });
 
@@ -293,7 +296,8 @@ test.describe('public pages: SSR-страницы гостя (задача 11)',
     const { status, html } = await getPage(`/catalog/${chain.countrySlug}/${chain.ids.periodId}`);
     expect(status).toBe(200);
     expect(html).toContain(chain.countryName);
-    expect(html).toContain(chain.typeRegion);
+    // i18n-sweep: h3 карточки = локализованная категория (регион/slug больше не заголовок).
+    expect(html).toContain(chain.categoryName);
     expect(html).toContain(`href="/plates/${chain.typeSlug}"`);
   });
 

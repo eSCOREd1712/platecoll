@@ -20,6 +20,17 @@ interface PlateTypeItem {
 const props = defineProps<{ item: PlateTypeItem }>();
 const loc = useLocaleName();
 
+/**
+ * Заголовок карточки: локализованная категория (slug — английские слова, в RU
+ * не показываем; i18n-sweep). Fallback — регион/slug, когда категории нет.
+ */
+const title = computed(() => {
+  const c = props.item.category;
+  const name = c ? loc(c.nameRu, c.nameEn) : '';
+  if (name) return name;
+  return props.item.region || props.item.slug;
+});
+
 /** «Страна · период» (период — заголовок или годовой диапазон), одной строкой. */
 const meta = computed(() => {
   const parts: string[] = [];
@@ -46,7 +57,7 @@ const meta = computed(() => {
   >
     <div class="flex items-start justify-between gap-3">
       <h3 class="text-base font-semibold text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
-        {{ item.region || item.slug }}
+        {{ title }}
       </h3>
       <!-- rarity: null = «не оценён» (решение 2026-12-26, импорт псевдозначений не ставит). -->
       <span
