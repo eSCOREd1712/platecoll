@@ -92,9 +92,18 @@ export default defineNuxtConfig({
     // EN-версии персональных страниц (/en/me/**) — тот же no-store: при
     // strategy prefix_except_default англоязычный путь НЕ покрывается '/me/**'.
     '/en/me/**': { headers: { 'Cache-Control': 'no-store' } },
-    // TODO(task14/11): security-заголовки на SSR-Nuxt (CSP/XFO/Referrer-Policy —
-    // через nitro routeRules headers или server middleware). На backend API уже
-    // стоят (helmet, задача 19); на фронте — осознанно отложено (inline-стили Nuxt).
+    // Ponytail-audit 2026-12-28 (п.6): security-заголовки на всех SSR-страницах
+    // (clickjacking /admin/**, MIME-sniffing, referrer-leak). Nitro мержит
+    // совпадающие правила через defu (deep merge), поэтому '/**' не затирает
+    // Cache-Control no-store у /users/** и др. (разные имена заголовков).
+    // CSP — поэтапно: inline-стили Nuxt ломают строгий CSP без nonce.
+    '/**': {
+      headers: {
+        'X-Frame-Options': 'DENY',
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'strict-origin-when-cross-origin',
+      },
+    },
   },
 
   runtimeConfig: {
