@@ -104,7 +104,8 @@ jobs:
           set -x
           {
             echo "=== docker pull bitnami/minio (официальный образ удалён из Docker Hub) ==="
-            docker pull bitnami/minio:latest &&             docker tag minio/minio:latest ghcr.io/${{ github.repository_owner }}/platecoll/minio:latest &&             echo "=== docker login ghcr ===" && \
+            docker pull quay.io/minio/minio:latest && \
+            docker tag quay.io/minio/minio:latest bitnami-minio:latest &&             docker tag minio/minio:latest ghcr.io/${{ github.repository_owner }}/platecoll/minio:latest &&             echo "=== docker login ghcr ===" && \
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin &&             echo "=== docker push ===" &&             docker push ghcr.io/${{ github.repository_owner }}/platecoll/minio:latest && \
             echo "=== OK ==="
           } 2>&1 | tee minio-diag.txt
