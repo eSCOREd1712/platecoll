@@ -38,7 +38,7 @@
     "allCountries": "Full country catalog"
   },
   "catalog": {
-    "title": "Country catalog",
+    "title": "Catalog",
     "description": "Catalog of license plates: countries, periods and plate types.",
     "typesAria": "Number of types in this country",
     "countriesCount": "{count} country|{count} countries",
