@@ -92,8 +92,9 @@ const shapes = pathsData as MapShape[];
         :x="s.cx"
         :y="s.cy"
         text-anchor="middle"
-        class="pointer-events-none select-none text-[15px] font-semibold fill-slate-600 dark:fill-slate-300"
-        style="paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round;"
+        class="pointer-events-none select-none text-[15px] font-semibold fill-slate-600 dark:fill-slate-100"
+        style="paint-order: stroke; stroke: #fff; stroke-width: 5px; stroke-linejoin: round; stroke-opacity: 0.85;"
+        :style="hovered && hovered !== s.code ? 'opacity:0.4' : undefined"
       >
         {{ $t(s.labelKey) }}
       </text>
