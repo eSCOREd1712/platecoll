@@ -93,3 +93,5 @@ e2e/.env
 # Служебные рабочие каталоги
 tmp/
 artifacts/
+.nuxt/
+.nuxt-backup-*/
