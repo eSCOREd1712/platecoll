@@ -60,8 +60,11 @@ const go = (slug: string) => {
         @submit.prevent="submitSearch"
       >
         <input
+          id="catalog-types-search"
           v-model="query"
           type="search"
+          autocomplete="off"
+          name="q"
           class="input-base"
           :placeholder="$t('catalog.searchPlaceholder')"
           :aria-label="$t('catalog.searchPlaceholder')"
@@ -84,8 +87,11 @@ const go = (slug: string) => {
         {{ $t('catalog.jumpTitle') }}
       </p>
       <input
+        id="catalog-country-jump"
         v-model="jump"
         type="search"
+        autocomplete="off"
+        name="country"
         class="input-base"
         :placeholder="$t('catalog.jumpPlaceholder')"
         :aria-label="$t('catalog.jumpPlaceholder')"

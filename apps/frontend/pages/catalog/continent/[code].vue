@@ -43,16 +43,9 @@ const continent = computed(
 );
 
 // Сортировка по локали (решение 2026-12-28): ?sort=ru|en. Ключ кейша включает
-// локаль — иначе после переключения языка в кэше останется старый порядок.
-const countriesKey = computed(() => `continent-countries-${code.value}-${locale.value}`);
-const { data: countries, error } = await useAsyncData<CountryRow[] | null>(
-  countriesKey,
-  () =>
-    api.request<CountryRow[]>(
-      `/catalog/countries?continent=${encodeURIComponent(code.value)}&sort=${locale.value}`,
-    ),
-  { default: () => null },
-);
+// локаль. Фетч — общий композабл с деревом сайдбара (CatalogTree): общий ключ
+// требует идентичных handler/default у всех вызовов.
+const { data: countries, error } = useContinentCountries(() => code.value);
 
 const continentName = computed(() => {
   const c = continent.value;

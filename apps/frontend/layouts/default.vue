@@ -173,7 +173,19 @@ const isCatalogRoute = computed(() => {
         <aside
           class="sticky top-24 hidden max-h-[calc(100dvh-7rem)] w-64 shrink-0 overflow-y-auto rounded-2xl border border-slate-200/80 bg-white/80 p-3 backdrop-blur-sm lg:block dark:border-slate-800 dark:bg-slate-900/80"
         >
-          <CatalogTree />
+          <!-- ClientOnly: цепочка данных дерева (страна → континент → страны)разрешается
+               по-разному на SSR и клиенте, что давало hydration-mismatch; дерево —
+               вспомогательная навигация, контент страниц остаётся в SSR. -->
+          <ClientOnly>
+            <CatalogTree />
+            <template #fallback>
+              <div class="space-y-2">
+                <div class="h-4 w-2/3 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
+                <div class="h-4 w-1/2 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
+                <div class="h-4 w-3/5 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
+              </div>
+            </template>
+          </ClientOnly>
         </aside>
         <div class="min-w-0 flex-1">
           <slot />

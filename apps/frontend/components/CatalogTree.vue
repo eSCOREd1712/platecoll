@@ -13,12 +13,10 @@
 import { titleCase } from '~/utils/titleCase';
 
 const route = useRoute();
-const { locale } = useI18n();
 const api = useApi();
 const loc = useLocaleName();
 
 interface ContinentRow { code: string; nameRu: string; nameEn: string; countriesCount: number; typesCount: number }
-interface CountryRow { slug: string; nameRu: string | null; nameEn: string | null; code: string | null; status: 'current' | 'former' | 'territory'; typesCount: number }
 interface CountryDetail { country: { slug: string; nameRu: string | null; nameEn: string | null; continent: string | null }; regions: Array<{ region: string; typesCount: number }> }
 
 const activeContinent = computed(() => String(route.params.code ?? ''));
@@ -58,17 +56,9 @@ const { data: continents } = await useAsyncData<ContinentRow[]>(
   { default: () => [] },
 );
 
-// Ключ и опции ДОЛЖНЫ совпадать со страницей континента (общий кеш) — иначе
-// Nuxt ругается на «Incompatible options» и дублирует запрос.
-const countriesKey = computed(() => (currentContinent.value ? `continent-countries-${currentContinent.value}-${locale.value}` : 'continent-countries-none'));
-const { data: countries } = await useAsyncData<CountryRow[] | null>(
-  countriesKey,
-  () =>
-    currentContinent.value
-      ? api.request<CountryRow[]>(`/catalog/countries?continent=${encodeURIComponent(currentContinent.value)}&sort=${locale.value}`)
-      : Promise.resolve(null),
-  { default: () => null },
-);
+// Фетч общий со страницей континента (композабл гарантирует идентичные
+// ключ/handler/default — см. useContinentCountries).
+const { data: countries } = useContinentCountries(() => currentContinent.value);
 
 const itemClass = (active: boolean) =>
   [

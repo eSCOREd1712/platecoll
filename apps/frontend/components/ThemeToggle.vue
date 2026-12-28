@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useTheme } from '@/composables/useTheme';
 
-const { theme, setTheme, toggleTheme, isDark } = useTheme();
+const { toggleTheme } = useTheme();
 </script>
 
 <template>
@@ -9,12 +9,13 @@ const { theme, setTheme, toggleTheme, isDark } = useTheme();
     <!-- Одна иконка light/dark (решение пользователя 2026-12-27: сегментный переключатель убран) -->
     <button
       class="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 sm:h-9 sm:w-9"
-      :aria-label="isDark ? 'Светлая тема' : 'Тёмная тема'"
+      aria-label="Переключить тему"
       @click="toggleTheme"
     >
+      <!-- Обе иконки в DOM, видимость по классу темы на <html> (SSR знает его
+           из cookie через plugin/theme.server) — нет hydration-расхождений. -->
       <svg
-        v-if="isDark"
-        class="h-5 w-5"
+        class="hidden h-5 w-5 dark:block"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -25,8 +26,7 @@ const { theme, setTheme, toggleTheme, isDark } = useTheme();
         d="M21 12.79A9 9 0 1 1 11.21 3c0 .24-.01.48-.01.72A9 9 0 0 0 20.28 12c.24 0 .48 0 .72-.01Z"
       /></svg>
       <svg
-        v-else
-        class="h-5 w-5"
+        class="h-5 w-5 dark:hidden"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
