@@ -75,7 +75,7 @@
 <body>
 <div class="wrap">
   <h1>platecoll — статус проекта и трассировка ТЗ</h1>
-  <div class="sub">Генерируется <code>scripts/status.mjs</code> из фактов репозитория · генерация: 2026-12-28T17:02:37.681Z · AC: <code>tz/01-portal-mvp.md</code> §4 · C4: <code>docs/architecture-c4.md</code></div>
+  <div class="sub">Генерируется <code>scripts/status.mjs</code> из фактов репозитория · генерация: 2026-12-28T18:25:11.605Z · AC: <code>tz/01-portal-mvp.md</code> §4 · C4: <code>docs/architecture-c4.md</code></div>
 
   <h2>Прогресс</h2>
   <div class="card upd"><span class="upd-badge">UPD</span>
@@ -92,7 +92,7 @@
       <div class="bar-row"><span class="bar-label">Задачи (done/всего)</span><div class="bar"><div class="bar-fill" style="width:78%"></div></div><b>18/23</b> <small>(78%)</small></div>
       <div class="bar-row"><span class="bar-label">Acceptance criteria (ТЗ §4)</span><div class="bar"><div class="bar-fill" style="width:88%"></div></div><b>15/17</b> <small>(88%)</small></div>
       <div class="bar-row"><span class="bar-label">E2E (passed/спланировано)</span><div class="bar"><div class="bar-fill" style="width:88%"></div></div><b>14/16</b> <small>(88%)</small></div>
-      <div class="bar-row"><span class="bar-label">Время (старт 2026-12-26 · прошло 47.7ч из ~14ч)</span><div class="bar"><div class="bar-fill" style="width:100%"></div></div><b>100/100</b> <small>(100%)</small></div>
+      <div class="bar-row"><span class="bar-label">Время (старт 2026-12-26 · прошло 49ч из ~14ч)</span><div class="bar"><div class="bar-fill" style="width:100%"></div></div><b>100/100</b> <small>(100%)</small></div>
     </div>
     <p><small>Оценка полного объёма — <code>estimatedTotalHours</code> в <code>scripts/status-state.json</code>; % времени = прошло/оценка. Остальные % — по фактам (done-файлы, e2e-отчёт).</small></p>
   </div>
@@ -320,16 +320,16 @@
   <h2>Последние коммиты</h2>
   <table>
     <tr><th>Хеш</th><th>Дата</th><th>Сообщение</th></tr>
-    <tr><td><code>5588aab</code></td><td>2026-12-28</td><td>docs: актуализация architecture.md (+c4) под вечерний пакет — унифицированное меню переводов (content-full RU+EN), EMAIL_VERIFICATION_REQUIRED, admin photos endpoint, sync-check/sync-watch, фиксы ponytail-audit 2420523..86d710b (отчёт docs/research/ponytail-audit-2026-12-28.md); ≤300 строк</td></tr>
-<tr><td><code>e209ba1</code></td><td>2026-12-28</td><td>feat(ops): сверка версии git↔сервер — REVISION + sync-check/sync-watch (задача A5)</td></tr>
-<tr><td><code>e2526b9</code></td><td>2026-12-28</td><td>feat(admin): все известные фото типа под /admin — GET /api/catalog/types/:slug/photos (задача A4); эталон из БД (referenceUrl на публичный стрим) + photoUrl манифеста photo-availability.json по sourceRef; модалка типа в админ-каталоге: секция «Фото» со ссылками и превью эталона, предупреждение о привязке внешнего URL (задача 21 после MinIO); unit-тесты getTypePhotos (манифест/без/404/утерянный файл) + e2e admin photos в me-admin.spec</td></tr>
-<tr><td><code>0c0ec0b</code></td><td>2026-12-28</td><td>security: env вне git</td></tr>
-<tr><td><code>11f94f7</code></td><td>2026-12-28</td><td>chore(repo): игнор реальных env сервисов + *.example-шаблоны (аудит, п.2)</td></tr>
-<tr><td><code>7129150</code></td><td>2026-12-28</td><td>fix(deploy): инфра-файлы обновляются каждым деплоем + автоматические бэкапы pg+MinIO (аудит, пп.3–4)</td></tr>
-<tr><td><code>86d710b</code></td><td>2026-12-28</td><td>fix(nginx): client_max_body_size 20M вместо 1000M/500M (аудит, п.7)</td></tr>
-<tr><td><code>5385173</code></td><td>2026-12-28</td><td>feat(frontend): security-заголовки SSR-страниц через routeRules '/**' (аудит, п.6)</td></tr>
-<tr><td><code>4a9cb5c</code></td><td>2026-12-28</td><td>fix(security): seedAdmin в production без ADMIN_PASSWORD отказывается стартовать (аудит, п.5)</td></tr>
-<tr><td><code>2420523</code></td><td>2026-12-28</td><td>fix(security): trust proxy 'uniquelocal' — req.ip = реальный клиент за цепочкой nginx-proxy→edge→Nitro→backend (аудит ponytail п.1)</td></tr>
+    <tr><td><code>6a289ea</code></td><td>2026-12-28</td><td>fix(admin): гейтинг админ-панели по роли — юзер не видит /admin и «Админ» в хедере</td></tr>
+<tr><td><code>bad9959</code></td><td>2026-12-28</td><td>ci: ретраи+зеркало для MinIO-пулла</td></tr>
+<tr><td><code>1e7784b</code></td><td>2026-12-28</td><td>fix(ui): фирменный two-tone бренд на странице входа, убрана подпись про админ-панель</td></tr>
+<tr><td><code>acd3c59</code></td><td>2026-12-28</td><td>test: research-фикстуры WLP в git (нужны unit-тестам парсера на CI)</td></tr>
+<tr><td><code>d9794b2</code></td><td>2026-12-28</td><td>fix(ui): логотип вместо иконки на странице входа</td></tr>
+<tr><td><code>b4ff441</code></td><td>2026-12-28</td><td>ci: retrigger</td></tr>
+<tr><td><code>c5f3d36</code></td><td>2026-12-28</td><td>ci: лог падения unit коммитится в репо ([ci skip])</td></tr>
+<tr><td><code>fa124eb</code></td><td>2026-12-28</td><td>ci: лог unit-тестов в артефакт при падении (диагностика)</td></tr>
+<tr><td><code>3f2b6c9</code></td><td>2026-12-28</td><td>ci: перезапуск на текущем состоянии (env вне git, фиксы аудита)</td></tr>
+<tr><td><code>640b072</code></td><td>2026-12-28</td><td>chore: бэклог-факт</td></tr>
   </table>
 
   <h2>Открытые вопросы (ТЗ §15)</h2>
