@@ -105,8 +105,18 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # Сервер не может тянуть docker.io (блокировка registry) — зеркало через GHCR.
-      - name: Pull minio/minio from Docker Hub (GitHub runner — доступен)
-        run: docker pull minio/minio:latest
+      - name: Pull minio image (retries + fallback mirror)
+        run: |
+          set -e
+          for attempt in 1 2 3; do
+            if docker pull minio/minio:latest; then SRC=ok; break; fi
+            echo "попытка $attempt не удалась, пауза 30с"; sleep 30
+          done
+          if [ "${SRC:-}" != "ok" ]; then
+            echo "Docker Hub недоступен — пробую зеркало gcr.io"
+            docker pull mirror.gcr.io/minio/minio:latest
+            docker tag mirror.gcr.io/minio/minio:latest minio/minio:latest
+          fi
 
       - name: Tag for GHCR
         run: docker tag minio/minio:latest ghcr.io/${{ github.repository_owner }}/platecoll/minio:latest
