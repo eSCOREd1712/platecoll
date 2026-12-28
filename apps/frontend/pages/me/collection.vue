@@ -412,11 +412,11 @@ const formatDate = (iso: string): string => {
               <span class="font-mono">{{ selectedType.slug }}</span>
               <span
                 v-if="selectedType.category"
-                class="text-slate-500 dark:text-slate-400"
+                class="text-slate-700 dark:text-slate-300"
               > · {{ selectedType.category }}</span>
               <span
                 v-if="selectedType.region"
-                class="text-slate-500 dark:text-slate-400"
+                class="text-slate-700 dark:text-slate-300"
               > · {{ selectedType.region }}</span>
             </span>
             <button
@@ -447,7 +447,7 @@ const formatDate = (iso: string): string => {
                   @click="selectType(t)"
                 >
                   <span class="truncate font-mono text-slate-800 dark:text-slate-200">{{ t.slug }}</span>
-                  <span class="shrink-0 text-xs text-slate-500 dark:text-slate-400">
+                  <span class="shrink-0 text-xs text-slate-700 dark:text-slate-300">
                     {{ t.category?.nameRu }}<template v-if="t.region"> · {{ t.region }}</template>
                   </span>
                 </button>
@@ -455,7 +455,7 @@ const formatDate = (iso: string): string => {
             </ul>
             <p
               v-else-if="typeQuery.trim() && !searchingTypes"
-              class="mt-1 text-sm text-slate-500 dark:text-slate-400"
+              class="mt-1 text-sm text-slate-700 dark:text-slate-300"
             >
               Ничего не найдено — уточните запрос или создайте тип в админке (Каталог).
             </p>
@@ -599,7 +599,7 @@ const formatDate = (iso: string): string => {
 
     <p
       v-else-if="!filteredItems.length"
-      class="surface-muted px-4 py-10 text-center text-sm text-slate-500 dark:text-slate-400"
+      class="surface-muted px-4 py-10 text-center text-sm text-slate-700 dark:text-slate-300"
     >
       {{ statusFilter === 'all' ? 'Коллекция пуста — добавьте первый экземпляр.' : 'Нет экземпляров с этим статусом.' }}
     </p>
@@ -663,7 +663,7 @@ const formatDate = (iso: string): string => {
           </p>
           <p
             v-if="item.comment"
-            class="mt-1 line-clamp-2 text-sm text-slate-500 dark:text-slate-400"
+            class="mt-1 line-clamp-2 text-sm text-slate-700 dark:text-slate-300"
           >
             {{ item.comment }}
           </p>

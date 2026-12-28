@@ -42,11 +42,11 @@ const eur = computed(() =>
     </span>
     <span
       v-if="usd != null"
-      class="text-slate-500 dark:text-slate-400"
+      class="text-slate-700 dark:text-slate-300"
     >≈ ${{ usd }}</span>
     <span
       v-if="eur != null"
-      class="text-slate-500 dark:text-slate-400"
+      class="text-slate-700 dark:text-slate-300"
     >≈ €{{ eur }}</span>
   </span>
 </template>

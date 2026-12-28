@@ -140,7 +140,7 @@ useHead({
           </h1>
           <p
             v-if="joinedDate"
-            class="mt-1 text-sm text-slate-500 dark:text-slate-400"
+            class="mt-1 text-sm text-slate-700 dark:text-slate-300"
           >
             {{ $t('users.joined') }} {{ joinedDate }}
           </p>
@@ -225,7 +225,7 @@ useHead({
         <div class="lg:col-span-2">
           <h2 class="text-lg font-semibold text-slate-950 dark:text-white">
             {{ $t('users.collection') }}
-            <span class="ml-1 text-sm font-normal text-slate-500 dark:text-slate-400">
+            <span class="ml-1 text-sm font-normal text-slate-700 dark:text-slate-300">
               {{ data.collection.total }}
             </span>
           </h2>

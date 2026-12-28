@@ -329,7 +329,7 @@ const formatDate = (iso: string): string => {
 
     <p
       v-else-if="!items.length"
-      class="surface-muted px-4 py-10 text-center text-sm text-slate-500 dark:text-slate-400"
+      class="surface-muted px-4 py-10 text-center text-sm text-slate-700 dark:text-slate-300"
     >
       {{ box === 'incoming' ? 'Входящих нет. Написать пользователю можно с его публичной страницы (/users/:id).' : 'Отправленных сообщений нет.' }}
     </p>

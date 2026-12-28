@@ -190,7 +190,7 @@ watch(pending, (p) => { loading.value = p; }, { immediate: true });
         <h2 class="text-2xl font-semibold tracking-tight text-slate-950 dark:text-white">
           Пользователи
         </h2>
-        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
+        <p class="mt-1 text-sm text-slate-700 dark:text-slate-300">
           Управление доступом к системе
         </p>
       </div>
@@ -306,7 +306,7 @@ watch(pending, (p) => { loading.value = p; }, { immediate: true });
             <p class="text-sm font-medium text-slate-700 dark:text-slate-300">
               Сброс пароля
             </p>
-            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            <p class="mt-1 text-xs text-slate-700 dark:text-slate-300">
               Временный пароль будет отправлен на email пользователя.
               Пользователь будет разлогинен и при входе должен будет придумать новый пароль.
             </p>
@@ -443,19 +443,19 @@ watch(pending, (p) => { loading.value = p; }, { immediate: true });
       >
         <thead>
           <tr class="border-b border-slate-200 bg-slate-50/80 dark:border-slate-800 dark:bg-slate-900/50">
-            <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-700 dark:text-slate-300">
               ID
             </th>
-            <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-700 dark:text-slate-300">
               Логин
             </th>
-            <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-700 dark:text-slate-300">
               Роль
             </th>
-            <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-700 dark:text-slate-300">
               Создан
             </th>
-            <th class="px-6 py-3 text-right text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <th class="px-6 py-3 text-right text-xs font-medium uppercase tracking-wider text-slate-700 dark:text-slate-300">
               Действия
             </th>
           </tr>
@@ -466,7 +466,7 @@ watch(pending, (p) => { loading.value = p; }, { immediate: true });
             :key="u.id"
             class="transition hover:bg-slate-50 dark:hover:bg-slate-900/60"
           >
-            <td class="whitespace-nowrap px-6 py-4 text-sm text-slate-500 dark:text-slate-400">
+            <td class="whitespace-nowrap px-6 py-4 text-sm text-slate-700 dark:text-slate-300">
               #{{ u.id }}
             </td>
             <td class="whitespace-nowrap px-6 py-4 text-sm font-medium text-slate-900 dark:text-white">
@@ -480,7 +480,7 @@ watch(pending, (p) => { loading.value = p; }, { immediate: true });
                 {{ u.role === 'admin' ? 'Админ' : 'Пользователь' }}
               </span>
             </td>
-            <td class="whitespace-nowrap px-6 py-4 text-sm text-slate-500 dark:text-slate-400">
+            <td class="whitespace-nowrap px-6 py-4 text-sm text-slate-700 dark:text-slate-300">
               {{ new Date(u.createdAt).toLocaleDateString('ru-RU') }}
             </td>
             <td class="whitespace-nowrap px-6 py-4 text-right text-sm space-x-3">
@@ -514,7 +514,7 @@ watch(pending, (p) => { loading.value = p; }, { immediate: true });
         v-else
         class="flex flex-col items-center justify-center px-6 py-12 text-center"
       >
-        <p class="text-sm text-slate-500 dark:text-slate-400">
+        <p class="text-sm text-slate-700 dark:text-slate-300">
           Пользователей пока нет. Создайте первого!
         </p>
       </div>

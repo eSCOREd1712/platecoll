@@ -136,7 +136,7 @@ useHead({
       </h1>
       <p
         v-if="yearRange(data.period)"
-        class="mt-1 text-sm text-slate-500 dark:text-slate-400"
+        class="mt-1 text-sm text-slate-700 dark:text-slate-300"
       >
         {{ yearRange(data.period) }}
       </p>

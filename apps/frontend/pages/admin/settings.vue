@@ -110,7 +110,7 @@ const fmt = (v: number | null): string =>
     <h1 class="mb-1 text-2xl font-semibold text-slate-950 dark:text-white">
       Настройки валюты
     </h1>
-    <p class="mb-6 text-sm text-slate-500 dark:text-slate-400">
+    <p class="mb-6 text-sm text-slate-700 dark:text-slate-300">
       Ручной курс приоритетнее курса ЦБ; процент применяется всегда. Пустое поле курса — сброс к автокурсу ЦБ.
       Применяется без перезапуска сервера.
     </p>
@@ -146,7 +146,7 @@ const fmt = (v: number | null): string =>
         </h2>
         <div class="grid gap-3 sm:grid-cols-3">
           <div>
-            <label class="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Курс USD, ₽ (ручной)</label>
+            <label class="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Курс USD, ₽ (ручной)</label>
             <input
               v-model="form.rateUsdManual"
               type="text"
@@ -156,7 +156,7 @@ const fmt = (v: number | null): string =>
             >
           </div>
           <div>
-            <label class="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Курс EUR, ₽ (ручной)</label>
+            <label class="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Курс EUR, ₽ (ручной)</label>
             <input
               v-model="form.rateEurManual"
               type="text"
@@ -166,7 +166,7 @@ const fmt = (v: number | null): string =>
             >
           </div>
           <div>
-            <label class="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Процент к курсу, %</label>
+            <label class="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Процент к курсу, %</label>
             <input
               v-model="form.rateMarginPercent"
               type="text"
@@ -193,7 +193,7 @@ const fmt = (v: number | null): string =>
         </h2>
         <dl class="grid grid-cols-2 gap-3 text-sm">
           <div class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-            <dt class="text-xs text-slate-500 dark:text-slate-400">
+            <dt class="text-xs text-slate-700 dark:text-slate-300">
               USD эффективный
             </dt>
             <dd class="mt-1 text-lg font-semibold text-slate-900 dark:text-white">
@@ -201,7 +201,7 @@ const fmt = (v: number | null): string =>
             </dd>
           </div>
           <div class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-            <dt class="text-xs text-slate-500 dark:text-slate-400">
+            <dt class="text-xs text-slate-700 dark:text-slate-300">
               EUR эффективный
             </dt>
             <dd class="mt-1 text-lg font-semibold text-slate-900 dark:text-white">
@@ -209,7 +209,7 @@ const fmt = (v: number | null): string =>
             </dd>
           </div>
           <div class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-            <dt class="text-xs text-slate-500 dark:text-slate-400">
+            <dt class="text-xs text-slate-700 dark:text-slate-300">
               USD ручной
             </dt>
             <dd class="mt-1 font-medium text-slate-900 dark:text-white">
@@ -217,7 +217,7 @@ const fmt = (v: number | null): string =>
             </dd>
           </div>
           <div class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-            <dt class="text-xs text-slate-500 dark:text-slate-400">
+            <dt class="text-xs text-slate-700 dark:text-slate-300">
               EUR ручной
             </dt>
             <dd class="mt-1 font-medium text-slate-900 dark:text-white">
@@ -225,7 +225,7 @@ const fmt = (v: number | null): string =>
             </dd>
           </div>
           <div class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-            <dt class="text-xs text-slate-500 dark:text-slate-400">
+            <dt class="text-xs text-slate-700 dark:text-slate-300">
               Процент (дефолт 10)
             </dt>
             <dd class="mt-1 font-medium text-slate-900 dark:text-white">
@@ -233,7 +233,7 @@ const fmt = (v: number | null): string =>
             </dd>
           </div>
           <div class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-            <dt class="text-xs text-slate-500 dark:text-slate-400">
+            <dt class="text-xs text-slate-700 dark:text-slate-300">
               Курс ЦБ обновлён
             </dt>
             <dd class="mt-1 font-medium text-slate-900 dark:text-white">

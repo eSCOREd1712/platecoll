@@ -74,7 +74,7 @@ useHead({ title: () => t('register.title') });
             <h1 class="text-2xl font-semibold text-slate-950 dark:text-white">
               {{ $t('register.title') }}
             </h1>
-            <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">
+            <p class="mt-2 text-sm text-slate-700 dark:text-slate-300">
               {{ $t('register.subtitle') }}
             </p>
           </div>

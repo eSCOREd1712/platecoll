@@ -57,7 +57,7 @@ useHead(() => ({
       </button>
     </form>
 
-    <p class="mt-6 text-sm text-slate-500 dark:text-slate-400">
+    <p class="mt-6 text-sm text-slate-700 dark:text-slate-300">
       {{ loc('Выберите континент', 'Choose a continent') }}
     </p>
 
@@ -78,7 +78,7 @@ useHead(() => ({
         <h2 class="text-xl font-semibold text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
           {{ loc(continent.nameRu, continent.nameEn) || continent.code }}
         </h2>
-        <p class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-500 dark:text-slate-400">
+        <p class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-700 dark:text-slate-300">
           <span>{{ $t('catalog.countriesCount', continent.countriesCount) }}</span>
           <span>{{ $t('catalog.typesCount', continent.typesCount) }}</span>
         </p>

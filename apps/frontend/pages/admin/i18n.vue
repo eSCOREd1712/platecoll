@@ -186,7 +186,7 @@ const addManual = async () => {
     <h1 class="mb-1 text-2xl font-semibold text-slate-950 dark:text-white">
       Переводы
     </h1>
-    <p class="mb-4 text-sm text-slate-500 dark:text-slate-400">
+    <p class="mb-4 text-sm text-slate-700 dark:text-slate-300">
       Ручная правка английских переводов (source=manual). Автоперевод ручную правку не перетирает;
       нет перевода — на фронте RU-fallback.
     </p>

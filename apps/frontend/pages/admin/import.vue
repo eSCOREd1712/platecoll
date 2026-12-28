@@ -277,7 +277,7 @@ const formatDate = (iso: string | null): string => {
         </h3>
         <div class="grid gap-3 sm:grid-cols-2">
           <div>
-            <label class="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Название</label>
+            <label class="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Название</label>
             <input
               v-model="sourceForm.name"
               type="text"
@@ -286,7 +286,7 @@ const formatDate = (iso: string | null): string => {
             >
           </div>
           <div>
-            <label class="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Адаптер</label>
+            <label class="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Адаптер</label>
             <select
               v-model="sourceForm.adapter"
               class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
@@ -301,7 +301,7 @@ const formatDate = (iso: string | null): string => {
             </select>
           </div>
           <div class="sm:col-span-2">
-            <label class="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">URL (http/https; для fixture — file:// или путь)</label>
+            <label class="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">URL (http/https; для fixture — file:// или путь)</label>
             <input
               v-model="sourceForm.url"
               type="text"
@@ -310,7 +310,7 @@ const formatDate = (iso: string | null): string => {
             >
           </div>
           <div class="sm:col-span-2">
-            <label class="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Заметки</label>
+            <label class="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Заметки</label>
             <input
               v-model="sourceForm.notes"
               type="text"
@@ -400,11 +400,11 @@ const formatDate = (iso: string | null): string => {
               </td>
               <td class="max-w-64 px-4 py-3">
                 <span
-                  class="block truncate text-xs text-slate-500 dark:text-slate-400"
+                  class="block truncate text-xs text-slate-700 dark:text-slate-300"
                   :title="s.url"
                 >{{ s.url }}</span>
               </td>
-              <td class="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">
+              <td class="px-4 py-3 text-xs text-slate-700 dark:text-slate-300">
                 <div>Проверка: {{ formatDate(s.lastCheckAt) }}</div>
                 <div>Импорт: {{ formatDate(s.lastImportAt) }}</div>
               </td>
@@ -452,7 +452,7 @@ const formatDate = (iso: string | null): string => {
       <div class="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
         <div class="grid gap-3 sm:grid-cols-3">
           <div>
-            <label class="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Источник</label>
+            <label class="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Источник</label>
             <select
               v-model="jobSourceId"
               class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
@@ -470,7 +470,7 @@ const formatDate = (iso: string | null): string => {
             </select>
           </div>
           <div>
-            <label class="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Scope (необязательно: код континента/страницы)</label>
+            <label class="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Scope (необязательно: код континента/страницы)</label>
             <input
               v-model="jobScope"
               type="text"
@@ -544,7 +544,7 @@ const formatDate = (iso: string | null): string => {
           class="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4"
         >
           <div class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-            <dt class="text-xs text-slate-500 dark:text-slate-400">
+            <dt class="text-xs text-slate-700 dark:text-slate-300">
               Страниц получено
             </dt>
             <dd class="mt-1 font-semibold text-slate-900 dark:text-white">
@@ -552,7 +552,7 @@ const formatDate = (iso: string | null): string => {
             </dd>
           </div>
           <div class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-            <dt class="text-xs text-slate-500 dark:text-slate-400">
+            <dt class="text-xs text-slate-700 dark:text-slate-300">
               Стран / типов
             </dt>
             <dd class="mt-1 font-semibold text-slate-900 dark:text-white">
@@ -561,7 +561,7 @@ const formatDate = (iso: string | null): string => {
           </div>
           <template v-if="runningJob.mode === 'dry_run'">
             <div class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-              <dt class="text-xs text-slate-500 dark:text-slate-400">
+              <dt class="text-xs text-slate-700 dark:text-slate-300">
                 Новых / существующих
               </dt>
               <dd class="mt-1 font-semibold text-slate-900 dark:text-white">
@@ -569,7 +569,7 @@ const formatDate = (iso: string | null): string => {
               </dd>
             </div>
             <div class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-              <dt class="text-xs text-slate-500 dark:text-slate-400">
+              <dt class="text-xs text-slate-700 dark:text-slate-300">
                 Фото найдено
               </dt>
               <dd class="mt-1 font-semibold text-slate-900 dark:text-white">
@@ -579,7 +579,7 @@ const formatDate = (iso: string | null): string => {
           </template>
           <template v-else>
             <div class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-              <dt class="text-xs text-slate-500 dark:text-slate-400">
+              <dt class="text-xs text-slate-700 dark:text-slate-300">
                 Создано / обновлено
               </dt>
               <dd class="mt-1 font-semibold text-slate-900 dark:text-white">
@@ -587,7 +587,7 @@ const formatDate = (iso: string | null): string => {
               </dd>
             </div>
             <div class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-              <dt class="text-xs text-slate-500 dark:text-slate-400">
+              <dt class="text-xs text-slate-700 dark:text-slate-300">
                 Без изменений
               </dt>
               <dd class="mt-1 font-semibold text-slate-900 dark:text-white">
@@ -595,7 +595,7 @@ const formatDate = (iso: string | null): string => {
               </dd>
             </div>
             <div class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-              <dt class="text-xs text-slate-500 dark:text-slate-400">
+              <dt class="text-xs text-slate-700 dark:text-slate-300">
                 Фото загружено / пропущено
               </dt>
               <dd class="mt-1 font-semibold text-slate-900 dark:text-white">

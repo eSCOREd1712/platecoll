@@ -40,7 +40,7 @@ useHead({ title: () => t('activate.checking') });
           <div class="flex justify-center">
             <div class="h-10 w-10 animate-spin rounded-full border-b-2 border-brand-600" />
           </div>
-          <p class="mt-4 text-sm text-slate-500 dark:text-slate-400">
+          <p class="mt-4 text-sm text-slate-700 dark:text-slate-300">
             {{ $t('activate.checking') }}
           </p>
         </template>

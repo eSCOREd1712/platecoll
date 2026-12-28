@@ -91,7 +91,7 @@ useHead({
         </h1>
         <span
           v-if="continent"
-          class="text-sm text-slate-500 dark:text-slate-400"
+          class="text-sm text-slate-700 dark:text-slate-300"
         >
           {{ $t('catalog.countriesCount', continent.countriesCount) }}
           ·

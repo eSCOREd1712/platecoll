@@ -171,7 +171,7 @@ const joinedDate = computed(() => {
             </p>
             <p
               v-if="joinedDate"
-              class="text-sm text-slate-500 dark:text-slate-400"
+              class="text-sm text-slate-700 dark:text-slate-300"
             >
               На портале с {{ joinedDate }}
             </p>

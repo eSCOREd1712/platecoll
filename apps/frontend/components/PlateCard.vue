@@ -71,7 +71,7 @@ const meta = computed(() => {
         {{ item.rarity ?? $t('rarity.notRated') }}
       </span>
     </div>
-    <p class="text-sm text-slate-500 dark:text-slate-400">
+    <p class="text-sm text-slate-700 dark:text-slate-300">
       {{ loc(item.category.nameRu, item.category.nameEn) }}
     </p>
     <!-- Страна/период мелко (задача 15): пусто, если поля не пришли из API. -->

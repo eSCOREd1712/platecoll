@@ -193,7 +193,7 @@ useHead({
         >
         <div
           v-else
-          class="surface-muted flex min-h-48 items-center justify-center p-8 text-center text-sm text-slate-500 dark:text-slate-400"
+          class="surface-muted flex min-h-48 items-center justify-center p-8 text-center text-sm text-slate-700 dark:text-slate-300"
         >
           {{ $t('plates.noReference') }}
         </div>
@@ -207,7 +207,7 @@ useHead({
 
       <!-- Характеристики + действия. -->
       <div>
-        <nav class="flex flex-wrap gap-2 text-sm text-slate-500 dark:text-slate-400">
+        <nav class="flex flex-wrap gap-2 text-sm text-slate-700 dark:text-slate-300">
           <NuxtLinkLocale
             :to="`/catalog/${data.country.slug}`"
             class="text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
@@ -232,7 +232,7 @@ useHead({
             v-if="description"
             class="flex gap-3"
           >
-            <dt class="w-32 shrink-0 text-slate-500 dark:text-slate-400">
+            <dt class="w-32 shrink-0 text-slate-700 dark:text-slate-300">
               {{ $t('plates.description') }}
             </dt>
             <dd class="min-w-0 break-words text-slate-900 dark:text-slate-100">
@@ -240,7 +240,7 @@ useHead({
             </dd>
           </div>
           <div class="flex gap-3">
-            <dt class="w-32 shrink-0 text-slate-500 dark:text-slate-400">
+            <dt class="w-32 shrink-0 text-slate-700 dark:text-slate-300">
               {{ $t('plates.rarity') }}
             </dt>
             <dd>
@@ -260,7 +260,7 @@ useHead({
             v-if="data.type.region"
             class="flex gap-3"
           >
-            <dt class="w-32 shrink-0 text-slate-500 dark:text-slate-400">
+            <dt class="w-32 shrink-0 text-slate-700 dark:text-slate-300">
               {{ $t('plates.region') }}
             </dt>
             <dd class="text-slate-900 dark:text-slate-100">
@@ -271,7 +271,7 @@ useHead({
             v-if="data.type.form"
             class="flex gap-3"
           >
-            <dt class="w-32 shrink-0 text-slate-500 dark:text-slate-400">
+            <dt class="w-32 shrink-0 text-slate-700 dark:text-slate-300">
               {{ $t('plates.form') }}
             </dt>
             <dd class="text-slate-900 dark:text-slate-100">
@@ -283,7 +283,7 @@ useHead({
             :key="attr.key"
             class="flex gap-3"
           >
-            <dt class="w-32 shrink-0 break-all text-slate-500 dark:text-slate-400">
+            <dt class="w-32 shrink-0 break-all text-slate-700 dark:text-slate-300">
               {{ attr.key }}
             </dt>
             <dd class="min-w-0 break-words text-slate-900 dark:text-slate-100">
@@ -294,7 +294,7 @@ useHead({
             v-if="data.type.sourceRef"
             class="flex gap-3"
           >
-            <dt class="w-32 shrink-0 text-slate-500 dark:text-slate-400">
+            <dt class="w-32 shrink-0 text-slate-700 dark:text-slate-300">
               {{ $t('plates.source') }}
             </dt>
             <dd class="min-w-0">
@@ -323,7 +323,7 @@ useHead({
           кнопки ведут на /login (залогиненный гость middleware/guest уйдёт в /admin).
         -->
         <div class="mt-8">
-          <p class="mb-3 text-sm text-slate-500 dark:text-slate-400">
+          <p class="mb-3 text-sm text-slate-700 dark:text-slate-300">
             {{ $t('plates.actionsHint') }}
           </p>
           <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">

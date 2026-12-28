@@ -101,7 +101,7 @@ const formatDate = (iso: string): string => {
         <h1 class="text-2xl font-semibold text-slate-950 dark:text-white">
           Аудит
         </h1>
-        <p class="text-sm text-slate-500 dark:text-slate-400">
+        <p class="text-sm text-slate-700 dark:text-slate-300">
           Кто/что/когда: мутации каталога, импорта, настроек, пользователей.
         </p>
       </div>
@@ -173,7 +173,7 @@ const formatDate = (iso: string): string => {
             :key="item.id"
             class="align-top"
           >
-            <td class="px-4 py-3 whitespace-nowrap text-slate-500 dark:text-slate-400">
+            <td class="px-4 py-3 whitespace-nowrap text-slate-700 dark:text-slate-300">
               {{ formatDate(item.createdAt) }}
             </td>
             <td class="px-4 py-3 font-medium text-slate-900 dark:text-white">
@@ -190,7 +190,7 @@ const formatDate = (iso: string): string => {
             <td class="max-w-72 px-4 py-3">
               <span
                 v-if="detailsText(item.detailsJsonb)"
-                class="block truncate text-xs text-slate-500 dark:text-slate-400"
+                class="block truncate text-xs text-slate-700 dark:text-slate-300"
                 :title="detailsText(item.detailsJsonb)"
               >
                 {{ detailsText(item.detailsJsonb) }}

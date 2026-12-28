@@ -110,7 +110,7 @@ function reset(): void {
       <div>
         <label
           for="flt-category"
-          class="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400"
+          class="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300"
         >
           {{ $t('catalog.filterCategory') }}
         </label>
@@ -135,7 +135,7 @@ function reset(): void {
       <div>
         <label
           for="flt-region"
-          class="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400"
+          class="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300"
         >
           {{ $t('catalog.filterRegion') }}
         </label>
@@ -151,7 +151,7 @@ function reset(): void {
       <div>
         <label
           for="flt-form"
-          class="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400"
+          class="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300"
         >
           {{ $t('catalog.filterForm') }}
         </label>
@@ -177,7 +177,7 @@ function reset(): void {
 
       <!-- Редкость: диапазон 0–10 (Min/Max DTO); native min/max не даст отправить мусор. -->
       <div>
-        <span class="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+        <span class="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
           {{ $t('catalog.filterRarity') }}
         </span>
         <div class="flex items-center gap-2">
