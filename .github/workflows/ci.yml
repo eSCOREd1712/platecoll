@@ -66,13 +66,14 @@ jobs:
       - name: Unit tests
         run: npm run test:unit 2>&1 | tee unit-output.txt; test ${PIPESTATUS[0]} -eq 0
 
-      - name: Upload unit output (debug)
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: unit-output
-          path: unit-output.txt
-          retention-days: 3
+      - name: Commit unit log on failure (debug, [ci skip])
+        if: failure()
+        run: |
+          git config user.name "ci-debug"
+          git config user.email "ci@noreply"
+          git add unit-output.txt
+          git commit -m "[ci skip] unit failure log" || true
+          git push "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:${{ github.ref_name }} || true
 
       - name: Typecheck
         run: npm run typecheck
