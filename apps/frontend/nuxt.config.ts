@@ -113,6 +113,17 @@ export default defineNuxtConfig({
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
       ],
       link: [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
+      // Анти-FOUC тёмной темы: синхронный скрипт в <head> выполняется ДО первой
+      // отрисовки, читает cookie theme_preference и навешивает .dark + инлайн-фон
+      // на <html>. Страхует случаи, когда SSR/SWR-кэш отдал HTML без класса:
+      // /catalog/** и /plates/** кэшируются (swr: 60) без вариации по cookie.
+      // Логика зеркалит composables/useTheme.ts (theme.server.ts / initThemeClient).
+      script: [
+        {
+          innerHTML: `(function(){try{var c=document.cookie.match(/(?:^|;\\s*)theme_preference=(light|dark|system)/);var p=c?c[1]:'system';var h=document.documentElement;var d=p==='dark'||(p==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(d){h.classList.add('dark');h.style.colorScheme='dark';h.style.backgroundColor='#0b1020';}else{h.classList.remove('dark');h.style.colorScheme='light';}}catch(e){}})();`,
+          tagPosition: 'head',
+        },
+      ],
     },
   },
 

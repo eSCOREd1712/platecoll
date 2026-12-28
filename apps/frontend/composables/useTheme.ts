@@ -6,6 +6,8 @@ export type ThemePreference = 'light' | 'dark' | 'system';
  * Хранение: cookie `theme_preference` (доступна и на сервере, и на клиенте).
  * На сервере plugin/theme.server читает cookie и ставит <html class="dark">
  * через useHead — HTML уже приходит с правильным классом (без FOUC).
+ * Дублирующая страховка — синхронный inline-скрипт в <head> (nuxt.config.ts
+ * app.head.script): ловит страницы без SSR-класса (SWR-кэш /catalog, /plates).
  * На клиенте plugin/theme.client синхронизируется с системным preference
  * (matchMedia) и localStorage (зеркало cookie для быстрого доступа).
  *
@@ -68,8 +70,13 @@ export function useTheme() {
 /** Применить класс к <html> (client-only — на сервере это делает useHead в plugin). */
 function applyHtmlClass(dark: boolean) {
   if (typeof document === 'undefined') return;
-  document.documentElement.classList.toggle('dark', dark);
-  document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+  const el = document.documentElement;
+  el.classList.toggle('dark', dark);
+  el.style.colorScheme = dark ? 'dark' : 'light';
+  // Инлайн-фон ставит анти-FOUC скрипт в <head> (см. nuxt.config.ts app.head.script):
+  // при смене темы синхронизируем его, иначе старое значение останется инлайном
+  // и перекроет CSS-тему. Пустая строка → возвращаем управление каскаду CSS.
+  el.style.backgroundColor = dark ? '#0b1020' : '';
 }
 
 /** Инициализация темы на клиенте: системный preference + зеркало localStorage → state. */
