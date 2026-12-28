@@ -20,6 +20,7 @@ import { AdminGuard } from '../auth/admin.guard';
 import { Public } from '../auth/public.decorator';
 import { AuthService } from '../auth/auth.service';
 import { AuditService } from '../audit/audit.service';
+import { emailVerificationRequired } from '../env';
 
 @Controller('users')
 export class UsersController {
@@ -64,6 +65,8 @@ export class UsersController {
    * письмо активации тем же механизмом, что и register (issueAndSendActivation);
    * emailVerified остаётся false до клика по ссылке — иначе такой юзер не мог
    * войти вовсе (заметка чеkера задачи 09 → задача 12).
+   * Задача A2: при EMAIL_VERIFICATION_REQUIRED=false юзер создаётся сразу
+   * emailVerified=true (UsersService.create) и письмо НЕ отправляется.
    * Мутация пишется в audit_log (фикс дуальной проверки 12): упавший аудит
    * создание не откатывает (как в catalog-admin).
    */
@@ -75,7 +78,8 @@ export class UsersController {
       login: dto.login,
       role: user.role,
     });
-    if (dto.email) {
+    // Задача A2: при отключённой верификации письма нет — юзер уже verified.
+    if (dto.email && emailVerificationRequired()) {
       try {
         await this.authService.issueAndSendActivation(user, 'ru');
       } catch (e) {
@@ -114,7 +118,15 @@ export class UsersController {
       fields: Object.keys(dto),
       byAdmin: req.user.role === 'admin',
     });
-    if (before && updated && dto.email !== undefined && dto.email !== before.email) {
+    // Задача A2: смена email при отключённой верификации — без письма
+    // (адрес остаётся подтверждённым, см. UsersService.changeEmail).
+    if (
+      emailVerificationRequired() &&
+      before &&
+      updated &&
+      dto.email !== undefined &&
+      dto.email !== before.email
+    ) {
       try {
         await this.authService.issueAndSendActivation(updated, 'ru');
       } catch (e) {

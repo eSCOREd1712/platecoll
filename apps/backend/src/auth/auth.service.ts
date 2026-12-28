@@ -21,6 +21,7 @@ import { resolveLang } from '../mailer/templates';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
+import { emailVerificationRequired } from '../env';
 
 /** TTL токена активации — 24 часа (задача 07). */
 const ACTIVATION_TTL_MS = 24 * 60 * 60 * 1000;
@@ -69,6 +70,9 @@ export class AuthService {
   /**
    * Регистрация (задача 07): user с emailVerified=false + токен активации (24ч)
    * + письмо (шаблон RU/EN по Accept-Language). Логин по умолчанию = email.
+   * Задача A2: при EMAIL_VERIFICATION_REQUIRED=false письмо НЕ отправляется —
+   * createRegistered создаёт юзера сразу emailVerified=true (механизм писем
+   * сохранён для флага true — вернём после снятия временного упрощения).
    * Задача 19 (S4): конфликт email/login → НЕЙТРАЛЬНЫЙ ответ БЕЗ поля user вовсе
    * (данные существующего аккаунта не раскрываются — ни id, ни логин, ни
    * emailVerified); статус и message совпадают с успехом, 23505-гонка внутри
@@ -98,7 +102,11 @@ export class AuthService {
       }
       throw err;
     }
-    await this.issueAndSendActivation(user, resolveLang(acceptLanguage));
+    // Задача A2: activation-письмо только при включённой верификации; иначе
+    // юзер уже создан verified и вход ему доступен сразу.
+    if (emailVerificationRequired()) {
+      await this.issueAndSendActivation(user, resolveLang(acceptLanguage));
+    }
 
     // При успехе user оставляем (нужен фронту), но без emailVerified — минимум.
     return {

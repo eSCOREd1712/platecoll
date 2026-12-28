@@ -10,6 +10,7 @@ import { Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { UserEntity } from './entities/user.entity';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { emailVerificationRequired } from '../env';
 
 @Injectable()
 export class UsersService {
@@ -40,7 +41,9 @@ export class UsersService {
   }
 
   /**
-   * Регистрация с email (задача 07): user создаётся с emailVerified=false.
+   * Регистрация с email (задача 07): user создаётся с emailVerified=false;
+   * при EMAIL_VERIFICATION_REQUIRED=false (задача A2) — сразу emailVerified=true
+   * (auth.register в этом случае не шлёт activation-письмо).
    * Уникальность логина и email проверяется до записи (как в create()).
    * Возвращает полную сущность (нужна auth для токена активации).
    */
@@ -64,7 +67,7 @@ export class UsersService {
       email: input.email,
       passwordHash,
       role: 'user',
-      emailVerified: false,
+      emailVerified: !emailVerificationRequired(),
     });
     try {
       return await this.usersRepo.save(user);
@@ -140,6 +143,9 @@ export class UsersService {
       passwordHash,
       role: input.role ?? 'user',
       email: input.email ?? null,
+      // Задача A2: админ-создание с email при отключённой верификации → сразу verified
+      // (контроллер в этом случае не шлёт activation-письмо). Без email — false, как раньше.
+      emailVerified: Boolean(input.email) && !emailVerificationRequired(),
     });
     await this.usersRepo.save(user);
 
@@ -196,14 +202,19 @@ export class UsersService {
     return result;
   }
 
-  /** Занятый email → 409; новый адрес считается неподтверждённым (ссылка из письма активации). */
+  /**
+   * Занятый email → 409; при включённой верификации новый адрес считается
+   * неподтверждённым (ссылка из письма активации). При EMAIL_VERIFICATION_REQUIRED=false
+   * (задача A2) адрес остаётся подтверждённым — иначе юзер заблокировал бы вход
+   * до клика по ссылке, которой не было (письмо контроллер не шлёт).
+   */
   private async changeEmail(user: UserEntity, email: string): Promise<void> {
     const busy = await this.usersRepo.findOne({ where: { email } });
     if (busy && busy.id !== user.id) {
       throw new ConflictException('Пользователь с таким email уже зарегистрирован');
     }
     user.email = email;
-    user.emailVerified = false;
+    user.emailVerified = !emailVerificationRequired();
   }
 
   async remove(id: number): Promise<void> {

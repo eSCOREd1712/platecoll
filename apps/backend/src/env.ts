@@ -44,6 +44,18 @@ if (!baseLoaded) {
 }
 
 /**
+ * Переключатель верификации email (задача A2 — временное отключение).
+ * EMAIL_VERIFICATION_REQUIRED=true|false; пусто/не задано/ любое другое значение
+ * → TRUE (текущее поведение: регистрация с письмом активации). При false новые
+ * пользователи (register, админ-создание POST /users, смена email админом)
+ * сразу получают emailVerified=true, activation-письмо НЕ отправляется.
+ * На сервере значение задаётся в docker/env (рендерится из ansible env.j2).
+ */
+export function emailVerificationRequired(): boolean {
+  return (process.env.EMAIL_VERIFICATION_REQUIRED || 'true').toLowerCase() !== 'false';
+}
+
+/**
  * Задача 19 (M2): JWT_SECRET без fallback в проде.
  * NODE_ENV=production без явного секрета из env → процесс НЕ стартует (exit 1);
  * в dev сохраняется прежний дефолт ('dev-secret-change-me' в JwtModule/JwtStrategy),
