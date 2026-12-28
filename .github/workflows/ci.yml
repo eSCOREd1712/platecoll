@@ -86,7 +86,7 @@ jobs:
   # Build + push GHCR: только main/master и теги (PR — только gate).
   # ===========================================================================
   minio-mirror:
-    name: Mirror MinIO image to GHCR (with diag commit)
+    name: Build MinIO from source → GHCR
     needs: gate
     if: >-
       github.event_name != 'pull_request' &&
@@ -94,28 +94,42 @@ jobs:
       startsWith(github.ref, 'refs/tags/'))
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      # Минкомьюнити-дистрибуция MinIO отключена (dl.min.io=410, Docker Hub repo удалён,
+      # quay=401). Остаётся сборка из исходников github.com/minio/minio.
+      - name: Checkout MinIO source
+        uses: actions/checkout@v4
+        with:
+          repository: minio/minio
+          ref: master
 
-      - name: Pull + push MinIO (diag on failure)
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+
+      - name: Build minio binary
+        run: go build -trimpath -o /tmp/minio .
+
+      - name: Package image (FROM scratch)
         run: |
-          set -x
-          {
-            echo "=== docker pull bitnami/minio (официальный образ удалён из Docker Hub) ==="
-            docker pull quay.io/minio/minio:latest && \
-            docker tag quay.io/minio/minio:latest bitnami-minio:latest &&             docker tag minio/minio:latest ghcr.io/${{ github.repository_owner }}/platecoll/minio:latest &&             echo "=== docker login ghcr ===" && \
-            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin &&             echo "=== docker push ===" &&             docker push ghcr.io/${{ github.repository_owner }}/platecoll/minio:latest && \
-            echo "=== OK ==="
-          } 2>&1 | tee minio-diag.txt
-          grep -q "=== OK ===" minio-diag.txt || {
-            git config user.name "ci-diag"; git config user.email "ci@noreply"
-            git add minio-diag.txt
-            git commit -m "[ci skip] minio diag $(date -u +%s)"
-            git push "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:${{ github.ref_name }}
-            exit 1
-          }
+          printf 'FROM scratch\nCOPY minio /usr/bin/minio\nENTRYPOINT ["/usr/bin/minio"]\nCMD ["server", "/data"]\n' > /tmp/Dockerfile.minio
+          cp /tmp/minio /tmp/minio-bin
+          docker build -f /tmp/Dockerfile.minio -t minio-src --platform linux/amd64 /tmp
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push to GHCR
+        run: |
+          docker tag minio-src ghcr.io/${{ github.repository_owner }}/platecoll/minio:latest
+          docker push ghcr.io/${{ github.repository_owner }}/platecoll/minio:latest
 
   build:
     name: Build & push GHCR (${{ matrix.image }})
