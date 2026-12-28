@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useLocaleName } from '~/composables/useLocaleName';
+import { usePeriodTitle } from '~/composables/usePeriodTitle';
 
 /**
  * /catalog/:country (задача 11 + перестройка «Континент → Страна», решение
@@ -10,6 +11,7 @@ import { useLocaleName } from '~/composables/useLocaleName';
 const route = useRoute();
 const { t } = useI18n();
 const loc = useLocaleName();
+const periodLabel = usePeriodTitle();
 
 interface PeriodRow {
   id: number;
@@ -124,7 +126,7 @@ useHead({
           class="surface-card group flex flex-col gap-2 p-5 transition hover:border-brand-500/60 hover:shadow-soft"
         >
           <span class="text-base font-semibold text-slate-950 transition group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
-            {{ loc(period.titleRu, period.titleEn) || yearRange(period) || `#${period.id}` }}
+            {{ periodLabel(period) || yearRange(period) || $t('catalog.noDates') }}
           </span>
           <span
             v-if="yearRange(period)"

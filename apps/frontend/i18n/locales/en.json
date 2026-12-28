@@ -52,6 +52,7 @@
     "statusTerritory": "territory",
     "periodsTitle": "Issuance periods",
     "noPeriods": "No periods yet",
+    "noDates": "No dates",
     "filtersTitle": "Filters",
     "filterCategory": "Category",
     "filterRegion": "Region",

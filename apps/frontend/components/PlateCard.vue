@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useLocaleName } from '~/composables/useLocaleName';
+import { usePeriodTitle } from '~/composables/usePeriodTitle';
 
 /**
  * PlateCard — карточка типа номера в списках каталога (задача 11; плотная
@@ -19,6 +20,7 @@ interface PlateTypeItem {
 
 const props = defineProps<{ item: PlateTypeItem }>();
 const loc = useLocaleName();
+const periodLabel = usePeriodTitle();
 
 /**
  * Заголовок карточки: локализованная категория (slug — английские слова, в RU
@@ -38,7 +40,7 @@ const meta = computed(() => {
   if (c) parts.push(loc(c.nameRu, c.nameEn) || c.slug);
   const p = props.item.period;
   if (p) {
-    let label = loc(p.titleRu, p.titleEn);
+    let label = periodLabel(p);
     if (!label) {
       if (p.fromYear != null && p.toYear != null) label = `${p.fromYear}–${p.toYear}`;
       else if (p.fromYear != null) label = `${p.fromYear}–…`;

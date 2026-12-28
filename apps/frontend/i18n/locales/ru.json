@@ -52,6 +52,7 @@
     "statusTerritory": "территория",
     "periodsTitle": "Периоды выпуска",
     "noPeriods": "Периоды пока не заведены",
+    "noDates": "Без даты",
     "filtersTitle": "Фильтры",
     "filterCategory": "Категория",
     "filterRegion": "Регион",

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import ShowcaseTabs from '~/components/ShowcaseTabs.vue';
 import { useLocaleName } from '~/composables/useLocaleName';
+import { usePeriodTitle } from '~/composables/usePeriodTitle';
 
 /**
  * /plates/:slug — витрина типа номера (задача 11, ТЗ §3.1-2): эталон-фото,
@@ -13,6 +14,7 @@ import { useLocaleName } from '~/composables/useLocaleName';
 const route = useRoute();
 const { t, locale } = useI18n();
 const loc = useLocaleName();
+const realPeriodTitle = usePeriodTitle();
 const config = useRuntimeConfig();
 
 interface PlateView {
@@ -57,7 +59,7 @@ const countryName = computed(() => {
 const periodLabel = computed(() => {
   const p = data.value?.period;
   if (!p) return '';
-  const title = loc(p.titleRu, p.titleEn);
+  const title = realPeriodTitle(p);
   if (title) return title;
   if (p.fromYear != null && p.toYear != null) return `${p.fromYear}–${p.toYear}`;
   if (p.fromYear != null) return `${p.fromYear}–…`;

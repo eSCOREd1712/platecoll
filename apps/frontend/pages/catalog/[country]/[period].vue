@@ -2,6 +2,7 @@
 import PlateCard from '~/components/PlateCard.vue';
 import CatalogFilters from '~/components/CatalogFilters.vue';
 import { useLocaleName } from '~/composables/useLocaleName';
+import { usePeriodTitle } from '~/composables/usePeriodTitle';
 
 /**
  * /catalog/:country/:period (задача 11+15): страница периода — SSR + SEO.
@@ -14,6 +15,7 @@ import { useLocaleName } from '~/composables/useLocaleName';
 const route = useRoute();
 const { t } = useI18n();
 const loc = useLocaleName();
+const periodLabel = usePeriodTitle();
 
 interface PeriodRow {
   id: number;
@@ -94,7 +96,7 @@ const countryName = computed(() => {
 });
 const periodTitle = computed(() => {
   const p = data.value?.period;
-  return p ? loc(p.titleRu, p.titleEn) || yearRange(p) : '';
+  return p ? periodLabel(p) || yearRange(p) : '';
 });
 
 useHead({
@@ -132,7 +134,7 @@ useHead({
 
     <template v-else-if="data">
       <h1 class="mt-3 text-2xl font-semibold text-slate-950 dark:text-white">
-        {{ periodTitle || `#${data.period.id}` }}
+        {{ periodTitle || $t('catalog.noDates') }}
       </h1>
       <p
         v-if="yearRange(data.period)"
