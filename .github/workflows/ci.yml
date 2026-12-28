@@ -86,7 +86,7 @@ jobs:
   # Build + push GHCR: только main/master и теги (PR — только gate).
   # ===========================================================================
   minio-mirror:
-    name: Build MinIO from source → GHCR
+    name: Build MinIO + mc from source → GHCR
     needs: gate
     if: >-
       github.event_name != 'pull_request' &&
@@ -97,27 +97,43 @@ jobs:
       contents: read
       packages: write
     steps:
-      # Минкомьюнити-дистрибуция MinIO отключена (dl.min.io=410, Docker Hub repo удалён,
-      # quay=401). Остаётся сборка из исходников github.com/minio/minio.
+      # Минкомьюнити-дистрибуция MinIO и mc отключена (dl.min.io=410, Docker
+      # Hub repo удалён, quay=401). Сборка из исходников github.com/minio.
+      # mc нужен minio-init (бакет/префиксы) и backup.sh (зеркало) в prod.
       - name: Checkout MinIO source
         uses: actions/checkout@v4
         with:
           repository: minio/minio
           ref: master
+          path: src-minio
+
+      - name: Checkout mc source
+        uses: actions/checkout@v4
+        with:
+          repository: minio/mc
+          ref: master
+          path: src-mc
 
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
           go-version: '1.24'
 
-      - name: Build minio binary
-        run: go build -trimpath -o /tmp/minio .
-
-      - name: Package image (FROM scratch)
+      - name: Build minio and mc binaries
         run: |
-          printf 'FROM scratch\nCOPY minio /usr/bin/minio\nENTRYPOINT ["/usr/bin/minio"]\nCMD ["server", "/data"]\n' > /tmp/Dockerfile.minio
+          go build -C src-minio -trimpath -o /tmp/minio .
+          go build -C src-mc -trimpath -o /tmp/mc ./cmd/mc
+
+      - name: Package images (FROM scratch)
+        run: |
+          printf 'FROM scratch\nCOPY minio /usr/bin/minio\n' > /tmp/D.minio
+          printf 'ENTRYPOINT ["/usr/bin/minio"]\n' >> /tmp/D.minio
           cp /tmp/minio /tmp/minio-bin
-          docker build -f /tmp/Dockerfile.minio -t minio-src --platform linux/amd64 /tmp
+          docker build -f /tmp/D.minio -t minio-src --platform linux/amd64 /tmp
+          printf 'FROM scratch\nCOPY mc /usr/bin/mc\n' > /tmp/D.mc
+          printf 'ENTRYPOINT ["/usr/bin/mc"]\n' >> /tmp/D.mc
+          cp /tmp/mc /tmp/mc-bin
+          docker build -f /tmp/D.mc -t mc-src --platform linux/amd64 /tmp
 
       - name: Log in to GHCR
         uses: docker/login-action@v3
@@ -127,9 +143,16 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Push to GHCR
+        # lowercase обязателен: docker не принимает заглавные в имени образа
+        # (владелец eSCOREd1712). env-прокладка — и semgrep-чисто.
+        env:
+          OWNER: ${{ github.repository_owner }}
         run: |
-          docker tag minio-src ghcr.io/${{ github.repository_owner }}/platecoll/minio:latest
-          docker push ghcr.io/${{ github.repository_owner }}/platecoll/minio:latest
+          BASE="ghcr.io/$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')"
+          docker tag minio-src "$BASE/minio:latest"
+          docker push "$BASE/minio:latest"
+          docker tag mc-src "$BASE/mc:latest"
+          docker push "$BASE/mc:latest"
 
   build:
     name: Build & push GHCR (${{ matrix.image }})

@@ -77,7 +77,7 @@ docker run --rm \
   -e MC_SECRET_KEY="$S3_SK" \
   -e MC_BUCKET="$S3_BUCKET" \
   -v "$MINIO_DEST:/backup" \
-  minio/mc:latest \
+  ghcr.io/escored1712/platecoll/mc:latest \
   sh -c 'mc alias set src "$MC_HOST" "$MC_ACCESS_KEY" "$MC_SECRET_KEY" >/dev/null && mc cp --recursive "src/$MC_BUCKET/" /backup/'
 log "MinIO mirror готов: $(find "$MINIO_DEST" -type f | wc -l | tr -d ' ') файлов"
 

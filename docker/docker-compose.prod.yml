@@ -141,8 +141,10 @@ services:
   # Консоль :9001 — только внутренняя (доступ через SSH-туннель).
   # ===========================================================================
   minio:
-    image: minio/minio:latest
-    # shortcut: latest вместо pinned release — обновлять осознанно при апгрейдах
+    # Официальная дистрибуция снята с раздачи (dl.min.io=410, Docker Hub пуст,
+    # quay=401) — образ собирает CI из исходников (джоба minio-mirror).
+    image: ghcr.io/escored1712/platecoll/minio:latest
+    # shortcut: latest — пинить sha при осознанных апгрейдах
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${S3_ACCESS_KEY}
@@ -157,7 +159,8 @@ services:
   # mc-инициализация: бакет + префиксы + anonymous-read на public/.
   # Идемпотентна (mb --ignore-existing), one-shot (restart: "no").
   minio-init:
-    image: minio/mc:latest
+    # mc тоже заархивирован MinIO — свой GHCR-сбор (та же джоба ci.yml).
+    image: ghcr.io/escored1712/platecoll/mc:latest
     depends_on:
       - minio
     environment:
