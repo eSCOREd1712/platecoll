@@ -75,7 +75,7 @@
 <body>
 <div class="wrap">
   <h1>platecoll — статус проекта и трассировка ТЗ</h1>
-  <div class="sub">Генерируется <code>scripts/status.mjs</code> из фактов репозитория · генерация: 2026-12-28T21:24:21.500Z · AC: <code>tz/01-portal-mvp.md</code> §4 · C4: <code>docs/architecture-c4.md</code></div>
+  <div class="sub">Генерируется <code>scripts/status.mjs</code> из фактов репозитория · генерация: 2026-12-28T21:25:41.497Z · AC: <code>tz/01-portal-mvp.md</code> §4 · C4: <code>docs/architecture-c4.md</code></div>
 
   <h2>Прогресс</h2>
   <div class="card upd"><span class="upd-badge">UPD</span>
@@ -320,7 +320,8 @@
   <h2>Последние коммиты</h2>
   <table>
     <tr><th>Хеш</th><th>Дата</th><th>Сообщение</th></tr>
-    <tr><td><code>d9e6200</code></td><td>2026-12-29</td><td>feat(i18n): «О себе» — автоперевод ru→en (entity user/about, очередь при сохранении профиля); EN-профиль берёт перевод из /i18n/content; карточка About без растяжения пустотой</td></tr>
+    <tr><td><code>a00578b</code></td><td>2026-12-29</td><td>feat(i18n): провайдер перевода OpenRouter (OPENROUTER_API_KEY; модель TRANSLATION_MODEL, дефолт gemini-flash) — выбор в i18n.module, LibreTranslate остаётся фолбэком</td></tr>
+<tr><td><code>d9e6200</code></td><td>2026-12-29</td><td>feat(i18n): «О себе» — автоперевод ru→en (entity user/about, очередь при сохранении профиля); EN-профиль берёт перевод из /i18n/content; карточка About без растяжения пустотой</td></tr>
 <tr><td><code>75befaf</code></td><td>2026-12-29</td><td>feat(rarity): бейдж редкости возле фото/номера (RarityBadge) в ЛК и публичном профиле; из строки описания текст редкости убран (решение 28.12)</td></tr>
 <tr><td><code>e477a36</code></td><td>2026-12-29</td><td>feat(e2e): толерантность к EMAIL_VERIFICATION_REQUIRED=false — письма нет → активация пропускается, юзер уже verified; тесты семантики писем — skip (верификация выключена локально и на сервере, решение 28.12); data-testid=plate-actions</td></tr>
 <tr><td><code>428cecc</code></td><td>2026-12-29</td><td>security(audit): AdminGuard на GET /users и listFiles; owner-or-admin на /files/stream+download+presigned-url; владение фото в assertPhotosValid; COOKIE_SECURE=prod-default; isPubliclyStreamable без raw-SQL (PG); гонка тредов сообщений; $t в select статусов; no-store /en/users/**; tar-исключения секретов в deploy.sh/deploy_ci.sh; CI: авто-коммит → artifact; дубль категории в форме ЛК</td></tr>
@@ -329,7 +330,6 @@
 <tr><td><code>fb83949</code></td><td>2026-12-28</td><td>refactor(i18n): весь пользовательский UI — через i18n-ключи (правило: админ-переопределения слов действуют везде; хардкод в login/me-страницах/витрине/ThemeToggle/MeNav/home устранён)</td></tr>
 <tr><td><code>517e237</code></td><td>2026-12-28</td><td>fix(me): подписи статусов ЛК через i18n (хардкод обходил UI-переопределения — «Хочу»→«Ищу» не применялся); ключ me.all</td></tr>
 <tr><td><code>7269876</code></td><td>2026-12-28</td><td>ci: minio+mc — build-push-action вместо raw docker push (не работал)</td></tr>
-<tr><td><code>9f03217</code></td><td>2026-12-28</td><td>fix(ui): фильтр-чипы и вкладки ЛК — shrink-0 + nowrap (после сайдбаров в ЛК чип «Хочу 5» сжимался, счётчик вылезал за рамку)</td></tr>
   </table>
 
   <h2>Открытые вопросы (ТЗ §15)</h2>

@@ -1,6 +1,15 @@
-import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  Logger,
+  OnModuleInit,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, IsNull, Not, Repository } from 'typeorm';
+import { CountryEntity } from '../catalog/entities/country.entity';
+import { TypeCategoryEntity } from '../catalog/entities/type-category.entity';
+import { UserEntity } from '../users/entities/user.entity';
 import { TranslationEntity } from './entities/translation.entity';
 import { TRANSLATION_PROVIDER, type TranslationProvider } from './translation.provider';
 
@@ -74,7 +83,7 @@ export const CONTENT_IDS_LIMIT = 500;
  * контента идёт через PUT /api/i18n/content; расширить при необходимости.
  */
 @Injectable()
-export class TranslationService {
+export class TranslationService implements OnModuleInit {
   private readonly logger = new Logger(TranslationService.name);
   /** Очередь переводов на прогон (дедупликация по ключу внутри тика event loop). */
   private pending = new Map<string, QueueItem>();
@@ -85,6 +94,12 @@ export class TranslationService {
   constructor(
     @InjectRepository(TranslationEntity)
     private readonly translations: Repository<TranslationEntity>,
+    @InjectRepository(CountryEntity)
+    private readonly countries: Repository<CountryEntity>,
+    @InjectRepository(TypeCategoryEntity)
+    private readonly typeCategories: Repository<TypeCategoryEntity>,
+    @InjectRepository(UserEntity)
+    private readonly users: Repository<UserEntity>,
     @Inject(TRANSLATION_PROVIDER)
     private readonly provider: TranslationProvider,
   ) {}
@@ -119,6 +134,49 @@ export class TranslationService {
         this.logger.error(`auto-translate queue: ${e instanceof Error ? e.message : String(e)}`),
       );
     });
+  }
+
+  /**
+   * Дозаливка отсутствующих EN-переводов при старте (28.12): страны, категории
+   * типов и «О себе» пользователей без EN-строки. Идемпотентно — после
+   * заполнения выборка пуста; провайдер отключён → тихий пропуск (одна строка
+   * в лог при старте, как и у очереди). Не блокирует старт приложения.
+   */
+  async onModuleInit(): Promise<void> {
+    void this.backfillMissing().catch((e: unknown) =>
+      this.logger.error(`translation backfill: ${e instanceof Error ? e.message : String(e)}`),
+    );
+  }
+
+  private async backfillMissing(): Promise<void> {
+    if (!this.provider.enabled) {
+      this.disabledLogged = true;
+      this.logger.log('Автоперевод отключён (нет OPENROUTER_API_KEY / LIBRETRANSLATE_URL) — бэкфилл пропущен');
+      return;
+    }
+    const enRows = await this.translations.find({ where: { lang: 'en' } });
+    const has = new Set(enRows.map((r) => `${r.entity}:${r.entityId}:${r.field}`));
+    const items: Array<{ entity: 'country' | 'type_category' | 'user'; entityId: number; field: string; value: string }> = [];
+    const [countries, cats, users] = await Promise.all([
+      this.countries.find({ select: ['id', 'nameRu'] }),
+      this.typeCategories.find({ select: ['id', 'nameRu'] }),
+      this.users.find({ where: [{ about: Not(IsNull()) }, { about: '' } as never], select: ['id', 'about'] }),
+    ]);
+    for (const c of countries) {
+      if (c.nameRu && !has.has(`country:${c.id}:name`)) items.push({ entity: 'country', entityId: c.id, field: 'name', value: c.nameRu });
+    }
+    for (const c of cats) {
+      if (c.nameRu && !has.has(`type_category:${c.id}:name`)) items.push({ entity: 'type_category', entityId: c.id, field: 'name', value: c.nameRu });
+    }
+    for (const u of users) {
+      if (u.about && !has.has(`user:${u.id}:about`)) items.push({ entity: 'user', entityId: u.id, field: 'about', value: u.about });
+    }
+    if (items.length === 0) return;
+    this.logger.log(`бэкфилл переводов: ${items.length} строк (страны/категории/about)`);
+    // Пачками по 25 — щадяще для провайдера; ошибки внутри translateItems логируются.
+    for (let i = 0; i < items.length; i += 25) {
+      await this.translateItems(items.slice(i, i + 25));
+    }
   }
 
   /** Прогон очереди: translate(ru→en) по каждому элементу, ошибка — лог и следующий. */

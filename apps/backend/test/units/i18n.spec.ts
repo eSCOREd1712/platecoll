@@ -57,7 +57,7 @@ describe('TranslationService.scheduleTranslate — очередь (задача 
   it('дедупликация: два enqueue одного ключа → один перевод за прогон', async () => {
     const repo = translationsRepo();
     const provider = fakeProvider();
-    const svc = new TranslationService(repo, provider);
+    const svc = new TranslationService(repo, {} as never, {} as never, {} as never, provider);
 
     svc.scheduleTranslate('country', 1, 'name', 'Россия');
     svc.scheduleTranslate('country', 1, 'name', 'Россия'); // дубль того же ключа
@@ -77,7 +77,7 @@ describe('TranslationService.scheduleTranslate — очередь (задача 
   it('пропускает: пустое значение, битый id, неизвестная сущность', async () => {
     const repo = translationsRepo();
     const provider = fakeProvider();
-    const svc = new TranslationService(repo, provider);
+    const svc = new TranslationService(repo, {} as never, {} as never, {} as never, provider);
 
     svc.scheduleTranslate('country', 1, 'name', '   '); // пусто → нечего переводить
     svc.scheduleTranslate('country', 0, 'name', 'Текст'); // id ≤ 0
@@ -91,7 +91,7 @@ describe('TranslationService.scheduleTranslate — очередь (задача 
   it('disabled-провайдер (нет LIBRETRANSLATE_URL): ничего не пишет и не переводит', async () => {
     const repo = translationsRepo();
     const provider = fakeProvider({ enabled: false, translate: vi.fn() });
-    const svc = new TranslationService(repo, provider);
+    const svc = new TranslationService(repo, {} as never, {} as never, {} as never, provider);
 
     svc.scheduleTranslate('period', 7, 'title', '1932–1936');
     await flush();
@@ -108,7 +108,7 @@ describe('TranslationService.scheduleTranslate — очередь (задача 
         return `en:${text}`;
       }),
     });
-    const svc = new TranslationService(repo, provider);
+    const svc = new TranslationService(repo, {} as never, {} as never, {} as never, provider);
 
     svc.scheduleTranslate('plate_type', 1, 'description', 'плохой');
     svc.scheduleTranslate('plate_type', 2, 'description', 'хороший');
@@ -124,7 +124,7 @@ describe('TranslationService.saveAuto — приоритет manual (задач�
   it('существующая manual-строка НЕ перетирается автопереводом', async () => {
     const manual = { id: 5, entity: 'country', entityId: 1, field: 'name', lang: 'en', source: 'manual' } as TranslationEntity;
     const repo = translationsRepo({ findOne: vi.fn(async () => manual) });
-    const svc = new TranslationService(repo, fakeProvider());
+    const svc = new TranslationService(repo, {} as never, {} as never, {} as never, fakeProvider());
 
     const saved = await svc.saveAuto('country', 1, 'name', 'en', 'Auto text');
     expect(saved).toBe(false);
@@ -133,7 +133,7 @@ describe('TranslationService.saveAuto — приоритет manual (задач�
 
   it('строки нет / она auto → upert с source=auto', async () => {
     const repo = translationsRepo();
-    const svc = new TranslationService(repo, fakeProvider());
+    const svc = new TranslationService(repo, {} as never, {} as never, {} as never, fakeProvider());
 
     expect(await svc.saveAuto('country', 1, 'name', 'en', 'Russia')).toBe(true);
     expect(repo.save).toHaveBeenCalledWith({
@@ -143,7 +143,7 @@ describe('TranslationService.saveAuto — приоритет manual (задач�
     // Повторный автоперевод поверх своей же auto-строки — перезапись (не накопление дублей).
     const existingAuto = { id: 9, source: 'auto' } as TranslationEntity;
     const repo2 = translationsRepo({ findOne: vi.fn(async () => existingAuto) });
-    const svc2 = new TranslationService(repo2, fakeProvider());
+    const svc2 = new TranslationService(repo2, {} as never, {} as never, {} as never, fakeProvider());
     expect(await svc2.saveAuto('country', 1, 'name', 'en', 'Russiya')).toBe(true);
     expect(repo2.save).toHaveBeenCalledTimes(1);
   });
@@ -152,7 +152,7 @@ describe('TranslationService.saveAuto — приоритет manual (задач�
 describe('TranslationService.setManual — ручная правка админа', () => {
   it('новой строки нет → создаёт с source=manual (lang по умолчанию en)', async () => {
     const repo = translationsRepo();
-    const svc = new TranslationService(repo, fakeProvider());
+    const svc = new TranslationService(repo, {} as never, {} as never, {} as never, fakeProvider());
 
     await svc.setManual({ entity: 'country', entityId: 3, field: 'name', value: 'Тестленд' });
     expect(repo.create).toHaveBeenCalledWith({
@@ -163,7 +163,7 @@ describe('TranslationService.setManual — ручная правка админ�
   it('existing auto-строку переводи manual-правкой (value + source)', async () => {
     const existing = { id: 4, source: 'auto', value: 'old' } as TranslationEntity;
     const repo = translationsRepo({ findOne: vi.fn(async () => existing) });
-    const svc = new TranslationService(repo, fakeProvider());
+    const svc = new TranslationService(repo, {} as never, {} as never, {} as never, fakeProvider());
 
     await svc.setManual({ entity: 'country', entityId: 3, field: 'name', value: 'Новое' });
     expect(existing.value).toBe('Новое');
@@ -179,7 +179,7 @@ describe('TranslationService.getContent — пакетное чтение (за�
       { entity: 'plate_type', entityId: 8, field: 'description', lang: 'en', value: 'Desc' },
     ] as TranslationEntity[];
     const repo = translationsRepo({ find: vi.fn(async () => rows) });
-    const svc = new TranslationService(repo, fakeProvider());
+    const svc = new TranslationService(repo, {} as never, {} as never, {} as never, fakeProvider());
 
     const res = await svc.getContent(undefined, 'en');
     expect(res.lang).toBe('en');
@@ -192,7 +192,7 @@ describe('TranslationService.getContent — пакетное чтение (за�
 
   it('фильтр entity + ids попадает в where запроса', async () => {
     const repo = translationsRepo();
-    const svc = new TranslationService(repo, fakeProvider());
+    const svc = new TranslationService(repo, {} as never, {} as never, {} as never, fakeProvider());
 
     await svc.getContent('country', 'en', [2, 5]);
     const where = (repo.find.mock.calls[0][0] as { where: Record<string, unknown> }).where;
@@ -203,7 +203,7 @@ describe('TranslationService.getContent — пакетное чтение (за�
 
   it('fallback: нет строки перевода → ключа в карте нет (фронт покажет русский)', async () => {
     const repo = translationsRepo({ find: vi.fn(async () => []) });
-    const svc = new TranslationService(repo, fakeProvider());
+    const svc = new TranslationService(repo, {} as never, {} as never, {} as never, fakeProvider());
 
     const res = await svc.getContent('country', 'en', [999]);
     expect(res.count).toBe(0);
@@ -266,7 +266,7 @@ describe('TranslationService.saveAuto — повторный перевод об
         return row;
       }),
     };
-    const svc = new TranslationService(repo as never, fakeProvider());
+    const svc = new TranslationService(repo as never, {} as never, {} as never, {} as never, fakeProvider());
 
     expect(await svc.saveAuto('country', 1, 'name', 'en', 'Russia v1')).toBe(true);
     expect(await svc.saveAuto('country', 1, 'name', 'en', 'Russia v2')).toBe(true);
@@ -289,7 +289,7 @@ describe('setManual — белый список пар entity→field (PUT: не
     ['type_category', 'description'],
   ])('пара %s/%s вне белого списка → BadRequestException', async (entity, field) => {
     const repo = translationsRepo();
-    const svc = new TranslationService(repo, fakeProvider());
+    const svc = new TranslationService(repo, {} as never, {} as never, {} as never, fakeProvider());
 
     await expect(
       svc.setManual({ entity: entity as TranslatableEntity, entityId: 1, field, value: 'текст' }),
@@ -309,7 +309,7 @@ describe('setManual — белый список пар entity→field (PUT: не
 
   it('валидная пара проходит — manual сохраняется', async () => {
     const repo = translationsRepo();
-    const svc = new TranslationService(repo, fakeProvider());
+    const svc = new TranslationService(repo, {} as never, {} as never, {} as never, fakeProvider());
 
     const saved = await svc.setManual({
       entity: 'country',
@@ -342,7 +342,7 @@ describe("setManual entity='ui' — валидация ключей и удал�
     ['длиннее 100', 'a'.repeat(101)],
   ])('ключ %s → BadRequest, ничего не пишется', async (_label, field) => {
     const repo = translationsRepo();
-    const svc = new TranslationService(repo, fakeProvider());
+    const svc = new TranslationService(repo, {} as never, {} as never, {} as never, fakeProvider());
 
     await expect(svc.setManual(ui({ field }))).rejects.toThrow(BadRequestException);
     expect(repo.save).not.toHaveBeenCalled();
@@ -351,7 +351,7 @@ describe("setManual entity='ui' — валидация ключей и удал�
 
   it('значение длиннее 500 символов → BadRequest', async () => {
     const repo = translationsRepo();
-    const svc = new TranslationService(repo, fakeProvider());
+    const svc = new TranslationService(repo, {} as never, {} as never, {} as never, fakeProvider());
 
     await expect(
       svc.setManual(ui({ value: 'x'.repeat(501) })),
@@ -361,7 +361,7 @@ describe("setManual entity='ui' — валидация ключей и удал�
 
   it('новый override → строка entityId=0, source=manual, value trimmed', async () => {
     const repo = translationsRepo();
-    const svc = new TranslationService(repo, fakeProvider());
+    const svc = new TranslationService(repo, {} as never, {} as never, {} as never, fakeProvider());
 
     const saved = await svc.setManual(ui({ value: '  Form  ' }));
     expect(repo.create).toHaveBeenCalledWith({
@@ -374,7 +374,7 @@ describe("setManual entity='ui' — валидация ключей и удал�
   it('существующая строка → обновляет value + source (id сохраняется)', async () => {
     const existing = { id: 7, source: 'auto', value: 'Shape' } as TranslationEntity;
     const repo = translationsRepo({ findOne: vi.fn(async () => existing) });
-    const svc = new TranslationService(repo, fakeProvider());
+    const svc = new TranslationService(repo, {} as never, {} as never, {} as never, fakeProvider());
 
     await svc.setManual(ui());
     expect(existing.value).toBe('Form');
@@ -386,7 +386,7 @@ describe("setManual entity='ui' — валидация ключей и удал�
   it('пустое значение → удаляет строку override («Сбросить»)', async () => {
     const existing = { id: 7 } as TranslationEntity;
     const repo = translationsRepo({ findOne: vi.fn(async () => existing) });
-    const svc = new TranslationService(repo, fakeProvider());
+    const svc = new TranslationService(repo, {} as never, {} as never, {} as never, fakeProvider());
 
     const res = await svc.setManual(ui({ value: '' }));
     expect(repo.delete).toHaveBeenCalledWith(7);
@@ -396,7 +396,7 @@ describe("setManual entity='ui' — валидация ключей и удал�
 
   it('пустое значение без существующей строки → идемпотентный no-op', async () => {
     const repo = translationsRepo();
-    const svc = new TranslationService(repo, fakeProvider());
+    const svc = new TranslationService(repo, {} as never, {} as never, {} as never, fakeProvider());
 
     const res = await svc.setManual(ui({ value: '   ' }));
     expect(repo.delete).not.toHaveBeenCalled();
@@ -406,7 +406,7 @@ describe("setManual entity='ui' — валидация ключей и удал�
 
   it('lang по умолчанию en; явный ru уходит в where', async () => {
     const repo = translationsRepo();
-    const svc = new TranslationService(repo, fakeProvider());
+    const svc = new TranslationService(repo, {} as never, {} as never, {} as never, fakeProvider());
 
     await svc.setManual(ui({ lang: undefined }));
     expect(repo.findOne).toHaveBeenCalledWith({
@@ -422,7 +422,7 @@ describe("getContent/getTranslations entity='ui' — плоская карта d
       { entity: 'ui', entityId: 0, field: 'nav.home', lang: 'en', value: 'Home!' },
     ] as TranslationEntity[];
     const repo = translationsRepo({ find: vi.fn(async () => rows) });
-    const svc = new TranslationService(repo, fakeProvider());
+    const svc = new TranslationService(repo, {} as never, {} as never, {} as never, fakeProvider());
 
     const res = await svc.getContent('ui', 'en');
     expect(res.lang).toBe('en');
@@ -440,7 +440,7 @@ describe("getContent/getTranslations entity='ui' — плоская карта d
           : [],
       ),
     });
-    const svc = new TranslationService(repo, fakeProvider());
+    const svc = new TranslationService(repo, {} as never, {} as never, {} as never, fakeProvider());
 
     const res = await svc.getContent('ui', 'ru');
     expect(res.translations).toEqual({ 'nav.home': 'Главная' });
@@ -474,7 +474,7 @@ describe("UpsertTranslationDto — ветка entity='ui'", () => {
   it('scheduleTranslate игнорирует entity=ui (никогда не автопереводит)', async () => {
     const repo = translationsRepo();
     const provider = fakeProvider();
-    const svc = new TranslationService(repo, provider);
+    const svc = new TranslationService(repo, {} as never, {} as never, {} as never, provider);
 
     svc.scheduleTranslate('ui', 0, 'nav.home', 'Главная');
     await flush();

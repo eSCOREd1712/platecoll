@@ -5,6 +5,7 @@ import { CountryEntity } from '../catalog/entities/country.entity';
 import { PeriodEntity } from '../catalog/entities/period.entity';
 import { PlateTypeEntity } from '../catalog/entities/plate-type.entity';
 import { TypeCategoryEntity } from '../catalog/entities/type-category.entity';
+import { UserEntity } from '../users/entities/user.entity';
 import { TranslationService } from './translation.service';
 import { ContentFullService } from './content-full.service';
 import {
@@ -35,6 +36,8 @@ import { AuditModule } from '../audit/audit.module';
       PeriodEntity,
       PlateTypeEntity,
       TypeCategoryEntity,
+      // «О себе» (public profile) — бэкфилл EN-переводов (28.12).
+      UserEntity,
     ]),
     // AuditService — аудит ручных правок переводов (фикс дуальной проверки 12).
     AuditModule,
