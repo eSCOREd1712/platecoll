@@ -46,30 +46,12 @@ test.describe('Basic smoke tests', () => {
   });
 
   // ── Test 3: Public page shows user count (SSR) ───────────────────
-  test('should show user count on public page', async ({ page }) => {
-    const loginRes = await axios.post(`${API_URL}/auth/login`, {
-      login: 'admin',
-      password: 'admin123',
-    });
-    const token = loginRes.data.access_token;
-
-    try {
-      await axios.post(`${API_URL}/users`, {
-        login: `test-user-public-${Date.now()}`,
-        password: 'test1234',
-        role: 'user',
-      }, { headers: { Authorization: `Bearer ${token}` } });
-    } catch {
-      // Ignore if user already exists
-    }
-
-    // Публичная страница — SSR: счётчик уже в HTML с сервера.
+  test('should show continent list on home page', async ({ page }) => {
+    // Главная (решение пользователя 2026-12-27): только список континентов.
     await page.goto(`${BASE_URL}/`);
-    await page.waitForSelector('text=Всего пользователей', { timeout: 10_000 });
-
-    const countElements = await page.locator('[class*="text-5xl"]').allTextContents();
-    const count = parseInt(countElements[0] || '0', 10);
-    expect(count).toBeGreaterThan(0);
+    await page.waitForSelector('a[href*="/catalog/continent/"]', { timeout: 10_000 });
+    const continentLinks = await page.locator('a[href*="/catalog/continent/"]').count();
+    expect(continentLinks).toBeGreaterThanOrEqual(6);
   });
 
 });
