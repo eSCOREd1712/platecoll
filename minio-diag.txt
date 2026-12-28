@@ -1,4 +1,4 @@
 + echo '=== docker pull bitnami/minio (официальный образ удалён из Docker Hub) ==='
 === docker pull bitnami/minio (официальный образ удалён из Docker Hub) ===
-+ docker pull bitnami/minio:latest
-Error response from daemon: failed to resolve reference "docker.io/bitnami/minio:latest": docker.io/bitnami/minio:latest: not found
++ docker pull quay.io/minio/minio:latest
+Error response from daemon: unknown: failed to resolve reference "quay.io/minio/minio:latest": unexpected status from HEAD request to https://quay.io/v2/minio/minio/manifests/latest: 401 Unauthorized
