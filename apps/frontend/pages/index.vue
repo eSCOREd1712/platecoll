@@ -22,13 +22,6 @@ const { data: continents, error } = await useAsyncData<ContinentRow[]>(
 
 const loc = (ru: string, en: string) => (locale.value === 'ru' ? ru : en);
 
-// Поиск по типам с главной (задача 11): q → /catalog?q=...
-const searchQuery = ref('');
-const submitSearch = () => {
-  const q = searchQuery.value.trim();
-  navigateTo(q ? `/catalog?q=${encodeURIComponent(q)}` : '/catalog');
-};
-
 useHead(() => ({
   title: loc('Platecoll — каталог номерных знаков мира', 'Platecoll — world license plate catalog'),
 }));
@@ -36,28 +29,9 @@ useHead(() => ({
 
 <template>
   <div class="mx-auto max-w-5xl px-4 py-10">
-    <!-- Поиск по типам (задача 11) — на главной по решению пользователя 2026-12-27 -->
-    <form
-      class="flex gap-2"
-      role="search"
-      @submit.prevent="submitSearch"
-    >
-      <input
-        v-model="searchQuery"
-        type="search"
-        class="input-base"
-        :placeholder="$t('home.searchPlaceholder')"
-        :aria-label="$t('home.searchPlaceholder')"
-      >
-      <button
-        type="submit"
-        class="btn-primary shrink-0"
-      >
-        {{ $t('home.searchButton') }}
-      </button>
-    </form>
-
-    <p class="mt-6 text-sm text-slate-700 dark:text-slate-300">
+    <!-- Поиск с главной убран (решение пользователя 28.12): правый сайдбар
+         (CatalogSearch) ищет то же самое — дубли выглядел избыточно. -->
+    <p class="text-sm text-slate-700 dark:text-slate-300">
       {{ $t('home.selectContinent') }}
     </p>
 
