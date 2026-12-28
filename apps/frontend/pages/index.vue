@@ -29,7 +29,7 @@ useHead(() => ({
 </script>
 
 <template>
-  <div class="mx-auto max-w-5xl px-4 py-10">
+  <div class="mx-auto max-w-[1480px] px-4 py-10">
     <div
       v-if="error"
       class="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-4 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200"
@@ -38,7 +38,7 @@ useHead(() => ({
     </div>
 
     <!-- Карта континентов + «Прочее» отдельной плиткой (решение пользователя 28.12). -->
-    <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
+    <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_200px]">
       <WorldMap
         :continents="(continents ?? []).filter((c) => c.code !== 'other')"
         @select="(code: string) => navigateTo(localePath(`/catalog/continent/${code}`))"

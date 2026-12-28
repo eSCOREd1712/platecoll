@@ -68,7 +68,9 @@ const shapes = pathsData as MapShape[];
         :class="
           hovered && hovered !== s.code
             ? 'fill-slate-200 dark:fill-slate-800'
-            : 'fill-brand-100 hover:fill-brand-300 dark:fill-brand-600/30 dark:hover:fill-brand-500/50'
+            : hovered === s.code
+              ? 'fill-brand-500'
+              : 'fill-brand-100 dark:fill-brand-600/30'
         "
         role="button"
         tabindex="0"
@@ -90,7 +92,8 @@ const shapes = pathsData as MapShape[];
         :x="s.cx"
         :y="s.cy"
         text-anchor="middle"
-        class="pointer-events-none select-none fill-slate-600 text-[15px] font-semibold dark:fill-slate-300"
+        class="pointer-events-none select-none text-[15px] font-semibold transition-colors"
+        :class="hovered === s.code ? 'fill-white' : 'fill-slate-600 dark:fill-slate-300'"
       >
         {{ $t(s.labelKey) }}
       </text>

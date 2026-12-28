@@ -75,7 +75,7 @@
 <body>
 <div class="wrap">
   <h1>platecoll — статус проекта и трассировка ТЗ</h1>
-  <div class="sub">Генерируется <code>scripts/status.mjs</code> из фактов репозитория · генерация: 2026-12-28T21:48:41.625Z · AC: <code>tz/01-portal-mvp.md</code> §4 · C4: <code>docs/architecture-c4.md</code></div>
+  <div class="sub">Генерируется <code>scripts/status.mjs</code> из фактов репозитория · генерация: 2026-12-28T21:58:21.640Z · AC: <code>tz/01-portal-mvp.md</code> §4 · C4: <code>docs/architecture-c4.md</code></div>
 
   <h2>Прогресс</h2>
   <div class="card upd"><span class="upd-badge">UPD</span>
@@ -92,7 +92,7 @@
       <div class="bar-row"><span class="bar-label">Задачи (done/всего)</span><div class="bar"><div class="bar-fill" style="width:83%"></div></div><b>19/23</b> <small>(83%)</small></div>
       <div class="bar-row"><span class="bar-label">Acceptance criteria (ТЗ §4)</span><div class="bar"><div class="bar-fill" style="width:88%"></div></div><b>15/17</b> <small>(88%)</small></div>
       <div class="bar-row"><span class="bar-label">E2E (passed/спланировано)</span><div class="bar"><div class="bar-fill" style="width:88%"></div></div><b>14/16</b> <small>(88%)</small></div>
-      <div class="bar-row"><span class="bar-label">Время (старт 2026-12-26 · прошло 52.4ч из ~14ч)</span><div class="bar"><div class="bar-fill" style="width:100%"></div></div><b>100/100</b> <small>(100%)</small></div>
+      <div class="bar-row"><span class="bar-label">Время (старт 2026-12-26 · прошло 52.6ч из ~14ч)</span><div class="bar"><div class="bar-fill" style="width:100%"></div></div><b>100/100</b> <small>(100%)</small></div>
     </div>
     <p><small>Оценка полного объёма — <code>estimatedTotalHours</code> в <code>scripts/status-state.json</code>; % времени = прошло/оценка. Остальные % — по фактам (done-файлы, e2e-отчёт).</small></p>
   </div>
@@ -320,7 +320,8 @@
   <h2>Последние коммиты</h2>
   <table>
     <tr><th>Хеш</th><th>Дата</th><th>Сообщение</th></tr>
-    <tr><td><code>7a5d7bb</code></td><td>2026-12-29</td><td>feat(home): главная — карта континентов вместо плиток (WorldMap: 6 кликабельных силуэтов, hover-подсветка, подпись со статистикой); «Прочее» — отдельной плиткой рядом; i18n-подписи</td></tr>
+    <tr><td><code>2c47184</code></td><td>2026-12-29</td><td>feat(home): карта — реальные контуры континентов (Natural Earth 110m, слитые по странам через topojson.merge; scripts/build-world-map.mjs, dev-зависимости не в бандле)</td></tr>
+<tr><td><code>7a5d7bb</code></td><td>2026-12-29</td><td>feat(home): главная — карта континентов вместо плиток (WorldMap: 6 кликабельных силуэтов, hover-подсветка, подпись со статистикой); «Прочее» — отдельной плиткой рядом; i18n-подписи</td></tr>
 <tr><td><code>bcd1850</code></td><td>2026-12-29</td><td>fix(home): убрать дублирующий поисковый блок с главной — поиск в правом сайдбаре (решение 28.12)</td></tr>
 <tr><td><code>0679b0a</code></td><td>2026-12-29</td><td>fix(layout): сайдбары каталога и на главной (/) — решено 28.12 по скриншоту (дерево разделов + поиск/переход к стране)</td></tr>
 <tr><td><code>2bbd141</code></td><td>2026-12-29</td><td>docs(AGENTS): правило — перед задачей проверять релевантные скиллы и MCP-инструменты</td></tr>
@@ -329,7 +330,6 @@
 <tr><td><code>0fee133</code></td><td>2026-12-29</td><td>fix: mc — alpine вместо scratch (нужен shell для minio-init)</td></tr>
 <tr><td><code>d4628d3</code></td><td>2026-12-29</td><td>feat(i18n): провайдер перевода — бесплатный Google Translate (gtx, без ключа) по умолчанию; OpenRouter отозван (решение 28.12)</td></tr>
 <tr><td><code>0b7913b</code></td><td>2026-12-29</td><td>feat(i18n): бэкфилл отсутствующих EN-переводов при старте (страны, категории, about — идемпотентно, пачками по 25)</td></tr>
-<tr><td><code>a00578b</code></td><td>2026-12-29</td><td>feat(i18n): провайдер перевода OpenRouter (OPENROUTER_API_KEY; модель TRANSLATION_MODEL, дефолт gemini-flash) — выбор в i18n.module, LibreTranslate остаётся фолбэком</td></tr>
   </table>
 
   <h2>Открытые вопросы (ТЗ §15)</h2>
