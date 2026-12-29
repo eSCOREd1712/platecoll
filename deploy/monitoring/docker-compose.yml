@@ -1,0 +1,100 @@
+# Мониторинг Platecoll — Prometheus + Grafana + node-exporter + cAdvisor
+# Адаптировано из big-vibe-video/deploy/monitoring/ (задача 16)
+services:
+  prometheus:
+    image: prom/prometheus:v2.53.5
+    container_name: prometheus-platecoll
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=5d
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    mem_limit: 200M
+    networks:
+      - monitoring
+      - platecoll_slot_blue
+      - platecoll_slot_green
+      - nginx-proxy
+
+  grafana:
+    image: grafana/grafana:11.6.8
+    container_name: grafana-platecoll
+    restart: unless-stopped
+    environment:
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
+      - GF_AUTH_DISABLE_LOGIN_FORM=false
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:3001:3000"
+    mem_limit: 150M
+    networks:
+      - monitoring
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    container_name: node-exporter-platecoll
+    restart: unless-stopped
+    command:
+      - --path.rootfs=/host
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+    ports:
+      - "127.0.0.1:9100:9100"
+    mem_limit: 30M
+    networks:
+      - monitoring
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.55.1
+    container_name: cadvisor-platecoll
+    restart: unless-stopped
+    privileged: true
+    devices:
+      - /dev/kmsg:/dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+    mem_limit: 150M
+    networks:
+      - monitoring
+
+  blackbox-exporter:
+    image: prom/blackbox-exporter:v0.25.0
+    container_name: blackbox-platecoll
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9115:9115"
+    mem_limit: 20M
+    networks:
+      - monitoring
+      - nginx-proxy
+
+networks:
+  monitoring:
+    driver: bridge
+  platecoll_slot_blue:
+    external: true
+  platecoll_slot_green:
+    external: true
+  nginx-proxy:
+    external: true
+    name: reverse-proxy
+
+volumes:
+  prometheus-data:
+  grafana-data:
