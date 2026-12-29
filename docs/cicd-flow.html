@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Platecoll — диаграмма потоков CI/CD</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #f4f6fb;
+    color: #1e293b;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  h1 {
+    font-size: 24px;
+    color: #4f46e5;
+    text-align: center;
+    margin-bottom: 4px;
+  }
+  .subtitle {
+    font-size: 13px;
+    color: #64748b;
+    margin-bottom: 24px;
+    text-align: center;
+  }
+  .flow {
+    max-width: 1100px;
+    width: 100%;
+  }
+
+  /* ─── SVG-стрелки ─── */
+  .arrow-line { stroke: #94a3b8; stroke-width: 2; fill: none; }
+  .arrow-head { fill: #94a3b8; }
+  .arrow-label { font-size: 11px; fill: #64748b; font-weight: 600; }
+
+  /* ─── Блоки ─── */
+  .block {
+    fill: #fff;
+    stroke: #e2e8f0;
+    stroke-width: 1.5;
+    rx: 12;
+    ry: 12;
+  }
+  .block-dev { fill: #f0fdf4; stroke: #86efac; }
+  .block-ci { fill: #eff6ff; stroke: #93c5fd; }
+  .block-cd { fill: #f5f3ff; stroke: #c4b5fd; }
+  .block-server { fill: #fefce8; stroke: #fde68a; }
+  .block-db { fill: #fef2f2; stroke: #fecaca; }
+
+  .block-title {
+    font-size: 13px;
+    font-weight: 700;
+    fill: #1e293b;
+    text-anchor: middle;
+  }
+  .block-desc {
+    font-size: 10px;
+    fill: #475569;
+    text-anchor: middle;
+  }
+  .block-tag {
+    font-size: 9px;
+    font-weight: 600;
+    text-anchor: middle;
+    rx: 10; ry: 10;
+  }
+  .tag-green { fill: #166534; }
+  .tag-amber { fill: #92400e; }
+  .tag-blue { fill: #1e40af; }
+
+  /* ─── Легенда ─── */
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    justify-content: center;
+    margin-top: 24px;
+    padding: 12px 20px;
+    background: #f8fafc;
+    border-radius: 12px;
+    font-size: 11px;
+    color: #64748b;
+  }
+  .legend-item { display: flex; align-items: center; gap: 6px; }
+  .legend-swatch { width: 14px; height: 14px; border-radius: 4px; border: 1px solid #e2e8f0; }
+  .sw-dev { background: #f0fdf4; border-color: #86efac; }
+  .sw-ci { background: #eff6ff; border-color: #93c5fd; }
+  .sw-cd { background: #f5f3ff; border-color: #c4b5fd; }
+  .sw-server { background: #fefce8; border-color: #fde68a; }
+
+  @media (max-width: 700px) {
+    svg { width: 100%; height: auto; }
+  }
+</style>
+</head>
+<body>
+
+<h1>Platecoll — CI/CD поток</h1>
+<p class="subtitle">От пуша кода до работающего сервера · 29.12.2026</p>
+
+<div class="flow">
+<svg viewBox="0 0 1060 1360" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;">
+
+  <!-- ════════════════════════════════ 1. РАЗРАБОТЧИК ════════════════════════════════ -->
+  <rect x="380" y="20" width="300" height="72" class="block block-dev" />
+  <text x="530" y="48" class="block-title">👤 Разработчик</text>
+  <text x="530" y="66" class="block-desc">Локально: pi (два окна) / прямой git push</text>
+  <text x="530" y="80" class="block-desc">macOS 27.3.1 · Nuxt --no-fork</text>
+
+  <!-- стрелка вниз -->
+  <line x1="530" y1="92" x2="530" y2="130" class="arrow-line"/>
+  <polygon points="525,126 530,136 535,126" class="arrow-head"/>
+  <text x="540" y="115" class="arrow-label">git push origin master</text>
+
+  <!-- ════════════════════════════════ 2. GITHUB ════════════════════════════════ -->
+  <rect x="380" y="136" width="300" height="68" class="block" />
+  <text x="530" y="162" class="block-title">📦 GitHub — eSCOREd1712/platecoll</text>
+  <text x="530" y="180" class="block-desc">Public repo · master/main · SSH deploy key</text>
+  <text x="530" y="196" class="block-desc">Webhook / push → запуск GitHub Actions</text>
+
+  <!-- стрелка вниз → CI/CD -->
+  <line x1="530" y1="204" x2="530" y2="250" class="arrow-line"/>
+  <polygon points="525,246 530,256 535,246" class="arrow-head"/>
+
+  <!-- ════════════════════════════════ 3. CI — GATE ════════════════════════════════ -->
+  <rect x="120" y="256" width="820" height="56" class="block block-ci" />
+  <text x="530" y="278" class="block-title">🔍 CI — Gate (все PR / push)</text>
+  <text x="530" y="296" class="block-desc">Любой пуши в master/main/PR проходит гейт. Падение → коммит не деплоится.</text>
+
+  <!-- 5 гейтов в ряд -->
+  <rect x="130" y="316" width="140" height="40" class="block block-ci" />
+  <text x="200" y="338" class="block-desc" font-weight="700" fill="#1e40af">🔍 Lint</text>
+  <text x="200" y="350" class="block-desc">ESLint, 0 errors</text>
+
+  <rect x="290" y="316" width="140" height="40" class="block block-ci" />
+  <text x="360" y="338" class="block-desc" font-weight="700" fill="#1e40af">🧪 Unit tests</text>
+  <text x="360" y="350" class="block-desc">Vitest, 449 passed</text>
+
+  <rect x="450" y="316" width="140" height="40" class="block block-ci" />
+  <text x="520" y="338" class="block-desc" font-weight="700" fill="#1e40af">📐 Typecheck</text>
+  <text x="520" y="350" class="block-desc">vue-tsc + tsc</text>
+
+  <rect x="610" y="316" width="140" height="40" class="block block-ci" />
+  <text x="680" y="338" class="block-desc" font-weight="700" fill="#92400e">🔒 Audit</text>
+  <text x="680" y="350" class="block-desc">0 crit/high prod</text>
+
+  <rect x="770" y="316" width="140" height="40" class="block block-ci" />
+  <text x="840" y="338" class="block-desc" font-weight="700" fill="#94a3b8">🕵️ Gitleaks</text>
+  <text x="840" y="350" class="block-desc">не подключён ⚠</text>
+
+  <!-- стрелки между гейтами -->
+  <line x1="270" y1="336" x2="288" y2="336" class="arrow-line"/>
+  <polygon points="284,332 290,336 284,340" class="arrow-head"/>
+  <line x1="430" y1="336" x2="448" y2="336" class="arrow-line"/>
+  <polygon points="444,332 450,336 444,340" class="arrow-head"/>
+  <line x1="590" y1="336" x2="608" y2="336" class="arrow-line"/>
+  <polygon points="604,332 610,336 604,340" class="arrow-head"/>
+  <line x1="750" y1="336" x2="768" y2="336" class="arrow-line"/>
+  <polygon points="764,332 770,336 764,340" class="arrow-head"/>
+
+  <!-- стрелка вниз → Build -->
+  <line x1="530" y1="356" x2="530" y2="400" class="arrow-line"/>
+  <polygon points="525,396 530,406 535,396" class="arrow-head"/>
+  <text x="540" y="385" class="arrow-label">Gate passed →</text>
+
+  <!-- ════════════════════════════════ 4. CI — BUILD ════════════════════════════════ -->
+  <rect x="160" y="406" width="740" height="56" class="block block-ci" />
+  <text x="530" y="428" class="block-title">🐳 CI — Build + Push (только master/tag)</text>
+  <text x="530" y="446" class="block-desc">PR и ветки — только gate; master → сборка образов → GHCR</text>
+
+  <!-- 3 шага сборки -->
+  <rect x="170" y="466" width="230" height="52" class="block block-ci" />
+  <text x="285" y="488" class="block-desc" font-weight="700" fill="#1e40af">📦 Build Backend</text>
+  <text x="285" y="502" class="block-desc">Dockerfile.backend → image</text>
+
+  <rect x="415" y="466" width="230" height="52" class="block block-ci" />
+  <text x="530" y="488" class="block-desc" font-weight="700" fill="#1e40af">📦 Build Frontend</text>
+  <text x="530" y="502" class="block-desc">Dockerfile.frontend → image</text>
+
+  <rect x="660" y="466" width="230" height="52" class="block block-ci" />
+  <text x="775" y="488" class="block-desc" font-weight="700" fill="#92400e">🪣 Build MinIO</text>
+  <text x="775" y="502" class="block-desc">Из исходников (dl.min.io=410)</text>
+
+  <line x1="400" y1="492" x2="413" y2="492" class="arrow-line"/>
+  <polygon points="409,488 415,492 409,496" class="arrow-head"/>
+  <line x1="645" y1="492" x2="658" y2="492" class="arrow-line"/>
+  <polygon points="654,488 660,492 654,496" class="arrow-head"/>
+
+  <!-- стрелка → GHCR -->
+  <line x1="530" y1="518" x2="530" y2="560" class="arrow-line"/>
+  <polygon points="525,556 530,566 535,556" class="arrow-head"/>
+  <text x="540" y="545" class="arrow-label">docker push ghcr.io/…/platecoll/*</text>
+
+  <!-- ════════════════════════════════ 5. GHCR ════════════════════════════════ -->
+  <rect x="380" y="566" width="300" height="56" class="block" />
+  <text x="530" y="588" class="block-title">📤 GHCR — GitHub Container Registry</text>
+  <text x="530" y="606" class="block-desc">ghcr.io/eSCOREd1712/platecoll/{backend,frontend,minio}</text>
+
+  <!-- стрелка → Сервер -->
+  <line x1="530" y1="622" x2="530" y2="668" class="arrow-line"/>
+  <polygon points="525,664 530,674 535,664" class="arrow-head"/>
+  <text x="540" y="650" class="arrow-label">SSH deploy (ручной запуск)</text>
+
+  <!-- ════════════════════════════════ 6. DEPLOY ════════════════════════════════ -->
+  <rect x="120" y="674" width="820" height="56" class="block block-cd" />
+  <text x="530" y="696" class="block-title">🔄 CD — Deploy (сервер 157.228.170.91)</text>
+  <text x="530" y="714" class="block-desc">deploy.sh / deploy_0downtime.sh · blue-green · миграции до старта слота</text>
+
+  <!-- 4 шага деплоя -->
+  <rect x="130" y="734" width="180" height="52" class="block block-cd" />
+  <text x="220" y="756" class="block-desc" font-weight="700" fill="#6b21a8">1. Pull images</text>
+  <text x="220" y="770" class="block-desc">docker pull из GHCR</text>
+
+  <rect x="325" y="734" width="180" height="52" class="block block-cd" />
+  <text x="415" y="756" class="block-desc" font-weight="700" fill="#6b21a8">2. Slot swap</text>
+  <text x="415" y="770" class="block-desc">Синий → зелёный (новый слот)</text>
+
+  <rect x="520" y="734" width="180" height="52" class="block block-cd" />
+  <text x="610" y="756" class="block-desc" font-weight="700" fill="#6b21a8">3. Migrate</text>
+  <text x="610" y="770" class="block-desc">Nest migration:run</text>
+
+  <rect x="715" y="734" width="195" height="52" class="block block-cd" />
+  <text x="812" y="756" class="block-desc" font-weight="700" fill="#6b21a8">4. Health + Weights</text>
+  <text x="812" y="770" class="block-desc">/api/health → upstream</text>
+
+  <line x1="310" y1="760" x2="323" y2="760" class="arrow-line"/>
+  <polygon points="319,756 325,760 319,764" class="arrow-head"/>
+  <line x1="505" y1="760" x2="518" y2="760" class="arrow-line"/>
+  <polygon points="514,756 520,760 514,764" class="arrow-head"/>
+  <line x1="700" y1="760" x2="713" y2="760" class="arrow-line"/>
+  <polygon points="709,756 715,760 709,764" class="arrow-head"/>
+
+  <!-- стрелка → Сервер -->
+  <line x1="530" y1="786" x2="530" y2="830" class="arrow-line"/>
+  <polygon points="525,826 530,836 535,826" class="arrow-head"/>
+
+  <!-- ════════════════════════════════ 7. СЕРВЕР ════════════════════════════════ -->
+  <rect x="60" y="836" width="940" height="100" class="block block-server" />
+  <text x="530" y="860" class="block-title">🖥️ Сервер platecoll.ru — 157.228.170.91</text>
+
+  <!-- внутренние компоненты сервера -->
+  <rect x="80" y="876" width="180" height="48" class="block block-server" />
+  <text x="170" y="896" class="block-desc" font-weight="700">🌐 Nginx</text>
+  <text x="170" y="910" class="block-desc">80→443, HTTPS, HSTS</text>
+
+  <rect x="275" y="876" width="180" height="48" class="block block-server" />
+  <text x="365" y="896" class="block-desc" font-weight="700">🟢 Frontend (Nuxt)</text>
+  <text x="365" y="910" class="block-desc">SSR · SWR · slot</text>
+
+  <rect x="470" y="876" width="180" height="48" class="block block-server" />
+  <text x="560" y="896" class="block-desc" font-weight="700">🟡 Backend (Nest)</text>
+  <text x="560" y="910" class="block-desc">API · JWT · файлы</text>
+
+  <rect x="665" y="876" width="155" height="48" class="block block-db" />
+  <text x="742" y="896" class="block-desc" font-weight="700">🐘 PostgreSQL</text>
+  <text x="742" y="910" class="block-desc">БД · бэкапы</text>
+
+  <rect x="835" y="876" width="150" height="48" class="block block-db" />
+  <text x="910" y="896" class="block-desc" font-weight="700">🪣 MinIO</text>
+  <text x="910" y="910" class="block-desc">S3 · фото</text>
+
+  <!-- внутренние стрелки сервера -->
+  <line x1="260" y1="900" x2="273" y2="900" class="arrow-line"/>
+  <polygon points="269,896 275,900 269,904" class="arrow-head"/>
+  <line x1="455" y1="900" x2="468" y2="900" class="arrow-line"/>
+  <polygon points="464,896 470,900 464,904" class="arrow-head"/>
+  <line x1="650" y1="900" x2="663" y2="900" class="arrow-line"/>
+  <polygon points="659,896 665,900 659,904" class="arrow-head"/>
+  <line x1="820" y1="900" x2="833" y2="900" class="arrow-line"/>
+  <polygon points="829,896 835,900 829,904" class="arrow-head"/>
+
+  <!-- ════════════════════════════════ 8. ПОЛЬЗОВАТЕЛЬ ════════════════════════════════ -->
+  <rect x="380" y="960" width="300" height="52" class="block block-dev" />
+  <text x="530" y="982" class="block-title">🌍 Пользователь</text>
+  <text x="530" y="998" class="block-desc">https://platecoll.ru · браузер → Nginx → приложение</text>
+
+  <line x1="530" y1="936" x2="530" y2="958" class="arrow-line"/>
+  <polygon points="525,954 530,964 535,954" class="arrow-head"/>
+  <text x="500" y="950" class="arrow-label" font-size="10">HTTPS</text>
+
+  <!-- ════════════════════════════════ ЛОКАЛЬНАЯ РАЗРАБОТКА ════════════════════════════════ -->
+  <rect x="60" y="1040" width="940" height="56" class="block" />
+  <text x="530" y="1062" class="block-title">💻 Локальная разработка (MacBook, без Docker)</text>
+  <text x="530" y="1080" class="block-desc">
+    Backend: Nest watch :3001 (SQLite)  ·  Frontend: Nuxt dev --no-fork :3000 (SSR + Vite HMR)  ·  E2E: Playwright 122/130  ·  MinIO не запущен локально
+  </text>
+
+  <!-- ════════════════════════════════ ПРОБЛЕМЫ ════════════════════════════════ -->
+  <rect x="160" y="1110" width="740" height="56" class="block" fill="#fef2f2" stroke="#fecaca" />
+  <text x="530" y="1132" class="block-title" fill="#991b1b">⚠ Открытые вопросы</text>
+  <text x="530" y="1150" class="block-desc">
+    SMTP не настроен · Gitleaks не в CI · CI/CD deploy не автоматизирован · Бэкапы off-host · Нагрузочный smoke
+  </text>
+
+  <!-- ════════════════════════════════ ПРИМЕЧАНИЕ ════════════════════════════════ -->
+  <text x="530" y="1190" class="block-desc" font-size="10" fill="#94a3b8">
+    Схема отражает состояние на 29.12.2026 · Два окна pi пушат в один master — git pull --rebase перед каждым пушем
+  </text>
+
+</svg>
+</div>
+
+<div class="legend">
+  <div class="legend-item"><span class="legend-swatch sw-dev"></span> Разработка / пользователь</div>
+  <div class="legend-item"><span class="legend-swatch sw-ci"></span> CI (GitHub Actions)</div>
+  <div class="legend-item"><span class="legend-swatch sw-cd"></span> CD (деплой)</div>
+  <div class="legend-item"><span class="legend-swatch sw-server"></span> Сервер / инфра</div>
+  <div class="legend-item"><span class="legend-swatch" style="background:#fef2f2;border-color:#fecaca;"></span> Проблемы</div>
+  <span style="color:#94a3b8; font-size:10px;">Обновлено: 29.12.2026</span>
+</div>
+
+</body>
+</html>
