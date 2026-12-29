@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Platecoll — CI/CD и архитектура сервера</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #f4f6fb;
+    color: #1e293b;
+    padding: 24px;
+  }
+  h1 {
+    font-size: 24px;
+    margin-bottom: 6px;
+    color: #4f46e5;
+  }
+  .subtitle {
+    font-size: 14px;
+    color: #64748b;
+    margin-bottom: 24px;
+  }
+  .diagram {
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+
+  /* ─── 3-колоночная схема: GitHub → CI/CD → Сервер ─── */
+  .row {
+    display: flex;
+    gap: 20px;
+    align-items: stretch;
+    margin-bottom: 20px;
+  }
+  .col {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .card {
+    background: #fff;
+    border-radius: 16px;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 4px 12px rgba(15,23,42,.06);
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+  .card h2 {
+    font-size: 15px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: #64748b;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card h2 .icon { font-size: 18px; }
+  .card h3 {
+    font-size: 13px;
+    font-weight: 600;
+    color: #334155;
+    margin: 10px 0 4px;
+  }
+  .card p, .card li {
+    font-size: 12px;
+    line-height: 1.5;
+    color: #475569;
+  }
+  .card ul { padding-left: 16px; }
+  .card ul li { margin-bottom: 2px; }
+
+  .badge {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 8px;
+    border-radius: 20px;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+  }
+  .badge-green { background: #dcfce7; color: #166534; }
+  .badge-blue { background: #dbeafe; color: #1e40af; }
+  .badge-purple { background: #f3e8ff; color: #6b21a8; }
+  .badge-amber { background: #fef3c7; color: #92400e; }
+
+  /* стрелки-связи */
+  .arrow-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 0 4px;
+    min-width: 50px;
+    color: #94a3b8;
+    font-size: 11px;
+    font-weight: 600;
+    text-align: center;
+  }
+  .arrow-wrap .arrow { font-size: 28px; line-height: 1; }
+  .arrow-wrap .label { margin-top: 4px; }
+
+  .flex-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .flex-row > * { flex: 1; min-width: 0; }
+
+  /* pipeline steps */
+  .pipeline {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 8px 0;
+  }
+  .step {
+    flex: 1;
+    min-width: 70px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 8px 6px;
+    text-align: center;
+    font-size: 11px;
+    font-weight: 600;
+    color: #334155;
+  }
+  .step .emoji { display: block; font-size: 18px; margin-bottom: 2px; }
+  .step-pass { border-color: #86efac; background: #f0fdf4; }
+  .step-skip { opacity: .5; }
+
+  /* сервер-блок */
+  .server-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .server-grid .full { grid-column: 1 / -1; }
+
+  .box {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 10px;
+    font-size: 12px;
+  }
+  .box h4 {
+    font-size: 12px;
+    font-weight: 700;
+    color: #4f46e5;
+    margin-bottom: 4px;
+  }
+  .box p, .box li { font-size: 11px; color: #475569; }
+  .box ul { padding-left: 14px; }
+  .box ul li { margin-bottom: 1px; }
+
+  .env-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 4px;
+  }
+  .env-tag {
+    font-size: 10px;
+    background: #eef2ff;
+    color: #4338ca;
+    padding: 1px 8px;
+    border-radius: 10px;
+    font-weight: 500;
+  }
+
+  hr { border: none; border-top: 1px solid #e2e8f0; margin: 8px 0; }
+
+  @media (max-width: 800px) {
+    .row { flex-direction: column; }
+    .arrow-wrap { flex-direction: row; gap: 8px; padding: 8px 0; }
+    .arrow-wrap .arrow { transform: rotate(90deg); }
+  }
+</style>
+</head>
+<body>
+
+<div class="diagram">
+  <h1>Platecoll — CI/CD и инфраструктура</h1>
+  <p class="subtitle">Схема взаимодействия GitHub → CI/CD pipeline → Сервер · 29.12.2026</p>
+
+  <!-- ════════════════ СТРОКА 1: GitHub → CI/CD → Сервер ════════════════ -->
+  <div class="row">
+    <!-- Колонка 1: GitHub -->
+    <div class="col">
+      <div class="card">
+        <h2><span class="icon">📦</span> GitHub</h2>
+        <p><strong>eSCOREd1712/platecoll</strong></p>
+        <ul>
+          <li>🐚 <strong>master</strong> — основная ветка, пушится с обоих окон</li>
+          <li>🔑 SSH deploy key (<code>~/.hub/key</code>)</li>
+          <li>📁 Public repo</li>
+        </ul>
+        <hr>
+        <h3>События, запускающие CI</h3>
+        <ul>
+          <li><span class="badge badge-blue">push</span> master/main</li>
+          <li><span class="badge badge-blue">push</span> tag v*</li>
+          <li><span class="badge badge-blue">PR</span> (только gate)</li>
+        </ul>
+        <h3>Секреты (необходимы)</h3>
+        <div class="env-row">
+          <span class="env-tag">OPENROUTER_API_KEY</span>
+          <span class="env-tag">JWT_SECRET</span>
+          <span class="env-tag">SMTP_*</span>
+          <span class="env-tag">S3_*</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Стрелка GitHub → CI/CD -->
+    <div class="arrow-wrap">
+      <div class="arrow">→</div>
+      <div class="label">push / PR</div>
+    </div>
+
+    <!-- Колонка 2: CI/CD pipeline -->
+    <div class="col">
+      <div class="card">
+        <h2><span class="icon">⚙️</span> GitHub Actions CI/CD</h2>
+        <p><code>.github/workflows/ci.yml</code></p>
+
+        <h3>Gate (все PR/push)</h3>
+        <div class="pipeline">
+          <div class="step step-pass"><span class="emoji">🔍</span> Lint</div>
+          <div class="step step-pass"><span class="emoji">🧪</span> Unit</div>
+          <div class="step step-pass"><span class="emoji">📐</span> Typecheck</div>
+          <div class="step"><span class="emoji">🔒</span> Audit<br><small>prod deps</small></div>
+          <div class="step step-skip"><span class="emoji">🕵️</span> Gitleaks<br><small>не подключён</small></div>
+        </div>
+
+        <h3>Build + Push (master/tag)</h3>
+        <div class="pipeline">
+          <div class="step step-pass"><span class="emoji">🐳</span> Docker build</div>
+          <div class="step step-pass"><span class="emoji">📤</span> Push GHCR</div>
+          <div class="step step-pass"><span class="emoji">🪣</span> MinIO build</div>
+        </div>
+
+        <h3>Deploy (master, ручной запуск)</h3>
+        <div class="pipeline">
+          <div class="step"><span class="emoji">🔄</span> Blue-green<br><small>switch slot</small></div>
+          <div class="step"><span class="emoji">📦</span> Migrate</div>
+          <div class="step"><span class="emoji">✅</span> Health<br><small>check</small></div>
+          <div class="step"><span class="emoji">⚖️</span> Weights<br><small>upstream</small></div>
+        </div>
+        <p style="margin-top:6px; font-size:11px; color:#94a3b8;">
+          Deploy пока не автоматизирован — запускается руками с сервера
+        </p>
+      </div>
+    </div>
+
+    <!-- Стрелка CI/CD → Сервер -->
+    <div class="arrow-wrap">
+      <div class="arrow">→</div>
+      <div class="label">docker pull</div>
+    </div>
+
+    <!-- Колонка 3: Сервер -->
+    <div class="col">
+      <div class="card">
+        <h2><span class="icon">🖥️</span> Сервер 157.228.170.91</h2>
+        <p><strong>platecoll.ru</strong> → 157.228.170.91</p>
+        <div class="server-grid">
+          <div class="box full">
+            <h4>🌐 Nginx reverse proxy</h4>
+            <ul>
+              <li>80 → 443 (redirect)</li>
+              <li>HTTPS (Let's Encrypt via acme-companion)</li>
+              <li>HSTS, TLS 1.2+</li>
+            </ul>
+          </div>
+          <div class="box">
+            <h4>🟢 Frontend (Nuxt SSR)</h4>
+            <ul>
+              <li>Nitro server, port 3000</li>
+              <li>SSR + SWR кэш 60с</li>
+              <li>Blue-green слоты</li>
+            </ul>
+          </div>
+          <div class="box">
+            <h4>🟡 Backend (Nest.js)</h4>
+            <ul>
+              <li>API на :3001</li>
+              <li>JWT auth, файлы, импорт</li>
+              <li>Автоперевод Google</li>
+            </ul>
+          </div>
+          <div class="box">
+            <h4>🐘 PostgreSQL 16</h4>
+            <ul>
+              <li>Основная БД</li>
+              <li>Бэкапы pg_dump</li>
+            </ul>
+          </div>
+          <div class="box">
+            <h4>🪣 MinIO (S3)</h4>
+            <ul>
+              <li>Фото экземпляров</li>
+              <li>Аватары, эталоны</li>
+              <li>Сборка из исходников GHCR</li>
+            </ul>
+          </div>
+          <div class="box full">
+            <h4>🔒 Безопасность</h4>
+            <ul>
+              <li>UFW: 22/80/443 только</li>
+              <li>SSH key-only (root)</li>
+              <li>fail2ban</li>
+              <li>Docker containers</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════════════ СТРОКА 2: Детали CI/CD ════════════════ -->
+  <div class="row">
+    <div class="col">
+      <div class="card">
+        <h2><span class="icon">📋</span> Pipeline — подробно</h2>
+        <div style="display:grid; gap:4px; font-size:12px;">
+          <div style="display:flex; gap:8px; align-items:center; padding:6px 0; border-bottom:1px solid #f1f5f9;">
+            <span class="badge badge-green">✓</span>
+            <code style="flex:1;">npm run lint</code>
+            <span>ESLint + prettier</span>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; padding:6px 0; border-bottom:1px solid #f1f5f9;">
+            <span class="badge badge-green">✓</span>
+            <code style="flex:1;">npm run test:unit</code>
+            <span>Vitest, 449 тестов</span>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; padding:6px 0; border-bottom:1px solid #f1f5f9;">
+            <span class="badge badge-green">✓</span>
+            <code style="flex:1;">npm run typecheck</code>
+            <span>vue-tsc + tsc --noEmit</span>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; padding:6px 0; border-bottom:1px solid #f1f5f9;">
+            <span class="badge badge-amber">⚠</span>
+            <code style="flex:1;">npm audit</code>
+            <span>0 critical/high (prod)</span>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; padding:6px 0; border-bottom:1px solid #f1f5f9;">
+            <span class="badge badge-amber">⚠</span>
+            <code style="flex:1;">gitleaks</code>
+            <span>не подключён в CI</span>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; padding:6px 0;">
+            <span class="badge badge-green">✓</span>
+            <code style="flex:1;">docker build → GHCR push</code>
+            <span>backend + frontend</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="card">
+        <h2><span class="icon">🔐</span> Переменные окружения (сервер)</h2>
+        <div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:8px;">
+          <span class="env-tag">EMAIL_VERIFICATION_REQUIRED=false</span>
+          <span class="env-tag">MAIL_TRANSPORT=console</span>
+          <span class="env-tag">THROTTLE_DISABLED=true</span>
+          <span class="env-tag">JWT_SECRET=dev-secret-*</span>
+        </div>
+        <p style="font-size:11px; color:#64748b;">
+          Полный набор — в <code>/opt/platecoll/docker-env</code> на сервере.<br>
+          SMTP/S3/OpenRouter — ждут заполнения.
+        </p>
+        <hr>
+        <h3>Развёрнутые сервисы</h3>
+        <ul>
+          <li><strong>platecoll.ru</strong> — HTTPS, HSTS A</li>
+          <li><strong>/api/health</strong> — 200 OK</li>
+          <li><strong>Postgres 16</strong> — рабочий</li>
+          <li><strong>MinIO</strong> — собран из исходников (GHCR)</li>
+          <li><strong>SMTP</strong> — console только (писем нет)</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════════════ СТРОКА 3: Локальная разработка ════════════════ -->
+  <div class="card">
+    <h2><span class="icon">💻</span> Локальная разработка (MacBook)</h2>
+    <div class="flex-row">
+      <div class="box">
+        <h4>Backend dev</h4>
+        <ul>
+          <li><code>npm run dev:backend</code></li>
+          <li>Nest watch :3001</li>
+          <li>SQLite (dev) / PG (prod)</li>
+          <li>EMAIL_VERIFICATION_REQUIRED=false</li>
+        </ul>
+      </div>
+      <div class="box">
+        <h4>Frontend dev</h4>
+        <ul>
+          <li><code>npm run dev:frontend</code></li>
+          <li>Nuxt dev --no-fork (EBADF)</li>
+          <li>Vite HMR :3000</li>
+          <li>SSR + routeRules</li>
+        </ul>
+      </div>
+      <div class="box">
+        <h4>E2E тесты</h4>
+        <ul>
+          <li><code>npx playwright test</code></li>
+          <li>122 passed / 8 skip</li>
+          <li>Использует dev-бэкенд</li>
+          <li>Толерантны к верификации off</li>
+        </ul>
+      </div>
+      <div class="box">
+        <h4>Деплой (соседнее окно)</h4>
+        <ul>
+          <li>MinIO сборка из исходников</li>
+          <li>GHCR push</li>
+          <li>docker compose prod</li>
+          <li>blue-green deploy</li>
+        </ul>
+      </div>
+    </div>
+    <p style="margin-top:10px; font-size:12px; color:#94a3b8;">
+      ⚠ macOS 27.3.1: spawn EBADF в Node — Nuxt с флагом --no-fork · 
+      Два окна pi в master — перед пушем git pull --rebase
+    </p>
+  </div>
+
+  <!-- ════════════════ Легенда ════════════════ -->
+  <div style="margin-top:20px; padding:12px 16px; background:#f8fafc; border-radius:12px; font-size:11px; color:#64748b; display:flex; gap:16px; flex-wrap:wrap;">
+    <span><span class="badge badge-green">✓</span> Работает</span>
+    <span><span class="badge badge-amber">⚠</span> С ограничениями</span>
+    <span><span class="badge" style="background:#f1f5f9;color:#64748b;">○</span> Не подключено</span>
+    <span style="margin-left:auto;">Обновлено: 29.12.2026 01:37</span>
+  </div>
+</div>
+
+</body>
+</html>
