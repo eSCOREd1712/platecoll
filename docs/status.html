@@ -75,7 +75,7 @@
 <body>
 <div class="wrap">
   <h1>platecoll — статус проекта и трассировка ТЗ</h1>
-  <div class="sub">Генерируется <code>scripts/status.mjs</code> из фактов репозитория · генерация: 2026-12-28T22:31:41.836Z · AC: <code>tz/01-portal-mvp.md</code> §4 · C4: <code>docs/architecture-c4.md</code></div>
+  <div class="sub">Генерируется <code>scripts/status.mjs</code> из фактов репозитория · генерация: 2026-12-31T15:40:28.060Z · AC: <code>tz/01-portal-mvp.md</code> §4 · C4: <code>docs/architecture-c4.md</code></div>
 
   <h2>Прогресс</h2>
   <div class="card upd"><span class="upd-badge">UPD</span>
@@ -92,7 +92,7 @@
       <div class="bar-row"><span class="bar-label">Задачи (done/всего)</span><div class="bar"><div class="bar-fill" style="width:83%"></div></div><b>19/23</b> <small>(83%)</small></div>
       <div class="bar-row"><span class="bar-label">Acceptance criteria (ТЗ §4)</span><div class="bar"><div class="bar-fill" style="width:88%"></div></div><b>15/17</b> <small>(88%)</small></div>
       <div class="bar-row"><span class="bar-label">E2E (passed/спланировано)</span><div class="bar"><div class="bar-fill" style="width:88%"></div></div><b>14/16</b> <small>(88%)</small></div>
-      <div class="bar-row"><span class="bar-label">Время (старт 2026-12-26 · прошло 53.1ч из ~14ч)</span><div class="bar"><div class="bar-fill" style="width:100%"></div></div><b>100/100</b> <small>(100%)</small></div>
+      <div class="bar-row"><span class="bar-label">Время (старт 2026-12-26 · прошло 118.3ч из ~14ч)</span><div class="bar"><div class="bar-fill" style="width:100%"></div></div><b>100/100</b> <small>(100%)</small></div>
     </div>
     <p><small>Оценка полного объёма — <code>estimatedTotalHours</code> в <code>scripts/status-state.json</code>; % времени = прошло/оценка. Остальные % — по фактам (done-файлы, e2e-отчёт).</small></p>
   </div>
@@ -320,16 +320,16 @@
   <h2>Последние коммиты</h2>
   <table>
     <tr><th>Хеш</th><th>Дата</th><th>Сообщение</th></tr>
-    <tr><td><code>b96a4d8</code></td><td>2026-12-29</td><td>fix(catalog): клик по континенту на карте ведёт в каталог (потерян @select при замене плиток)</td></tr>
-<tr><td><code>bff9bb3</code></td><td>2026-12-29</td><td>feat(catalog): карта континентов вместо плиток (как на главной), «Прочее» плиткой под ней; фильтры не тронуты</td></tr>
-<tr><td><code>58d7704</code></td><td>2026-12-29</td><td>docs(AGENTS): урок — срез префикса локали должен учитывать /en без слэша</td></tr>
-<tr><td><code>c7c12dc</code></td><td>2026-12-29</td><td>fix(home): «Прочее» под картой, карта во всю ширину контента (~1028px); подписи континентов с белой обводкой (не исчезают при наведении); EN-главная без слэша — сайдбары и размер карты как в RU (корень: /en без слэша не матчится срезом префикса)</td></tr>
-<tr><td><code>f02ecd1</code></td><td>2026-12-29</td><td>fix(home): карта крупнее (п conservative 812px, плитка «Прочее» уже — 200px); контраст hover-континента в светлой теме (brand-500 + белые подписи)</td></tr>
-<tr><td><code>2c47184</code></td><td>2026-12-29</td><td>feat(home): карта — реальные контуры континентов (Natural Earth 110m, слитые по странам через topojson.merge; scripts/build-world-map.mjs, dev-зависимости не в бандле)</td></tr>
-<tr><td><code>7a5d7bb</code></td><td>2026-12-29</td><td>feat(home): главная — карта континентов вместо плиток (WorldMap: 6 кликабельных силуэтов, hover-подсветка, подпись со статистикой); «Прочее» — отдельной плиткой рядом; i18n-подписи</td></tr>
-<tr><td><code>bcd1850</code></td><td>2026-12-29</td><td>fix(home): убрать дублирующий поисковый блок с главной — поиск в правом сайдбаре (решение 28.12)</td></tr>
-<tr><td><code>0679b0a</code></td><td>2026-12-29</td><td>fix(layout): сайдбары каталога и на главной (/) — решено 28.12 по скриншоту (дерево разделов + поиск/переход к стране)</td></tr>
-<tr><td><code>2bbd141</code></td><td>2026-12-29</td><td>docs(AGENTS): правило — перед задачей проверять релевантные скиллы и MCP-инструменты</td></tr>
+    <tr><td><code>39991dc</code></td><td>2026-12-31</td><td>docs: урок — бэкенд запускать только из apps/backend (относительный путь БД)</td></tr>
+<tr><td><code>59912d7</code></td><td>2026-12-31</td><td>docs: финализация — recovery-checkpoint (20/23 задач, деплой выполнен), AGENTS.md (урок среза локали), cicd-flow диаграмма</td></tr>
+<tr><td><code>23f9160</code></td><td>2026-12-29</td><td>feat(task16): мониторинг — Prometheus+Grafana+node-exporter+cAdvisor+blackbox</td></tr>
+<tr><td><code>554e619</code></td><td>2026-12-29</td><td>docs(cicd): диаграмма потоков CI/CD (SVG-флоу) — от пуша до работающего сервера</td></tr>
+<tr><td><code>7c7a05a</code></td><td>2026-12-29</td><td>docs(cicd): схема CI/CD и архитектуры сервера (HTML)</td></tr>
+<tr><td><code>ac0a783</code></td><td>2026-12-29</td><td>fix(home): подписи — тёмный текст в светлой теме (slate-700), белый в тёмной (white); белая обводка для контраста; приглушение opacity-30 неактивных</td></tr>
+<tr><td><code>abe1681</code></td><td>2026-12-29</td><td>fix(home): подписи континентов — белый текст + тёмная обводка (currentColor, работает в обеих темах; dark:fill не применялся к SVG)</td></tr>
+<tr><td><code>cdd6689</code></td><td>2026-12-29</td><td>fix(home): подписи континентов в тёмной теме — slate-100 (было slate-300); обводка толще (5px), на неактивных — opacity 0.4 для читаемости</td></tr>
+<tr><td><code>32229a3</code></td><td>2026-12-29</td><td>test(e2e): обновлены ожидания под новую главную/каталог (карта вместо плиток, кнопки действий гостя → /login?redirect, автоперевод стран включён — ждём перевод); waitForURL /login с query</td></tr>
+<tr><td><code>b96a4d8</code></td><td>2026-12-29</td><td>fix(catalog): клик по континенту на карте ведёт в каталог (потерян @select при замене плиток)</td></tr>
   </table>
 
   <h2>Открытые вопросы (ТЗ §15)</h2>
@@ -344,7 +344,7 @@
   </div>
 
   <div class="legend-upd"><b>Легенда обновлений:</b>
-    <span class="round-swatch"></span> 2026-12-28 — задача 18: создан дашборд статуса и TRACER (<code>docs/status.html</code>, <code>docs/status/TRACER.md</code>); все блоки отмечены бейджем UPD цветом этого раунда. Прошлый раунд (architecture.html/c4.html) — зелёный <code>#16a34a</code>.
+    <span class="round-swatch"></span> 2026-12-31 — задача 18: создан дашборд статуса и TRACER (<code>docs/status.html</code>, <code>docs/status/TRACER.md</code>); все блоки отмечены бейджем UPD цветом этого раунда. Прошлый раунд (architecture.html/c4.html) — зелёный <code>#16a34a</code>.
   </div>
 
   <footer>platecoll · статус v1 · автообновление каждые 30 с (meta refresh) · перегенерация: npm run status / status:watch</footer>
