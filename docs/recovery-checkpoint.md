@@ -36,8 +36,12 @@ npm run sync:check
   перед пушем `git pull --rebase`.
 - **Сервер 157.228.170.91:** https://platecoll.ru — HTTPS, HSTS, /api/health OK.
   Стек: nginx-proxy + acme-companion, Docker, Postgres 16, MinIO (сборка из исходников GHCR).
-- **Локально:** Backend :3001 (Nest watch, SQLite), Frontend :3000 (Nuxt --no-fork),
+- **Локально:** Backend :3001 (node dist/main.js, SQLite), Frontend :3000 (Nuxt --no-fork),
   E2E 122/130, EMAIL_VERIFICATION_REQUIRED=false.
+- **⚠ ЗАПУСК БЭКЕНДА — только из apps/backend** (не из корня!): TypeORM путь
+  `./data/database.sqlite` относительный — из корня резолвится в ПУСТУЮ базу
+  `platecoll/data/` вместо `platecoll/apps/backend/data/` (баг 29.12: сайт пустой).
+  Команда: `cd apps/backend && node dist/main.js` (nest CLI пропал из node_modules).
 - **Блокеры:** SMTP не настроен (письма → console), gitleaks не в CI, бэкапы off-host,
   CI/CD deploy не автоматизирован (ручной запуск с сервера).
 - **Соседнее окно:** деплой/MinIO/CI — пушит в тот же master.
